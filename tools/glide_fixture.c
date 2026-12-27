@@ -73,6 +73,8 @@ enum
 };
 
 #define GLIDE_FUNCTIONS(X) \
+    X(void, grGlideGetState, (void *), "_grGlideGetState@4") \
+    X(void, grGlideSetState, (const void *), "_grGlideSetState@4") \
     X(void, grGlideInit, (void), "_grGlideInit@0") \
     X(void, grGlideGetVersion, (char *), "_grGlideGetVersion@4") \
     X(int, grSstQueryHardware, (void *), "_grSstQueryHardware@4") \
@@ -272,9 +274,25 @@ static void scene(void)
         grDrawTriangle(&a, &b, &c);
     }
 
+    /* Save a texture binding across a nested overlay. Restoring a copy
+       must work after the original storage is reused. */
+    {
+        U outer[78], inner[78], copy[78];
+        plain();
+        grGlideGetState(outer);
+        decal();
+        source565(TMU0, second_address);
+        grGlideGetState(inner);
+        for (i = 0; i < 78; ++i) copy[i] = inner[i];
+        grClipWindow(0, 0, 1, 1);
+        grGlideGetState(inner);
+        grGlideSetState(outer);
+        grGlideGetState(inner);
+        for (i = 0; i < 78; ++i)
+            if (inner[i] != outer[i]) fail(13);
+        grGlideSetState(copy);
+    }
     /* 1: a texture, left half blue, right half yellow. */
-    decal();
-    source565(TMU0, second_address);
     rect(cell_x(1), cell_y(1), 100, 100, 0xffffff, 255, 0, 1);
 
     /* 2: two TMUs, TMU 1 feeding TMU 0, which multiplies. */

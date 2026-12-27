@@ -152,6 +152,7 @@ class Context
     bool LevelPresent(unsigned lod, unsigned first, unsigned even_odd) const;
     void Evict();
     void SetGamma(float value, Host &host);
+    void TransferState(unsigned address, bool restore, Host &host);
 
     // The linear frame buffer.
     unsigned Lock(const unsigned *a, Host &host);

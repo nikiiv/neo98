@@ -926,6 +926,131 @@ unsigned Context::Unsupported(const char *name, Host &host)
     return 0;
 }
 
+// The Glide 2 ABI reserves 312 opaque bytes in guest memory. Applications
+// copy these blocks and nest saves. Store register values, never host handles
+// or pointers. The texture and frame buffer contents stay in card memory.
+void Context::TransferState(unsigned address, bool restore, Host &host)
+{
+    struct Registers
+    {
+        unsigned tag;
+        unsigned origin, buffer, cull, hints;
+        int clip[4];
+        unsigned constant, other, chroma, fog_color, fog_mode;
+        int depth_bias;
+        unsigned char fog[64];
+        unsigned char color[5], alpha[5], blend[4];
+        unsigned char alpha_test, alpha_reference, chroma_key, alpha_bit_test;
+        unsigned char depth_mode, depth_function, depth_mask, rgb_mask, alpha_mask, split;
+        struct Unit
+        {
+            unsigned start, current;
+            int detail_bias;
+            float lod_bias, detail_max;
+            unsigned char rgb[3], alpha[3], clamp_s, clamp_t, min_filter, mag_filter;
+            unsigned char mipmap, detail_scale, ncc;
+            unsigned char valid, even_odd, small_lod, large_lod, aspect, format, reserved;
+        } units[2];
+    };
+    struct Block
+    {
+        Registers regs;
+        unsigned char reserved[312 - sizeof(Registers)];
+    } block{};
+    static_assert(sizeof(Block) == 312);
+    constexpr unsigned tag = 0x32474c01;
+    auto &r = block.regs;
+    if (restore)
+    {
+        if (!host.Read(address, &block, sizeof block)) return;
+        if (r.tag != tag || r.buffer > 1 || r.origin > 1)
+        {
+            host.Fail("GLIDE2X.DLL: invalid grGlideSetState block");
+            return;
+        }
+        // Submit queued geometry against the old buffer and texture bindings.
+        EndBatch();
+        dirty = true;
+    }
+    else r.tag = tag;
+
+    // Apply the same layout in either direction. All booleans cross the
+    // guest boundary as bytes. Prepare rebuilds scaled clip and sampler sizes.
+    auto field = [restore](auto &stored, auto &live) {
+        if (restore) live = stored;
+        else stored = live;
+    };
+    field(r.origin, origin);
+    field(r.buffer, render_buffer);
+    field(r.cull, cull);
+    field(r.hints, hints);
+    for (unsigned i = 0; i < 4; ++i) field(r.clip[i], clip[i]);
+    field(r.constant, state.constant_color);
+    field(r.other, state.constant_other);
+    field(r.split, state.constant_split);
+    field(r.chroma, state.chroma_value);
+    field(r.chroma_key, state.chroma_key);
+    field(r.fog_mode, state.fog_mode);
+    field(r.fog_color, state.fog_color);
+    for (unsigned i = 0; i < 64; ++i) field(r.fog[i], state.fog_table[i]);
+    field(r.color[0], state.color_function);
+    field(r.color[1], state.color_factor);
+    field(r.color[2], state.color_local);
+    field(r.color[3], state.color_other);
+    field(r.color[4], state.color_invert);
+    field(r.alpha[0], state.alpha_function);
+    field(r.alpha[1], state.alpha_factor);
+    field(r.alpha[2], state.alpha_local);
+    field(r.alpha[3], state.alpha_other);
+    field(r.alpha[4], state.alpha_invert);
+    field(r.blend[0], state.rgb_source);
+    field(r.blend[1], state.rgb_destination);
+    field(r.blend[2], state.alpha_source);
+    field(r.blend[3], state.alpha_destination);
+    field(r.alpha_test, state.alpha_test);
+    field(r.alpha_reference, state.alpha_reference);
+    field(r.alpha_bit_test, state.alpha_bit_test);
+    field(r.depth_mode, state.depth_mode);
+    field(r.depth_function, state.depth_function);
+    field(r.depth_mask, state.depth_mask);
+    field(r.depth_bias, state.depth_bias);
+    field(r.rgb_mask, state.rgb_mask);
+    field(r.alpha_mask, state.alpha_mask);
+    for (unsigned i = 0; i < 2; ++i)
+    {
+        auto &unit = r.units[i];
+        auto &t = state.tmu[i];
+        auto &s = source[i];
+        field(unit.rgb[0], t.rgb_function);
+        field(unit.rgb[1], t.rgb_factor);
+        field(unit.rgb[2], t.rgb_invert);
+        field(unit.alpha[0], t.alpha_function);
+        field(unit.alpha[1], t.alpha_factor);
+        field(unit.alpha[2], t.alpha_invert);
+        field(unit.clamp_s, t.clamp_s);
+        field(unit.clamp_t, t.clamp_t);
+        field(unit.min_filter, t.min_bilinear);
+        field(unit.mag_filter, t.mag_bilinear);
+        field(unit.mipmap, t.mipmap);
+        field(unit.lod_bias, t.lod_bias);
+        field(unit.detail_scale, t.detail_scale);
+        field(unit.detail_bias, t.detail_bias);
+        field(unit.detail_max, t.detail_max);
+        field(unit.ncc, ncc_select[i]);
+        field(unit.current, utility_current[i]);
+        field(unit.valid, s.valid);
+        field(unit.start, s.start);
+        field(unit.even_odd, s.even_odd);
+        field(unit.small_lod, s.small_lod);
+        field(unit.large_lod, s.large_lod);
+        field(unit.aspect, s.aspect);
+        field(unit.format, s.format);
+        if (restore && (s.large_lod > 8 || s.small_lod > 8 || s.aspect > 6 || s.format > 15))
+            s.valid = false;
+    }
+    if (!restore) host.Write(address, &block, sizeof block);
+}
+
 #include "glide_utilities.inc"
 
 unsigned Context::Call(unsigned ordinal, const unsigned *a, Host &host)
@@ -1054,7 +1179,8 @@ unsigned Context::Call(unsigned ordinal, const unsigned *a, Host &host)
         return 0;
     case grGlideGetState:
     case grGlideSetState:
-        return Unsupported(ordinal == grGlideGetState ? "grGlideGetState" : "grGlideSetState", host);
+        TransferState(a[0], ordinal == grGlideSetState, host);
+        return 0;
 
     // Buffers.
     case grBufferClear:

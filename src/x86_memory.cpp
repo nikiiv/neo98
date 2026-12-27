@@ -52,10 +52,10 @@ bool Application::EnsureSystemVmMemory()
     if (system_vm_memory) return true;
     // One backing for flat windows, Win16 selectors and DOS allocations.
     // 64-KiB alignment also satisfies FEX's larger host-page mapping.
-#if defined(__linux__) && defined(__x86_64__)
+#if defined(__linux__) && (defined(__x86_64__) || defined(__ANDROID__))
     // The native engine maps a memfd into the guest; other host memory it
     // copies in and out at every guest entry, a megabyte twice per API call.
-    if (ProcessCpuBackend() == CpuBackend::Native)
+    if (LinuxSharedMemory::Required(ProcessCpuBackend() == CpuBackend::Native))
     {
         system_vm_storage = static_cast<unsigned char *>(LinuxSharedMemory::Allocate(0x110000));
         if (!system_vm_storage) return false;

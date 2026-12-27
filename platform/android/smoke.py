@@ -6,7 +6,6 @@ from pathlib import Path
 import subprocess
 import time
 
-from PIL import Image
 
 OUT = Path(__file__).resolve().parents[2] / "build/android"
 PACKAGE = "org.neo98.android"
@@ -40,6 +39,7 @@ def wait_for(pid, events):
 
 
 def capture(name):
+    from PIL import Image
     path = OUT / name
     path.write_bytes(adb("exec-out", "screencap", "-p"))
     with Image.open(path) as frame:
@@ -53,13 +53,16 @@ def main():
     if adb("shell", "getprop", "sys.boot_completed").strip() != b"1":
         raise RuntimeError("Wait for boot completion")
     apk, = (OUT / "app/outputs/apk/debug").glob("*.apk")
+    if subprocess.run(["adb", "-s", os.environ["ANDROID_SERIAL"], "shell", "run-as", PACKAGE,
+                       "test", "-f", "files/launch"], capture_output=True).returncode == 0:
+        raise RuntimeError("Clear the guest selector before replacing the running debug application")
     print(adb("install", "-r", str(apk)).decode())
     adb("shell", "am", "force-stop", PACKAGE)
     pid = start()
     frame = ["mismatches=0 ", "Vulkan probe PASS", "post=0"]
     events = ["FEX block=01000010", "FEX block=0100000b", "eax=42 translations=",
               "FEX block=01000010", "FEX block=0100000a", "eax=7 translations=",
-              "FEX probe PASS", "native arm64 page=", "resume"] + frame
+              "FEX aliases PASS", "FEX probe PASS", "native arm64 page=", "resume"] + frame
     wait_for(pid, events)
     time.sleep(1)
     capture("first.png")

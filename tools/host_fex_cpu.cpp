@@ -31,6 +31,7 @@
 #include <cstring>
 #if defined(__ANDROID__)
 #include <linux/memfd.h>
+#include "../src/linux_shared_memory.h"
 #include <fcntl.h>
 #include <asm/hwcap.h>
 #include <sys/auxv.h>
@@ -679,8 +680,10 @@ class FexCpu final : public Cpu
     bool Alias(uint8_t *target, uint8_t *source, uint64_t bytes)
     {
 #ifdef __ANDROID__
-        // A zero old size duplicates a shareable mapping without moving it.
-        return mremap(source, 0, bytes, MREMAP_MAYMOVE | MREMAP_FIXED, target) == target;
+        int fd;
+        uint64_t offset;
+        return LinuxSharedMemory::Find(source, bytes, fd, offset) &&
+               mmap(target, bytes, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, fd, offset) == target;
 #else
         mach_vm_address_t address = reinterpret_cast<mach_vm_address_t>(target);
         vm_prot_t current = 0, maximum = 0;

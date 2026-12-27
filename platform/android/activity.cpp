@@ -5,6 +5,7 @@
 #include <unistd.h>
 #include "../../tools/host_vulkan.h"
 
+bool StartGuest(ANativeActivity *);
 void ProbeCpu();
 bool RenderProbe(ANativeWindow *, int, int);
 
@@ -22,6 +23,7 @@ void Created(ANativeActivity *, ANativeWindow *window)
 
 extern "C" void ANativeActivity_onCreate(ANativeActivity *activity, void *, size_t)
 {
+    if (StartGuest(activity)) return;
     ProbeCpu();
     auto callbacks = activity->callbacks;
     callbacks->onResume = [](ANativeActivity *) { __android_log_print(ANDROID_LOG_INFO, "Neo98", "resume"); };

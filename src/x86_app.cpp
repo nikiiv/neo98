@@ -2177,7 +2177,9 @@ void Application::FreeProcessStorage(void *storage)
     // What the process had on the heap of the host is free now but stays
     // with the host process, in pages between blocks that live on. The end
     // of a process is rare and the place to hand them back.
+#ifdef __GLIBC__
     malloc_trim(0);
+#endif
 }
 void Application::ReturnZeroPages(Application &process)
 {
@@ -2357,7 +2359,7 @@ Application::~Application()
     // among it must not keep its bits in this process.
     Gdi::DetachDibLeases(this);
     delete cpu;
-#if defined(__linux__) && defined(__x86_64__)
+#if defined(__linux__) && (defined(__x86_64__) || defined(__ANDROID__))
     if (system_vm_shared) LinuxSharedMemory::Free(system_vm_storage);
     else free(system_vm_storage);
 #elif defined(__APPLE__) || defined(__linux__)

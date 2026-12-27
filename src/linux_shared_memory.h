@@ -2,7 +2,7 @@
 // Back host service pages with a file so native guest processes map the
 // same physical bytes, including allocations made after their fork.
 #pragma once
-#if defined(__linux__) && defined(__x86_64__)
+#if defined(__linux__) && (defined(__x86_64__) || defined(__ANDROID__))
 #include <cstdint>
 #include <linux/memfd.h>
 #include <sys/mman.h>
@@ -11,6 +11,15 @@
 #include <vector>
 namespace LinuxSharedMemory
 {
+// ARM64 Android FEX maps each shared section into both of its CPU views.
+inline bool Required([[maybe_unused]] bool native)
+{
+#ifdef __ANDROID__
+    return true;
+#else
+    return native;
+#endif
+}
 struct Block { unsigned char *host; uint64_t bytes; int fd; };
 inline std::vector<Block> blocks;
 inline void *Allocate(uint64_t bytes, void *reserved = nullptr, int protection = PROT_READ | PROT_WRITE)

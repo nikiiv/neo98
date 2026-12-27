@@ -245,7 +245,7 @@ struct In
 uint64_t &Word(uint64_t address) { return *reinterpret_cast<uint64_t *>(address); }
 namespace Tree
 {
-#ifdef __linux__
+#ifdef __GLIBCXX__
 constexpr uint64_t Left = 16, Right = 24, Parent = 8, Black = 0;
 constexpr uint64_t Begin = 24, End = 8, Size = 40;
 uint64_t Next(uint64_t node)
@@ -294,7 +294,7 @@ void Make(uint64_t map, const std::vector<uint64_t> &nodes)
         ++levels;
     const bool full = (((size_t)1 << levels) - 1) == nodes.size();
     const uint64_t root = Build(nodes, 0, nodes.size(), map + End, 1, full ? 0 : levels);
-#ifdef __linux__
+#ifdef __GLIBCXX__
     *reinterpret_cast<unsigned *>(map + End) = 0;
     Word(map + 16) = root;
     Word(map + 32) = nodes.empty() ? map + End : nodes.back();
@@ -308,7 +308,7 @@ void Make(uint64_t map, const std::vector<uint64_t> &nodes)
 // The count of a shared_ptr an object of a loaded state hangs on. The one
 // the saving process had belonged to its library; this one keeps the object
 // for good, so an object that was shared is never destroyed after a load.
-#ifdef __linux__
+#ifdef __GLIBCXX__
 using SharedCount = std::_Sp_counted_base<__gnu_cxx::_S_atomic>;
 struct Kept final : SharedCount
 {
@@ -2315,7 +2315,7 @@ struct FieldReader
                         else
                             {
                             count = found->second;
-#ifdef __linux__
+#ifdef __GLIBCXX__
                             count->_M_add_ref_copy();
 #else
                             count->__add_shared();

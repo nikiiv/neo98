@@ -10,7 +10,7 @@
 #include "../src/linux_shared_memory.h"
 #if __has_feature(address_sanitizer)
 #include <sanitizer/allocator_interface.h>
-#else
+#elif !defined(__ANDROID__)
 extern "C" size_t neo98_state_allocation_bytes(const void *);
 #endif
 namespace LinuxStatePlatform
@@ -80,6 +80,10 @@ inline size_t AllocationSize(const void *pointer)
 {
 #if __has_feature(address_sanitizer)
     const size_t bytes = pointer && __sanitizer_get_ownership(pointer) ? __sanitizer_get_allocated_size(pointer) : 0;
+#elif defined(__ANDROID__)
+    // Bionic has no desktop heap ledger. Only registered file mappings
+    // have a known allocation size. Never query malloc on arbitrary pointers.
+    const size_t bytes = 0;
 #else
     const size_t bytes = neo98_state_allocation_bytes(pointer);
 #endif

@@ -29,6 +29,19 @@ def main():
                     f'NDK_OUT={shaderc}/obj', f'NDK_LIBS_OUT={shaderc}/libs',
                     'libshaderc_combined'], cwd=shaderc, check=True)
     build_core(cmake, ndk)
+    import native_app
+    import runner_windows
+    import arm64_sdk
+    generated = OUT.parent / 'generated'
+    generated.mkdir(exist_ok=True)
+    arm64_sdk.write_if_changed(generated / 'arm64_api_table.inc', arm64_sdk.table(arm64_sdk.load()))
+    with (OUT.parent / 'runtime.cmake').open('w') as stream:
+        print('target_compile_options(runtime PRIVATE', *runner_windows.FLAGS, '-DNEO98_NO_UNICORN', ')', file=stream)
+        print('target_sources(runtime PRIVATE ${root}/src/fiber_aarch64.S', file=stream)
+        for name in native_app.sources:
+            if name != 'x86_cpu_unicorn':
+                print(f'    "${{root}}/src/{name}.cpp"', file=stream)
+        print(')', file=stream)
 
 
 def build_core(cmake, ndk):

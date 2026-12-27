@@ -3,6 +3,7 @@
 #include <FEXCore/Core/Context.h>
 #include <android/log.h>
 #include <memory>
+#include "../../src/host_shared_memory.h"
 
 namespace
 {
@@ -54,10 +55,29 @@ bool Probe(Cpu &cpu)
     unsigned error = cpu.Run(Code + 64, Code + 64 + sizeof store);
     unsigned value = 0;
     __android_log_print(ANDROID_LOG_INFO, "Neo98", "FEX store error=%u expected=%u", error, CpuError::WriteProtected);
-    return error == CpuError::WriteProtected && !cpu.Read(Data, &value, sizeof value) && !value &&
-           !cpu.Protect(Data, 4096, Prot::Read | Prot::Write) &&
-           !cpu.Run(Code + 64, Code + 64 + sizeof store) &&
-           !cpu.Read(Data, &value, sizeof value) && value == 7;
+    if (error != CpuError::WriteProtected || cpu.Read(Data, &value, sizeof value) || value ||
+        cpu.Protect(Data, 4096, Prot::Read | Prot::Write) ||
+        cpu.Run(Code + 64, Code + 64 + sizeof store) ||
+        cpu.Read(Data, &value, sizeof value) || value != 7)
+        return false;
+
+    // A guest store through one alias must be visible to the second mapping
+    // and the host. Remapping a private page there must start at zero.
+    constexpr unsigned page = 4096;
+    auto *host = static_cast<unsigned *>(HostSharedMemory::Allocate(page));
+    if (!host) return false;
+    bool passed = !cpu.Unmap(Data, 2 * page) &&
+                  !cpu.MapHost(Data, page, Prot::Read | Prot::Write, host) &&
+                  !cpu.MapHost(Data + page, page, Prot::Read, host) &&
+                  !cpu.Run(Code + 64, Code + 64 + sizeof store) && host[0] == 7 &&
+                  !cpu.Read(Data + page, &value, sizeof value) && value == 7 &&
+                  !cpu.Unmap(Data, page) && !cpu.Map(Data, page, Prot::All) &&
+                  !cpu.Read(Data, &value, sizeof value) && !value &&
+                  !cpu.Read(Data + page, &value, sizeof value) && value == 7;
+    cpu.Unmap(Data, 2 * page);
+    HostSharedMemory::Free(host);
+    __android_log_print(ANDROID_LOG_INFO, "Neo98", "FEX aliases %s", passed ? "PASS" : "FAIL");
+    return passed;
 }
 }
 

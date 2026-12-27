@@ -37,3 +37,41 @@ The debug activity runs the patched FEX backend on creation. The test
 requires block addresses, the result of x86 call/return and conditional
 branching, a second result after code invalidation, a rejected guest store
 and a successful retry after changing page rights. See lifecycle.log.
+
+## Private installation (Stage 4 in progress)
+
+The debug launcher reads an app-private selector. Without one it runs the
+native probes. Smoke testing requires an idle debug installation. Use a
+dedicated emulator with enough private storage for a writable installation.
+Set ANDROID_SERIAL and run the test above once. Close the desktop machine
+normally so the drive and registry represent the same session.
+
+```sh
+adb shell am force-stop org.neo98.android
+python3 -B platform/android/stage_machine.py
+python3 -B platform/android/launch.py 'C:\WINDOWS\NOTEPAD.EXE'
+```
+
+Wait for the guest to exit and the journal to flush before stopping the
+debug process for the next run. Check the guest status in Logcat. Start
+a new process for each mode.
+
+```sh
+adb logcat -d -s Neo98:I
+adb shell am force-stop org.neo98.android
+python3 -B platform/android/launch.py desktop
+```
+
+The staging tool holds the existing machine lock through the snapshot.
+It streams an anonymous local archive into a fresh private directory and
+checks the journal digest before publishing the machine. It refuses to
+replace an existing import. The writable emulator copy survives reinstalls
+with the same signing key. Keep the emulator and its backups private.
+The computer's drive files and registry are outside the APK. Select
+`probes` when returning to the hardware tests.
+
+Runtime linkage and missing-data rejection have emulator coverage. Installed
+guest launch, keyboard and touch delivery, and restart persistence await a
+closed source. The adapter uses the Linux session, software USER frame
+publication and the host Vulkan backend. This debug build selects FEX for
+Win32. The 16-bit fallback, state reload and DOS core require separate ports.

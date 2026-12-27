@@ -30,7 +30,11 @@
 #include "arm64_machine.h"
 #include "arm64_unwind.h"
 #include "arm64_critical_leaf.h"
+#ifdef __ANDROID__
+#include <arm64_api_table.inc>
+#else
 #include "../build/generated/arm64_api_table.inc"
+#endif
 
 namespace Arm64
 {

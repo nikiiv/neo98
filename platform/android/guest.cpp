@@ -179,10 +179,41 @@ struct Guest
     AInputQueue *queue = nullptr;
     bool resumed = false, redraw = true, held = false;
     int x = 0, y = 0;
+    bool press_pending = false, release_pending = false;
+    std::chrono::steady_clock::time_point next_button;
     unsigned modifiers = 0;
     bool held_keys[224] = {};
     std::atomic<bool> stop{false};
     std::thread worker;
+
+    // A polled guest samples the pointer before it looks for the button
+    // edge. Give it a motion packet, a press and a release on separate
+    // turns, even for an Android tap that arrives entirely in one batch.
+    void Button(X86::Application &app, bool down)
+    {
+        Gdi::POINT stationary{};
+        held = down;
+        app.MouseButtons(x, y, down ? 1 : 0, &stationary);
+        if (down) next_button = std::chrono::steady_clock::now() + std::chrono::milliseconds(48);
+        if (measure)
+            __android_log_print(ANDROID_LOG_INFO, "Neo98", "button=%d guest=%d,%d exclusive=%d",
+                                down, x, y, X86::Application::DinputMouseExclusive());
+    }
+
+    void TickButton(X86::Application &app)
+    {
+        if (std::chrono::steady_clock::now() < next_button) return;
+        if (press_pending)
+        {
+            press_pending = false;
+            Button(app, true);
+        }
+        else if (release_pending)
+        {
+            release_pending = false;
+            Button(app, false);
+        }
+    }
 
     bool Input(X86::Application &app, AInputEvent *event, int width, int height)
     {
@@ -207,19 +238,56 @@ struct Guest
         }
         if (AInputEvent_getType(event) != AINPUT_EVENT_TYPE_MOTION) return false;
         int action = AMotionEvent_getAction(event) & AMOTION_EVENT_ACTION_MASK;
-        if (action == AMOTION_EVENT_ACTION_UP || action == AMOTION_EVENT_ACTION_CANCEL)
-            held = false;
-        else if (action != AMOTION_EVENT_ACTION_DOWN && action != AMOTION_EVENT_ACTION_MOVE)
+        if (action == AMOTION_EVENT_ACTION_CANCEL)
+        {
+            press_pending = release_pending = false;
+            if (held) Button(app, false);
+            return true;
+        }
+        if (action != AMOTION_EVENT_ACTION_DOWN && action != AMOTION_EVENT_ACTION_MOVE &&
+            action != AMOTION_EVENT_ACTION_UP && action != AMOTION_EVENT_ACTION_HOVER_MOVE)
             return false;
         View view(ANativeWindow_getWidth(window), ANativeWindow_getHeight(window), width, height);
-        if (!view.width || !view.height || width < 1 || height < 1) return false;
+        if (view.width <= 0 || view.height <= 0 || width < 1 || height < 1) return false;
         int px = int(AMotionEvent_getX(event, 0)) - view.x;
         int py = int(AMotionEvent_getY(event, 0)) - view.y;
         if (action == AMOTION_EVENT_ACTION_DOWN)
-            held = px >= 0 && py >= 0 && px < view.width && py < view.height;
-        x = std::clamp(px * width / view.width, 0, width - 1);
-        y = std::clamp(py * height / view.height, 0, height - 1);
-        app.MouseButtons(x, y, held ? 1 : 0);
+        {
+            if (px < 0 || py < 0 || px >= view.width || py >= view.height) return true;
+            if (press_pending) Button(app, true);
+            if (held) Button(app, false);
+            press_pending = true;
+            release_pending = false;
+            next_button = std::chrono::steady_clock::now() + std::chrono::milliseconds(40);
+        }
+        else if (action == AMOTION_EVENT_ACTION_UP)
+            release_pending = held || press_pending;
+        else if (action != AMOTION_EVENT_ACTION_HOVER_MOVE && !held && !press_pending)
+            return true;
+        // PixelsSize describes the stretched host canvas. Games can set
+        // another display resolution, as in the other window adapters.
+        int gx = px * width / view.width, gy = py * height / view.height;
+        int sw, sh, depth;
+        User::ScreenMode(sw, sh, depth);
+        GuestScreenScale::CanvasToGuest(gx, gy, sw, sh, width, height);
+        if (press_pending && action == AMOTION_EVENT_ACTION_MOVE &&
+            (std::abs(gx - x) > 2 || std::abs(gy - y) > 2))
+        {
+            press_pending = false;
+            Button(app, true);
+        }
+        if (gx != x || gy != y || action == AMOTION_EVENT_ACTION_DOWN)
+        {
+            Gdi::POINT at{};
+            User::CursorPosition(&at);
+            Gdi::POINT delta{gx - at.x, gy - at.y};
+            x = gx;
+            y = gy;
+            app.MouseButtons(x, y, held ? 1 : 0, &delta);
+            if (measure && action == AMOTION_EVENT_ACTION_DOWN)
+                __android_log_print(ANDROID_LOG_INFO, "Neo98", "pointer from=%d,%d to=%d,%d mode=%dx%d canvas=%dx%d",
+                                    at.x, at.y, x, y, sw, sh, width, height);
+        }
         return true;
     }
 
@@ -326,10 +394,10 @@ struct Guest
                             held_keys[usage] = false;
                         }
                 }
-                if ((!active || !queue) && held)
+                if (!active || !queue)
                 {
-                    app.MouseButtons(x, y, 0);
-                    held = false;
+                    press_pending = release_pending = false;
+                    if (held) Button(app, false);
                 }
                 if (active)
                 {
@@ -342,6 +410,7 @@ struct Guest
                         bool handled = Input(app, event, width, height);
                         AInputQueue_finishEvent(queue, event, handled);
                     }
+                    TickButton(app);
                     if (std::chrono::steady_clock::now() >= next)
                     {
                         next = std::chrono::steady_clock::now() + std::chrono::milliseconds(16);

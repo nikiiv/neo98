@@ -15,13 +15,17 @@ add_library(fex OBJECT
     ${root}/tools/host_fex_cpu.cpp
     cpu_probe.cpp)
 target_compile_features(fex PRIVATE cxx_std_20)
-target_compile_definitions(fex PRIVATE ARCHITECTURE_arm64=1 FEX_DISABLE_TELEMETRY=1 NEO98_NO_UNICORN)
+target_compile_definitions(fex PRIVATE ARCHITECTURE_arm64=1 FEX_DISABLE_TELEMETRY=1)
 include("${root}/build/android/fex/core.cmake")
 add_library(runtime OBJECT guest.cpp)
 target_compile_features(runtime PRIVATE cxx_std_20)
 target_include_directories(runtime PRIVATE "${root}/build/android/generated")
 include("${root}/build/android/runtime.cmake")
-target_link_libraries(neo98 PRIVATE fex runtime)
+# The shared dual-CPU adapter selects this engine only for segmented
+# code and far returns to it. PE execution stays on the FEX backend.
+set(win16 "${root}/build/android/unicorn/arm64-v8a")
+target_link_libraries(neo98 PRIVATE fex runtime
+    "${win16}/libunicorn-static.a" "${win16}/libx86_64-softmmu.a" "${win16}/libunicorn-common.a")
 
 # Android maps the libretro core straight from the signed APK. Resolve
 # its C entry points at run time, with an independent image per DOS box.

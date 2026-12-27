@@ -30,6 +30,7 @@ def main():
                     'libshaderc_combined'], cwd=shaderc, check=True)
     build_core(cmake, ndk)
     prepare_dos()
+    build_win16(cmake, ndk)
     import native_app
     import runner_windows
     import arm64_sdk
@@ -37,12 +38,37 @@ def main():
     generated.mkdir(exist_ok=True)
     arm64_sdk.write_if_changed(generated / 'arm64_api_table.inc', arm64_sdk.table(arm64_sdk.load()))
     with (OUT.parent / 'runtime.cmake').open('w') as stream:
-        print('target_compile_options(runtime PRIVATE', *runner_windows.FLAGS, '-DNEO98_NO_UNICORN', ')', file=stream)
+        print('target_compile_options(runtime PRIVATE', *runner_windows.FLAGS, ')', file=stream)
         print('target_sources(runtime PRIVATE ${root}/src/fiber_aarch64.S', file=stream)
         for name in native_app.sources:
-            if name != 'x86_cpu_unicorn':
-                print(f'    "${{root}}/src/{name}.cpp"', file=stream)
+            print(f'    "${{root}}/src/{name}.cpp"', file=stream)
         print(')', file=stream)
+
+
+def build_win16(cmake, ndk):
+    """Reuse the desktop's secondary x86 engine for segmented Win16 calls."""
+    import build_unicorn_host as uc
+    from unicorn_dependencies import ensure
+    ensure('unicorn')
+    folder = OUT.parent / 'unicorn'
+    source = folder / 'source'
+    build = folder / 'arm64-v8a'
+    patched = uc.patched_sources()
+    key = uc.identity(patched)
+    stamp = folder / 'prepared'
+    if not source.is_dir() or not stamp.is_file() or stamp.read_text() != key:
+        stamp.unlink(missing_ok=True)
+        uc.clone_tree(source)
+        for name, body in patched.items():
+            (source / name).write_text(body)
+        stamp.write_text(key)
+    subprocess.run([cmake / 'cmake', '-S', source, '-B', build, '-G', 'Ninja',
+                    '-DCMAKE_BUILD_TYPE=Release', '-DUNICORN_ARCH=x86', '-DBUILD_SHARED_LIBS=OFF',
+                    '-DUNICORN_BUILD_TESTS=OFF', '-DUNICORN_INSTALL=OFF',
+                    '-DANDROID_ABI=arm64-v8a', '-DANDROID_PLATFORM=android-35',
+                    f'-DCMAKE_MAKE_PROGRAM={cmake}/ninja',
+                    f'-DCMAKE_TOOLCHAIN_FILE={ndk}/build/cmake/android.toolchain.cmake'], check=True)
+    subprocess.run([cmake / 'ninja', '-C', build, '-j4', 'unicorn'], check=True)
 
 
 def prepare_dos():

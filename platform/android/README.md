@@ -13,7 +13,7 @@ gradle -p platform/android --project-cache-dir "$PWD/build/android/cache" clean 
 ```
 
 The debug APK in build/android/app/outputs/apk/debug targets Android 16
-and contains one arm64-v8a library. Start a dedicated API 36 ARM64 AVD
+and contains the arm64-v8a runtime and DOSBox Pure core. Start a dedicated API 36 ARM64 AVD
 and set ANDROID_SERIAL to its adb serial. With Pillow installed, run
 
 ```sh
@@ -41,7 +41,7 @@ CPU brand and topology via translated CPUID instructions. The Android
 backend registers one MIDR. Use guest APIC ID zero on every physical core
 so that FEX can look up that MIDR even after a worker migration. See lifecycle.log.
 
-## Private installation (Stage 4 in progress)
+## Private installation
 
 The debug launcher reads an app-private selector. Without one it runs the
 native probes. Smoke testing requires an idle debug installation. Use a
@@ -86,8 +86,11 @@ session and reports the flags for the host. A restart is a new process.
 
 The same display transform drives pointer coordinates and USER frame
 publication. The adapter uses physical keys and single-touch left drag.
-Current build coverage includes Win32 with FEX. Win16 fallback, saved
-machine state reload and the DOS core require separate ports.
+FEX handles Win32. The shared dual-CPU adapter switches to the pinned
+Unicorn engine for segmented 16-bit calls and returns to FEX with the
+same guest memory. Regenerate dependencies before building after a CPU
+change. The desktop builds and Android share their patch functions and
+use separate source and object directories.
 
 ## DirectDraw and Direct3D
 
@@ -148,3 +151,50 @@ leaves a Finished window, close it from its title bar after DOSVM reports
 code 0. Check the guest stop line and cold-launch TONE.COM. The six-second
 PC speaker test should generate nonzero mixer output and exit normally.
 Repeat after a cold launch to check that the DOS box starts cleanly.
+
+## Fullscreen games
+
+A direct launch resolves the working directory on private C. The installed
+desktop shortcut launches the same program in a child process. Give the
+guest its normal program exit before restarting the debug process.
+
+```sh
+python3 -B platform/android/launch.py 'C:\Program Files\Microsoft Games\StarLancer\Lancer.exe' --measure
+```
+
+The desktop canvas can be 1024×768 even when a game switches to 640×480.
+The view centers the canvas and uses the active guest mode to map touch
+points. A short contact moves the pointer before posting the left button.
+The adapter separates the edges across guest polls. A program that repeatedly
+centers the mouse sees motion relative to the guest cursor. Use small drags
+to adjust after entering an exclusive menu. For a held key use an external
+keyboard or the Android input command's --duration option. Check package,
+process and focus before injecting any event.
+
+### Flight measurements
+
+Collect only the activity's log and mark the first controllable cockpit
+time. The input and provider diagnostics require --measure. Save private
+game evidence under build/android. Each displayed value counts posts to the
+Android window. The frames counter belongs to the initial process, so when
+using the desktop shortcut, inspect the process-wide Vulkan counters too.
+
+```sh
+adb logcat -d --pid="$game_pid" -s Neo98:I > build/android/flight.log
+python3 -B platform/android/frame_summary.py build/android/flight.log 21:05:45
+```
+
+To collect individual display intervals, identify this activity's layer in
+`adb shell dumpsys SurfaceFlinger --list`. Poll `--latency` with its exact name
+about once per second throughout play. Keep complete three-column dumps
+or just unique, valid actual-present timestamps in nanoseconds. Pass the
+file using --presents. The time series covers the capture period, which
+can differ from the marked flight. A polling gap can also lengthen an
+interval. Keep it separate from the per-second app measurements.
+
+On the Mac ARM64 emulator, a five-minute interval of steering and firing averaged
+25.79 posted frames/s. On an ARM64 Android phone, 130 seconds of active
+combat averaged 59.57 posted frames/s. The timed round returned to the
+menu on the phone. Both guests exited normally and reached the menu again
+in a new process. Timed rounds can end before five minutes. Record the
+intro, elapsed flight time and exit reason separately.

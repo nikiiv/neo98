@@ -7,15 +7,23 @@
 #include "../../tools/linux_session.h"
 #include "../../tools/guest_screen_scale.h"
 #include "../../tools/host_vulkan.h"
+#include "../../src/gpu_backend.h"
 #include <android/log.h>
 #include <android/native_activity.h>
 #include <android/keycodes.h>
 #include <algorithm>
 #include <atomic>
+#include <chrono>
+#include <condition_variable>
 #include <cstring>
+#include <memory>
 #include <mutex>
 #include <thread>
+#include <vector>
 #include <sys/stat.h>
+#include <fstream>
+
+unsigned long long GuestTranslations();
 
 namespace
 {
@@ -50,6 +58,65 @@ bool Paint(ANativeWindow *window, const unsigned char *bits, int width, int heig
     }
     return ANativeWindow_unlockAndPost(window) == 0;
 }
+
+// BufferQueue may stall lock or post for an entire physical refresh.
+// Keep only the newest completed image. The guest owns USER's pixels and
+// the presenter owns the Android buffer until it has posted that image.
+class Presenter
+{
+  public:
+    explicit Presenter(ANativeWindow *surface) : window(surface), worker(&Presenter::Run, this) {}
+    ~Presenter()
+    {
+        {
+            std::lock_guard lock(mutex);
+            closing = true;
+        }
+        ready.notify_one();
+        worker.join();
+    }
+
+    void Publish(const unsigned char *bits, int width, int height)
+    {
+        if (!bits || width <= 0 || height <= 0) return;
+        {
+            std::lock_guard lock(mutex);
+            pending.assign(bits, bits + size_t(width) * height * 4);
+            w = width;
+            h = height;
+        }
+        ready.notify_one();
+    }
+
+    std::atomic<unsigned> displayed{0};
+    std::atomic<bool> retry{false};
+
+  private:
+    void Run()
+    {
+        std::vector<unsigned char> image;
+        for (;;)
+        {
+            std::unique_lock lock(mutex);
+            ready.wait(lock, [&] { return closing || w; });
+            if (closing) return;
+            int width = w, height = h;
+            image.swap(pending);
+            w = 0;
+            lock.unlock();
+            if (Paint(window, image.data(), width, height)) ++displayed;
+            else retry = true;
+        }
+    }
+
+    ANativeWindow *window;
+    std::mutex mutex;
+    std::condition_variable ready;
+    bool closing = false;
+    int w = 0, h = 0;
+    std::vector<unsigned char> pending;
+    std::thread worker;
+};
 
 unsigned Usage(int code)
 {
@@ -102,8 +169,12 @@ struct Guest
 {
     ANativeActivity *activity;
     std::string folder, program;
+    std::string arguments;
+    unsigned refresh = HostRefresh::Usual;
+    bool measure = false;
     std::mutex guard;
     ANativeWindow *window = nullptr;
+    std::unique_ptr<Presenter> presenter;
     AInputQueue *queue = nullptr;
     bool resumed = false, redraw = true, held = false;
     int x = 0, y = 0;
@@ -160,13 +231,17 @@ struct Guest
         if (program != "desktop")
         {
             options.exe = program;
+            if (!arguments.empty()) options.command = "\"" + program + "\" " + arguments;
             options.directory = program.substr(0, program.find_last_of('\\') + 1);
         }
         options.offline = true;
         options.printer = folder + "/printer";
         options.reports = folder + "/reports";
         LinuxHost::Session session(3, args, options);
-        X86::Application::SetGpuBackend(HostVulkan::Install());
+        auto *gpu = HostVulkan::Install();
+        X86::Application::SetGpuBackend(gpu);
+        X86::Application::SetRefreshRate(refresh);
+        auto blocks = GuestTranslations();
         // A successful ExitWindowsEx returns control to the platform host.
         struct SessionEnd
         {
@@ -179,7 +254,16 @@ struct Guest
             SessionEnd() { X86::Application::SetSessionEndHook(this, End); }
             ~SessionEnd() { X86::Application::SetSessionEndHook(nullptr, nullptr); }
         } end;
-        if (!session.Start())
+        auto diagnostics = [this](X86::Application &guest, const unsigned short *) {
+            if (measure)
+                guest.log = [](const char *line) {
+                    if (!strncmp(line, "OutputDebugString ", 18) || strstr(line, "binding failed") ||
+                        !strncmp(line, "MISSING ", 8) || !strncmp(line, "DLL dependency load failed", 26))
+                        __android_log_print(ANDROID_LOG_INFO, "Neo98", "%.600s", line);
+                };
+            return 0;
+        };
+        if (!session.Start(false, {}, diagnostics))
         {
             __android_log_print(ANDROID_LOG_ERROR, "Neo98", "Guest start failed: %s",
                                 session.app ? session.app->Error() : "mount or machine data");
@@ -187,9 +271,27 @@ struct Guest
             return;
         }
         auto &app = *session.app;
+        if (measure)
+        {
+            __android_log_print(ANDROID_LOG_INFO, "Neo98", "gpu=%s refresh=%u",
+                                gpu ? gpu->Name() : "none", refresh);
+        }
         __android_log_print(ANDROID_LOG_INFO, "Neo98", "guest started mode=%s cpu=%s",
                             program == "desktop" ? "desktop" : "direct",
                             app.cpu && app.cpu->Backend() == X86::CpuBackend::Fex ? "FEX" : "other");
+        unsigned frames = 0;
+        auto sample = std::chrono::steady_clock::now();
+        auto report = [&] {
+            auto stats = HostVulkan::Counters();
+            auto now = std::chrono::steady_clock::now();
+            long elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - sample).count();
+            __android_log_print(ANDROID_LOG_INFO, "Neo98",
+                                "sample ms=%ld displayed=%u frames=%u draws=%llu submits=%llu readbacks=%llu jit=%llu",
+                                elapsed, frames, app.HalPresents(), stats.draws, stats.submissions, stats.readbacks,
+                                GuestTranslations() - blocks);
+            frames = 0;
+            sample = now;
+        };
         unsigned serial = 0;
         auto next = std::chrono::steady_clock::now();
         while (!stop && !end.requested && !session.Finished())
@@ -234,10 +336,12 @@ struct Guest
                         next = std::chrono::steady_clock::now() + std::chrono::milliseconds(16);
                         bool dirty = User::Render();
                         User::PixelsSize(width, height);
-                        if (dirty || redraw || serial != User::FrameSerial())
+                        frames += presenter->displayed.exchange(0);
+                        if (dirty || redraw || presenter->retry.exchange(false) || serial != User::FrameSerial())
                         {
                             serial = User::FrameSerial();
-                            redraw = !Paint(window, User::Pixels(), width, height);
+                            presenter->Publish(User::Pixels(), width, height);
+                            redraw = false;
                         }
                     }
                 }
@@ -245,12 +349,15 @@ struct Guest
             if (active)
             {
                 app.Pump(8);
+                if (measure && std::chrono::steady_clock::now() - sample >= std::chrono::seconds(1))
+                    report();
                 if (app.WaitingForInput())
                     std::this_thread::sleep_for(std::chrono::milliseconds(2));
             }
             else
                 std::this_thread::sleep_for(std::chrono::milliseconds(20));
         }
+        if (measure) report();
         Registry::Flush();
         __android_log_print(ANDROID_LOG_INFO, "Neo98", "guest stop status=%u calls=%u windows=%u error=%s",
                             app.Status(), app.ApiCalls(), User::LiveWindows(), app.Error());
@@ -271,16 +378,18 @@ template<class Function> void Update(ANativeActivity *activity, Function change)
 bool StartGuest(ANativeActivity *activity)
 {
     std::string folder = activity->internalDataPath;
-    FILE *file = fopen((folder + "/launch").c_str(), "r");
+    std::ifstream file(folder + "/launch");
     if (!file) return false;
-    char path[260] = {};
-    auto line = fgets(path, sizeof path, file);
-    const bool complete = line && (feof(file) || fgetc(file) == EOF) && !ferror(file);
-    fclose(file);
-    path[strcspn(path, "\r\n")] = 0;
-    if (!complete || (strcmp(path, "desktop") && strncmp(path, "C:\\", 3)))
+    std::string path, arguments, rate, trace;
+    std::getline(file, path);
+    std::getline(file, arguments);
+    std::getline(file, rate);
+    std::getline(file, trace);
+    unsigned refresh = HostRefresh::Usual;
+    if ((!trace.empty() && trace != "measure") || path.size() >= 260 || (path != "desktop" && path.rfind("C:\\", 0)) ||
+        arguments.size() > 1024 || (!rate.empty() && (!HostRefresh::Parse(rate.c_str(), refresh) || !refresh)))
     {
-        __android_log_print(ANDROID_LOG_ERROR, "Neo98", "Expected desktop or an absolute guest path");
+        __android_log_print(ANDROID_LOG_ERROR, "Neo98", "Invalid debug launch file");
         ANativeActivity_finish(activity);
         return true;
     }
@@ -296,14 +405,24 @@ bool StartGuest(ANativeActivity *activity)
     guest->activity = activity;
     guest->folder = folder;
     guest->program = path;
+    guest->arguments = arguments;
+    guest->refresh = refresh;
+    guest->measure = trace == "measure";
     activity->instance = guest;
     auto callbacks = activity->callbacks;
     callbacks->onNativeWindowCreated = [](ANativeActivity *a, ANativeWindow *w) {
         ANativeWindow_setBuffersGeometry(w, 0, 0, WINDOW_FORMAT_RGBA_8888);
-        Update(a, [&](Guest &state) { state.window = w; state.redraw = true; });
+        Update(a, [&](Guest &state) {
+            state.presenter = std::make_unique<Presenter>(w);
+            state.window = w;
+            state.redraw = true;
+        });
     };
     callbacks->onNativeWindowDestroyed = [](ANativeActivity *a, ANativeWindow *) {
-        Update(a, [](Guest &state) { state.window = nullptr; });
+        Update(a, [](Guest &state) {
+            state.presenter.reset();
+            state.window = nullptr;
+        });
     };
     callbacks->onNativeWindowRedrawNeeded = [](ANativeActivity *a, ANativeWindow *) {
         Update(a, [](Guest &state) { state.redraw = true; });

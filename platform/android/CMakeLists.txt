@@ -1,6 +1,10 @@
 cmake_minimum_required(VERSION 3.22)
 project(Neo98Android LANGUAGES CXX ASM)
 
+# Keep symbols and assertions in debug. Frame conversion and the shared
+# scheduler must still fit inside the emulated display's retrace interval.
+add_compile_options("$<$<AND:$<CONFIG:Debug>,$<COMPILE_LANGUAGE:CXX>>:-O2>")
+
 add_library(neo98 SHARED activity.cpp)
 target_compile_features(neo98 PRIVATE cxx_std_20)
 target_compile_options(neo98 PRIVATE -Wall -Wextra -Werror)

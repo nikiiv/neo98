@@ -1479,6 +1479,9 @@ class Vulkan final : public Gpu::Backend
         ri.pSubpasses = &sub;
         return Good(vkCreateRenderPass(device, &ri, nullptr, &pass), "render pass");
     }
+#ifdef __ANDROID__
+    Statistics Counters() const { return {draw_count, submitted, readbacks}; }
+#endif
     const char *Name() const override { return name; }
     unsigned Limit(Capability kind, unsigned value) const override
     {
@@ -2455,6 +2458,10 @@ Gpu::Backend *Install()
     return installed;
 }
 #ifdef __ANDROID__
+Statistics Counters()
+{
+    return installed ? installed->Counters() : Statistics{};
+}
 bool AttachAndroid(ANativeWindow *window)
 {
     auto *backend = static_cast<Vulkan *>(Install());

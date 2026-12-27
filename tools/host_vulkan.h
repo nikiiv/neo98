@@ -11,6 +11,11 @@ namespace HostVulkan
 Gpu::Backend *Install();
 #ifdef __ANDROID__
 bool AttachAndroid(ANativeWindow *window);
+struct Statistics
+{
+    unsigned long long draws, submissions, readbacks;
+};
+Statistics Counters();
 #else
 // Optional desktop presentation on the SDL X11 child. Other hosts and native
 // Wayland keep their existing presentation path. Detach before destroying it.

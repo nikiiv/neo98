@@ -88,3 +88,42 @@ The same display transform drives pointer coordinates and USER frame
 publication. The adapter uses physical keys and single-touch left drag.
 Current build coverage includes Win32 with FEX. Win16 fallback, saved
 machine state reload and the DOS core require separate ports.
+
+## DirectDraw and Direct3D
+
+Build the repository fixtures with tools/d3d_demo.py and the compiler
+arguments in tools/test_ddraw_flip_pace_host.py. Put the EXEs on the
+private guest drive. Close the guest after each run and use a fresh host
+process. On the dedicated AVD use these examples for a direct launch.
+
+```sh
+python3 -B platform/android/launch.py 'C:\PORTTEST\FLIPPACE.EXE' --guest-hz 120 --measure
+python3 -B platform/android/launch.py 'C:\PORTTEST\DEMO3D.EXE' --args 'still gamma=150' --measure
+```
+
+Record FLIPPACE.TXT under drive C for each rate. Compare the times with
+tools/test_ddraw_flip_pace_host.py. The app reports guest flips, submitted
+Vulkan work, draws, readbacks and compiled guest blocks as cumulative counts.
+The displayed field counts successful Android posts since the previous sample.
+One dedicated window worker consumes the latest image while the CPU continues
+servicing guest waits. A window teardown joins that worker. The guest demo's
+overlay has a static backend label. Use the actual provider name and counters
+from the same process. Guest debug strings are opt-in through --measure.
+
+For pixel comparisons, save portrait AVD captures or phone guest-only
+4:3 crops as stage5-<mode>.png, replacing spaces in mode by hyphens.
+Use still, still plain, still wbuffer, still stateblock, still hal,
+still gamma=150 and window. Save each process's Neo98 log as <pid>.log and
+write each hyphenated mode followed by a space, PID and a space with the
+feature report into scenes.log. Keep captures and logs in ignored local
+storage. Run with Pillow using the staged 1024×768 windowed desktop.
+
+```sh
+python3 -B platform/android/check_demo.py build/android/scenes.log
+```
+
+On the Mac ARM64 emulator, 120 flips and vertical blank waits took about
+two seconds at 60 Hz and one at 120 Hz. Both that emulator and the physical
+ARM64 target passed the scene comparisons, including window clipping and
+gamma. The external Direct3D 9 triangle exercised FEX and the shared Vulkan
+provider on both devices.

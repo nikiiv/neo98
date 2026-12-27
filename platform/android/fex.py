@@ -1,0 +1,45 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Cross-build the same pinned FEXCore as the desktop CPU bridge."""
+import hashlib
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+sys.path.insert(0, str(ROOT / 'tools'))
+import build_fex_host as host
+
+OUT = ROOT / 'build/android/fex'
+SOURCE = OUT / 'source'
+BUILD = OUT / 'arm64-v8a'
+
+
+def main():
+    sdk = Path(os.environ['ANDROID_HOME'])
+    cmake = sdk / 'cmake/3.31.6/bin'
+    ndk = sdk / 'ndk/29.0.14206865'
+    inputs = [host.PINS, *sorted(host.PATCHES.glob('*.patch')), HERE / 'fex.patch']
+    stamp = OUT / 'source.sha256'
+    digest = hashlib.sha256(b''.join(path.read_bytes() for path in inputs)).hexdigest()
+    if not SOURCE.is_dir() or not stamp.exists() or stamp.read_text() != digest:
+        stamp.unlink(missing_ok=True)
+        host.prepare_source(SOURCE, OUT)
+        subprocess.run(['patch', '-p1', '-i', HERE / 'fex.patch'], cwd=SOURCE, check=True)
+        stamp.write_text(digest)
+    subprocess.run([cmake / 'cmake', '-S', SOURCE, '-B', BUILD, *host.core_arguments(),
+                    '-DTUNE_CPU=none', '-DANDROID_ABI=arm64-v8a', '-DANDROID_PLATFORM=android-35',
+                    f'-DCMAKE_MAKE_PROGRAM={cmake}/ninja',
+                    f'-DCMAKE_TOOLCHAIN_FILE={ndk}/build/cmake/android.toolchain.cmake'], check=True)
+    subprocess.run([cmake / 'ninja', '-C', BUILD, '-j4', *host.TARGETS], check=True)
+    with (OUT / 'core.cmake').open('w') as out:
+        for directory in host.include_directories(SOURCE, BUILD):
+            print(f'target_include_directories(fex SYSTEM PRIVATE "{directory}")', file=out)
+        for archive in host.LIBRARIES:
+            print(f'target_link_libraries(fex PUBLIC "{BUILD / archive}")', file=out)
+
+
+if __name__ == '__main__':
+    main()

@@ -81,7 +81,7 @@ struct CpuContext;
 enum class CpuBackend
 {
     Unicorn,
-    // FEXCore, macOS host only (tools/host_fex_cpu.cpp).
+    // FEXCore, ARM64 macOS and Android (tools/host_fex_cpu.cpp).
     Fex,
     // No processor: the guest memory of a process that runs no x86 code, the
     // DOS process until it loads an x86 module (src/x86_address_space.h).

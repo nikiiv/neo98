@@ -56,7 +56,9 @@ def main():
     print(adb("install", "-r", str(apk)).decode())
     adb("shell", "am", "force-stop", PACKAGE)
     pid = start()
-    events = ["native arm64 page=", "resume", "post=0"]
+    events = ["FEX block=01000010", "FEX block=0100000b", "eax=42 translations=",
+              "FEX block=01000010", "FEX block=0100000a", "eax=7 translations=",
+              "FEX probe PASS", "native arm64 page=", "resume", "post=0"]
     wait_for(pid, events)
     time.sleep(1)
     capture("first.png")

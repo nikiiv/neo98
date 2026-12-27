@@ -1,0 +1,53 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -61,7 +61,7 @@
+   message(FATAL_ERROR "Unsupported pointer size ${CMAKE_SIZEOF_VOID_P}."
+     " FEX only supports 64-bit (8-byte pointer) systems."
+     " If you believe this is in error, file an issue.")
+-elseif (NOT (WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux" OR CMAKE_SYSTEM_NAME STREQUAL "Darwin"))
++elseif (NOT (WIN32 OR ANDROID OR CMAKE_SYSTEM_NAME STREQUAL "Linux" OR CMAKE_SYSTEM_NAME STREQUAL "Darwin"))
+   message(FATAL_ERROR "Unsupported system type ${CMAKE_SYSTEM_NAME}."
+     " FEX only supports Linux and Windows."
+     " If you believe this is in error, file an issue.")
+@@ -617,16 +617,16 @@
+ add_subdirectory(CodeEmitter/)
+ add_subdirectory(FEXCore/)
+
+-if (ARCHITECTURE_arm64 AND NOT MINGW AND NOT BUILD_STEAM_SUPPORT AND NOT APPLE)
++if (ARCHITECTURE_arm64 AND NOT MINGW AND NOT BUILD_STEAM_SUPPORT AND NOT APPLE AND NOT ANDROID)
+   # Binfmt_misc files must be installed prior to Source/ installs
+   add_subdirectory(Data/binfmts/)
+ endif()
+
+-if (NOT APPLE)
++if (NOT APPLE AND NOT ANDROID)
+ add_subdirectory(Source/)
+ endif()
+
+-if (NOT BUILD_STEAM_SUPPORT AND NOT APPLE)
++if (NOT BUILD_STEAM_SUPPORT AND NOT APPLE AND NOT ANDROID)
+   add_subdirectory(Data/AppConfig/)
+ endif()
+
+--- a/FEXCore/Source/Interface/Core/Interpreter/Fallbacks/F80Fallbacks.h
++++ b/FEXCore/Source/Interface/Core/Interpreter/Fallbacks/F80Fallbacks.h
+@@ -374,7 +374,7 @@
+     sin = ::sin(src);
+     cos = ::cos(src);
+ #else
+-    __sincos(src, &sin, &cos); // NEO98 spike: Darwin spells glibc sincos as __sincos
++    sincos(src, &sin, &cos);
+ #endif
+     return VectorScalarF64Pair {sin, cos};
+   }
+--- a/FEXCore/Source/Utils/AllocatorHooks.cpp
++++ b/FEXCore/Source/Utils/AllocatorHooks.cpp
+@@ -214,7 +214,7 @@
+   return ::memalign(align, s);
+ }
+ void* valloc(size_t size) {
+-  return ::valloc(size);
++  return ::memalign(getpagesize(), size);
+ }
+ int posix_memalign(void** r, size_t a, size_t s) {
+   return ::posix_memalign(r, a, s);

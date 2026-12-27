@@ -4,6 +4,8 @@
 #include <android/native_window.h>
 #include <unistd.h>
 
+void ProbeCpu();
+
 namespace
 {
 void Created(ANativeActivity *, ANativeWindow *window)
@@ -29,6 +31,7 @@ void Created(ANativeActivity *, ANativeWindow *window)
 
 extern "C" void ANativeActivity_onCreate(ANativeActivity *activity, void *, size_t)
 {
+    ProbeCpu();
     auto callbacks = activity->callbacks;
     callbacks->onResume = [](ANativeActivity *) { __android_log_print(ANDROID_LOG_INFO, "Neo98", "resume"); };
     callbacks->onPause = [](ANativeActivity *) { __android_log_print(ANDROID_LOG_INFO, "Neo98", "pause"); };

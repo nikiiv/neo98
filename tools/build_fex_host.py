@@ -45,6 +45,11 @@ TARGETS = [path for path in LIBRARIES]
 
 def cmake_arguments():
     flags = f'-idirafter {COMPAT} -include {COMPAT / "fex_darwin_prelude.h"}'
+    return core_arguments() + ['-DTUNE_CPU=apple-m1', f'-DCMAKE_CXX_FLAGS={flags}']
+
+
+def core_arguments():
+    """Build only the patched static core with the pinned subprojects."""
     return ['-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release', '-DBUILD_TESTING=OFF', '-DBUILD_THUNKS=OFF',
             '-DBUILD_FEXCONFIG=OFF', '-DBUILD_FEX_LINUX_TESTS=OFF', '-DBUILD_STEAM_SUPPORT=OFF',
             '-DENABLE_FEX_ALLOCATOR=OFF', '-DENABLE_JEMALLOC_GLIBC_ALLOC=OFF', '-DENABLE_ASSERTIONS=OFF',
@@ -53,18 +58,13 @@ def cmake_arguments():
             # LIBRARIES needs the bundled archives and compile_flags uses their headers.
             '-DCMAKE_DISABLE_FIND_PACKAGE_fmt=ON', '-DCMAKE_DISABLE_FIND_PACKAGE_xxhash=ON',
             '-DCMAKE_DISABLE_FIND_PACKAGE_range-v3=ON', '-DCMAKE_DISABLE_FIND_PACKAGE_unordered_dense=ON',
-            # Tuned for every Apple silicon Mac, not only the one that builds.
-            '-DTUNE_CPU=apple-m1',
-            # Plain objects, not LTO bitcode: every runner links FEXCore, and
-            # bitcode ties the link to the exact LLVM that compiled it.
-            '-DENABLE_LTO=OFF',
-            f'-DCMAKE_CXX_FLAGS={flags}']
+            '-DENABLE_LTO=OFF']
 
 
-def include_directories():
+def include_directories(source=SOURCE, build=BUILD):
     """What a translation unit that includes FEXCore headers needs."""
-    return [SOURCE / 'FEXCore/include', BUILD / 'include', BUILD / 'FEXCore/include', SOURCE / 'External/fmt/include',
-            SOURCE / 'FEXHeaderUtils', SOURCE / 'External/unordered_dense/include']
+    return [source / 'FEXCore/include', build / 'include', build / 'FEXCore/include', source / 'External/fmt/include',
+            source / 'FEXHeaderUtils', source / 'External/unordered_dense/include']
 
 
 def compile_flags():
@@ -87,8 +87,8 @@ def identity(env):
     return digest.hexdigest()
 
 
-def download(name, pin):
-    folder = OUT / 'downloads'
+def download(name, pin, output=OUT):
+    folder = output / 'downloads'
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / f'{name}-{pin["revision"]}.tar.gz'
     if not path.exists() or hashlib.sha256(path.read_bytes()).hexdigest() != pin['sha256']:
@@ -126,14 +126,14 @@ def unpack(archive, destination):
                 os.symlink(member.linkname, target)
 
 
-def prepare_source():
+def prepare_source(source=SOURCE, output=OUT):
     pins = json.loads(PINS.read_text())
-    if SOURCE.exists():
-        shutil.rmtree(SOURCE)
+    if source.exists():
+        shutil.rmtree(source)
     for name, pin in pins.items():
-        unpack(download(name, pin), SOURCE / pin['path'])
+        unpack(download(name, pin, output), source / pin['path'])
     for patch in sorted(PATCHES.glob('*.patch')):
-        subprocess.run(['patch', '-p1', '--forward', '--silent', '-i', str(patch)], cwd=SOURCE, check=True)
+        subprocess.run(['patch', '-p1', '--forward', '--silent', '-i', str(patch)], cwd=source, check=True)
 
 
 def libraries(force=False, jobs=None):

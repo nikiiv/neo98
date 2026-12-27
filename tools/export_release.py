@@ -153,7 +153,7 @@ def comment_prose_violations(path, relative, data):
     return problems
 
 
-DOC_REFERENCE = re.compile(rb"\bdocs/[A-Za-z0-9_./-]+\.md\b")
+DOC_REFERENCE = re.compile(rb"(?<![\w-])docs/[A-Za-z0-9_./-]+\.md\b")
 
 
 def analysis_violations(path, relative, data):
@@ -202,7 +202,7 @@ def analysis_violations(path, relative, data):
     return problems
 
 
-def entry_violations(relative, data, exists, symlink=False):
+def entry_violations(relative, data, exists, symlink=False, *, images=IMAGES):
     """Check one tree entry by name and content, without touching the disk.
 
     data is None for a directory. exists(relative_path, directory_ok) tells
@@ -216,7 +216,7 @@ def entry_violations(relative, data, exists, symlink=False):
         if len(data) > 2 * 1024 * 1024:
             found.append(relative + ': file exceeds source size limit')
         if (path.suffix.lower() in {'.exe', '.dll', '.dat', '.xz', '.zip', '.png', '.jpg', '.ppm', '.log', '.ttf', '.fon', '.nls', '.cab', '.dmp', '.state'}
-                and relative not in IMAGES):
+                and relative not in images):
             found.append(relative + ': binary, snapshot or evidence file')
     content = relative.encode() + (b'\n' + data if data is not None else b'')
     for line in content.splitlines():

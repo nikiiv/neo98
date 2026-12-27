@@ -1,0 +1,27 @@
+# Neo98 on Android
+
+**Status** · The Apple Silicon AVD passed Stages 0–8. The phone passed through Stage 7 and completed a timed Instant Action round. The five-minute run was on the AVD. Linux execution and desktop graphics comparisons are BLOCKED. See [build instructions](../platform/android/README.md) and [flight results](execution/TRACKER.md#stage-8).
+The first target is Android 16 on ARM64. Use the current `$HOME/Neo98` installation for both direct launch and desktop launch. Windows and game installers are out of scope for this phase. QEMU installation is deferred.
+
+A **direct launch** starts a specific program in a prepared installation.
+A **desktop launch** opens the guest desktop so the user can choose a program.
+
+## Verification order
+
+1. Build on Apple Silicon. Run the first ARM64 Android 16 emulator tests on Apple Silicon.
+2. Build on Linux and drive the Apple Silicon ARM64 emulator over ADB. Evaluate a GitHub runner or a user-supplied Linux box at this stage. Use an authenticated private connection and keep machine data on the Mac.
+3. Repeat on a physical ARM64 Android 16 device before sign-off.
+
+## Local baseline
+
+The source machine has `$HOME/Neo98/C` (about 1.5 GiB), its sibling `C.registry` journal, and `C/Program Files/Microsoft Games/StarLancer/Lancer.exe`. Take a consistent copy while the machine is closed, excluding host locks. Keep the original untouched and all machine data outside Git. Use separate writable copies for reproducible runs.
+
+Read the [feasibility research](research/FEASIBILITY.md).
+
+## Working documents
+
+- [Development plan](planning/PLAN.md) covers dependencies and acceptance tests.
+- [Execution tracker](execution/TRACKER.md) records work and evidence.
+- [Issue tracker](issues/ISSUES.md) lists risks and closure criteria.
+- [Handoff](handoffs/CURRENT.md) gives the next reproducible step.
+- [Android port decisions](research/ADAPTERS.md) covers build and runtime boundaries.

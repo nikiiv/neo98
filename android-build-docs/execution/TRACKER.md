@@ -1,0 +1,344 @@
+# Execution tracker
+
+Use one row per [plan stage](../planning/PLAN.md). Use TODO, IN PROGRESS, BLOCKED, PASSED, FAILED or DEFERRED. Link the run record for a verified result. A skipped fixture remains unverified.
+
+| ID | Stage | Mac emulator | Linux build + remote emulator | Physical device | Issue |
+| --- | --- | --- | --- | --- | --- |
+| 0 | Environment | [PASSED](SMOKE.md) | BLOCKED | [PASSED](#usb) | A01 |
+| 1 | APK and desktop regressions | [PASSED](#2026-12-27--stage-1) | BLOCKED | [PASSED](#usb) | A02 |
+| 2 | FEX | [PASSED](#stage-2) | BLOCKED | [PASSED](#usb) | A03 |
+| 3 | Vulkan | [PASSED](#stage-3) | BLOCKED | [PASSED](#usb) | A04 |
+| 4 | Launch and input | [PASSED](#stage-4--intake-resumed) | BLOCKED | [PASSED](#usb) | A05 |
+| 5 | DirectX | [PASSED](#stage-5--directx) | BLOCKED | [PASSED](#stage-5--directx) | A06 |
+| 6 | Glide | [PASSED](#stage-6--glide) | BLOCKED | [PASSED](#stage-6--glide) | A06 |
+| 7 | DOS | [PASSED](#stage-7--dos) | BLOCKED | [PASSED](#stage-7--dos) | A07 |
+| 8 | StarLancer | [PASSED](#stage-8) | BLOCKED | [PASSED](#stage-8) round, 300 s DEFERRED | A08, A31 |
+
+Linux rows are BLOCKED by A32. See A22 for desktop reference gaps.
+
+[Issue register](../issues/ISSUES.md) · [Current handoff](../handoffs/CURRENT.md)
+
+For each run record date, commit, build host, APK digest if applicable, system image or device, ABI, page size, graphics backend, fixture version, launch mode, expected and actual output, status, logs and reproduction steps. Keep private captures local.
+
+## 2026-12-27 · Stage 1
+
+Started from e4030fd on the Android branch. Only the glossary and planning
+tree were untracked. API 36 platform, Build Tools 36.0.0, NDK r28c and CMake
+3.31.6 installed on Mac. Cold boot on port 5580 returned boot_completed=1,
+API 36, arm64-v8a and PAGE_SIZE=4096. Mac build running separately.
+
+
+Mac Stage 1 **PASSED** for the local gate. Clean assembleDebug executed 37
+tasks. APK SHA256 `eceb48f3c6c6e72caab7974c433a6fa851313f96d2788310386f1ac54ca1a65a`. See
+[build and lifecycle test](../../platform/android/README.md).
+Stock image from Stage 0, host GPU, CPU two-color fixture, no machine data.
+First manual cold/hot launches took 135/32 ms. Clean automated repeat took
+141/22 ms in PID 2223. Log shows 4096-byte pages, resume, 1080x2400 post=0,
+pause, window destroyed, resume, 1080x2400 post=0. Both captures at y=1200
+matched RGB (16,80,128) and (48,192,96) at x=270 and x=810. Evidence under
+build/android includes lifecycle.log, first.png, second.png, clean.log and mac.log.
+Mac app build exited 0 with a 29 MB bundle and optional ISO setup toolkit warning.
+Linux desktop build and Linux APK repeat remain TODO (A01, A02).
+
+Stage 1 source commit `fb9dfc6`. Staged release check PASSED (7 files).
+
+## Stage 2
+
+2026-12-27 · Stage 1 environment, same AVD and graphics. **PASSED** on 4 KiB.
+Rebuild with [these commands](../../platform/android/README.md). Local evidence
+in build/android/fex.log, clean.log and lifecycle.log. APK SHA256
+`e372a58eda0f743292d62b5e06c3ae5039468a28bc5c15b614f2dfe619c7eb23`.
+The executable is an in-memory x86 fixture in the activity with explicit
+FEX selection. PID 2399 logged guest blocks 01000010 and 0100000b, EAX 42
+and four translations. After patch and invalidation the second path hit
+01000010 and 0100000a, EAX 7 and three translations. Error 12 matched the
+expected protected store. Readback stayed zero until restoring write access,
+then returned 7. Launch 171 ms and resume 35 ms. The stricter address test
+passed again in PID 2481 at 183/28 ms. No 16 KiB guest available.
+
+
+Stage 2 commit `b10bc04`. Mac rebuild PASSED after the CPU changes (29 MB
+application, build/android/mac2.log).
+
+## Stage 3
+
+2026-12-27 · Same Mac, emulator, API and ABI. **PASSED**.
+Follow [build and smoke commands](../../platform/android/README.md).
+Debug APK SHA256 `4b9b0c829a691573afbc87f3c1648384845faab6362a84add0079b104dbb4d22`.
+App PID 2570 reported the Vulkan device on the host GPU, 16,384 pixels with
+zero mismatches twice and successful native swapchain presentation each
+time. The fixture uses fixed and runtime-compiled shader triangles. The
+composited captures matched the reference samples. First launch took 556 ms
+and resume 36 ms. Clean rebuild repeated in PID 2658 (241/34 ms). The FEX
+suite ran on both cold launches. See build/android/stage3.log, lifecycle.log,
+first.png and second.png. Linux X11, Linux scanout and physical runs TODO.
+
+
+Stage 3 commit `862df20`. Stage 4 started after this commit. The first compile of desktop
+runtime sources hit A15. See build/android/runtime-build.log.
+
+
+## Stage 4
+
+**BLOCKED at first attempt** · A05. Same emulator as Stage 3. Run dependencies.py,
+clean assembleDebug, smoke.py and stage_machine.py as in the
+[host commands](../../platform/android/README.md).
+
+- PASSED · Android runtime build. SDK Ninja compiled the shared runtime,
+  ARM64 fibers and the Linux launch provider. Clean Gradle assembled the
+  debug APK in 13 s. Target and minimum API 36 reported by dumpsys package.
+  SHA256 `4647eb449d3b6008f0b1458e63341583a50defd3d6a6d7cba32f1840919bb437`.
+- PASSED · Emulator regression (PID 3242). A translated store reached
+  both host and second guest view. A private remap read zero and preserved
+  the other alias. Two offscreen fixtures returned 0/16384 mismatches
+  each, both displayed captures matched after HOME, cold/hot 244/28 ms.
+  Local build/android/guest-clean.log, lifecycle.log, first.png and second.png.
+- PASSED · Invalid selector logged a diagnostic. Both desktop and direct
+  selectors rejected an absent private machine (PIDs 3362 and 3410).
+  No drive was created. Temporary marker transfer verified the lock,
+  private ADB tar extraction, byte comparison and journal digest. Removed
+  the markers. No Windows data was used for this test.
+- PASSED · Mac app rebuild after adapter changes. Guest memory alias regression
+  under FEX 7 checks and Unicorn 14 on 16 KiB (mac4.log and mac-alias.log).
+- BLOCKED · Real installation staging. Nonblocking flock refused the read
+  snapshot repeatedly. Desktop application holds the drive lock. See
+  [A05](../issues/ISSUES.md). No launch, input or persistence result.
+  Later stages depend on this installation.
+
+Stage 4 adapter source `62fdc1d`. Staged release checks PASSED on 22 files.
+Mac app also rebuilt after isolating the API table (mac-last.log).
+Android FEX now aliases the runtime's registered file views at their
+original offsets. The Linux native backend selection is unchanged.
+Store guest evidence outside Git before moving to the graphics workloads.
+
+## Stage 4 · Intake resumed
+
+The desktop lock became available. Snapshot PASSED, the original was only
+opened for reading. adb tar verified 4,224 files against the source SHA256
+set including the journal. Mac emulator cold boot API 36 ARM64 pages=4096,
+host GPU, debug APK from Stage 4. Direct guest PID 2169 launched Notepad
+on FEX. Tapped File, Save As, typed port42, clicked Save and dragged the
+title bar. HOME and resume kept PID, image and text. Device bytes matched
+the keyboard marker and CRLF. Word Wrap changed off to on and guest exit
+reported status=2 calls=16471 windows=0. New process PID 2454 opened the
+desktop through FEX. Double-tap My Documents then port42 opened Notepad
+through the text association, with matching text and Word Wrap still checked.
+See private stage4-*.png under build/android. Desktop shutdown FAILED A17.
+
+
+**PASSED** · Stage 4 on the Mac emulator. Same private machine, desktop
+cold restart after the session hook fix. User shutdown logged flags=1
+code=0, 125035 API calls and no guest error. The registry digest on the Mac
+still matched its baseline. The emulator's journal changed twice. The host
+had no port42.txt. See stage4-notepad-from-desktop.png, stage4-persistence.png,
+stage4-shell-restart.png and shutdown.log in build/android, plus A17.
+Stage 5 was IN PROGRESS at this checkpoint. Build each fixture outside the APK. Record the guest
+binary SHA256 and distinct backend and display evidence for each run.
+
+
+## USB
+
+Physical ARM64 Galaxy S24 Ultra, Android 16 SDK 36, 4 KiB, Adreno 750,
+1440 × 3120. PID 10789 cold/hot Activity 591/61 ms. APK SHA256
+`e1d0fecbd66d7d0a761ec34e7434f458f74ebb5959ce408914c374216bb1416b`.
+The SDK's adb selected the phone by transport, distinct from the emulator.
+The process was unlocked already. The new APK installed into a fresh private
+sandbox. Guest probes: four and three compiled translations, EAX 42 then 7,
+protected store 12, section aliases PASSED. Vulkan mismatch count zero of
+16384 before and after Home and resume, same PID. Both screenshots PASSED.
+See private build/android/physical/lifecycle.log, first.png, second.png.
+
+Stage 4 PASSED. Pinned phone import validated matching path/size digest and
+journal. Notepad in direct mode (FEX) kept its screen across a USB disconnect
+and reconnect. Typed device36, Enter, control, saved usb36.txt in guest
+My Documents and toggled Word Wrap. PID 11235 ended without an error and
+the device file matched exactly with CRLF. New desktop PID 14205 used FEX,
+touch opened My Documents and usb36.txt in Notepad. Same two lines and checked
+Word Wrap. Normal guest shutdown flags=1 code=0 calls=193150. Local physical/
+guest-typed.png, shell-restart.png, shell-notepad.png and persist.png. No
+physical 16 KiB check. Linux-built APK repeat remains outstanding.
+
+
+Stage 4 commit bb425a5. Stage 5 was IN PROGRESS at this checkpoint. The original guest demo
+showed a moving lit scene before instrumentation on the emulator. The guest
+overlay hardcodes Metal in its source. Use GPU backend counters to identify
+actual rendering. A18 tracks the failed flip timing and A19 the external
+tutorial startup. Toolchain and downloads remain in ignored build/android.
+
+
+Stage 5 first pass. FAILED 120 Hz vertical blank and no-sync rate (A18,
+A21). Suspected host pacing. The emulator's still frame comparisons showed
+65,168 pixels changed for plain, three for HAL, none for W, identical state
+replay, gamma average 67.93 to 101.05. Windowed desktop matched teal but
+119/210 indicated a mismatch or a misplaced fixture, investigate. Microsoft
+Vertices using the ANSI window API drew in Vulkan with FEX. Mac desktop
+baseline blocked on A22. Measurements are provisional until final comparison.
+
+
+## Stage 5 · DirectX
+
+Mac AVD and USB, same fixtures on the two private copies, capture only the
+4:3 guest area on the phone. DirectDraw PASSED (A18). PIDs 5198/5302 and
+18018/18149. For 120 frames, AVD flips 2000/991 ms, blank pairs 1999/1008.
+Phone flips 1999/1007, blanks 2000/992. Both returned the requested refresh,
+caps2=000a1000. Optimized demo no-vsync timing PASSED on both (A21).
+
+DEMO3D scene suite PASSED. PIDs and command lines in directx-present.log and
+physical/usb-scenes.log. On the AVD and phone respectively, changed plain
+pixels 65168/65619, HAL channel deltas over eight 18/35, W-buffer changed
+pixels 0/0, state block channel deltas 0/0, gamma mean 67.93 to 101.05 and
+68.05 to 101.18. Windowed guest desktop is 1024×768. Mapping the samples
+in desktop coordinates yielded 210/210 on both with teal outside. Guest
+TnL HAL logged cube, bump, palette and DXT1. Hardware Adreno 750, emulator
+host Vulkan. See A19, A22, A23 for the remaining external reference work.
+Stage 6 independent emulator probe PID 6520 rendered Glide 2.61.00.0658.
+Front buffer readback f800/07e0/0008. Recheck grid and external clear.
+
+A23 PASSED. The fixed build (SHA256
+2fb769ad7fe1039e6303bae883807327380c1e0f94a40c82d7876b8667a13156) passed
+smoke through resume in PID 6949. In graphics-verified.log, AVD guest
+7043/7148 returned 1999/992 ms and 2000/1008 ms. External triangle PID 7364
+and phone PIDs 20630/20783 completed. Blue clear plus colored triangle on
+both, physical/usb-retest2.log and physical/usb-triangle-grid.log. A25 still
+needs an independent keyboard check. The CPU patch rebuilt from the pins.
+
+Stage 6 was IN PROGRESS at this checkpoint. GRID PIDs 7462 and 20909. Version query and same
+path provider 1, two TMUs, frame count 2 and f800/07e0/0008. 880/1331 Vulkan
+draws before Escape and status 2. External test failed at A27. The selector
+for the emulator remains CLEAR3. See clear-3-observe.log. CPUID commit 7349777.
+
+Stage 5 Android workload results PASSED on both. Desktop graphics comparison
+is still BLOCKED on A22. Stages 5 and 6 host comparison requires a GPU-visible
+desktop session. Independent on-device gates continue from the same fixtures.
+## Stage 6 · Glide
+
+Android workloads PASSED. The private GRID.EXE native module handle 1912930304 (decimal)
+and samepath=1, boards=1, tmus=2, stride=800h, f800/07e0/0008 matched on both
+targets. C desk scaled to 640×480. Checked three points per cell at x=50,80,
+110 and y=80 in all 12 cells. The two devices agreed at all 36 locations
+including texture split, Z/W occlusion, fog, chroma and test alpha, LFB,
+mipmap, cyan and alpha blend. The new RESTORE.EXE fixture saves two 312
+byte blocks, copies the inner and reuses the original storage. PID 8439
+restored the first exactly and recreated the reference image with zero
+differing pixels. See grid-restored.log and grid-restored.png.
+
+External test00 (Debian 2002.04.10ds1, sst1/glide/tests, source SHA256
+a03f1f9f5d79972e8a17ad7d8855ad11d4e34a9498a9297b824bd436bc70eeda).
+Built unchanged test00.c and tlib.c including tldata.inc and the original
+headers via LLVM MinGW i686 Clang 23.1.8 -O1 -D__MSC__ -D__WIN32__
+-D_USE_32BIT_TIME_T. Use the existing system CRT, short startup shim and
+stdcall ordinals from src/win98_glide_exports.h. The private compat.h
+redirects fflush(stdout) to fflush(NULL) for Win98. tlib and startup files
+are in ignored clear-test/. The binary CLEAR3.EXE hashes to
+dce62b1bcc1d2533f9ae738ae844db13256ccbe6edc8e1796e76e08d33b434c4.
+Window → Space → blue with white console → Q. 479422/479459 of 480000
+guest pixels exactly blue. AVD PID 8323 completed 884 swaps/readbacks and
+13260 draws. Phone 21796 completed 161 and 2415. Samples reached 60 displayed
+per second. Both status 2 with zero windows and empty error. See clear-3-observe.log,
+clear-stop.log and physical/usb-clear.log. Desktop reference A22 still blocked.
+Stage 7 was IN PROGRESS at this checkpoint. Build the interpreter first under build/android/dosbox.
+
+## Stage 7 · DOS
+
+Commit `2f632ad` includes the shared core packaging and mixer adapter.
+
+PASSED on the emulator and phone from the same signed APK SHA256
+205fc45079555ca2e9ecac4a615d74d22deba07744a2fdcd878ad730aba1252e.
+NASM 3.02, tools/dos_probe_fixture.asm and tools/pause_dos_sound_fixture.asm
+as private DOS COMs. API 36 arm64-v8a 4 KiB, interpreter only. Emulator first
+launch PID 8556, later process 8877 and USB 23207 produced T → 13 → 12 in
+C:\PROBE.OUT, advancing with A/B/C. White screen samples 119941/159097/
+190723 and 119466/158622/190247. Exit code 0, crashed=0, guest window Closed
+with a tap, status=2. Subsequent cold speaker program ran correctly. The
+AVD tone PID 8806 rendered 271360 callbacks' frames with 263485 nonzero.
+USB PID 23439 rendered 271360 with 262808 nonzero. See dos-repeat.log,
+tone-one.log, physical/usb-probe.log, physical/usb-speaker.log and per-PID
+logs. Single-slot coverage. Linux build and simultaneous DOS boxes pending.
+
+Stage 8 FAILED first launch in 9012, A29. Translating Win32 through FEX,
+16-bit helper missing. Game selectors begin on the emulator.
+
+
+## Stage 8
+
+Local source commit `c823c58`. Staged and full-index release checks PASSED on 5 and 4127 files. Whitespace check PASSED.
+
+2026-12-27 · Same Mac, private installation and API 36 ARM64 devices as
+above. 4096-byte pages. Debug APK SHA256 `b6e6d8c07f63fdd3348d91a6d830588b686aea3d2ba3dc6ad0b1b6cfdc23a4ac`.
+Build, install with -r and run [the profiling recipe](../../platform/android/README.md#flight-measurements).
+Keep captures local under build/android. AVD final probes in lifecycle.log PID 18180 PASSED
+including protected store, brand, alias and Vulkan 0/16384 mismatches twice
+across Home and resume. The first launch failure A29 was fixed. Both
+guest logs identify FEX and Vulkan. These flights use shared Vulkan draws
+and readback through USER to the Android window. The Stage 3 swapchain
+test exercises the independent native presenter.
+
+| Measurement | Apple Silicon AVD | USB phone |
+| --- | --- | --- |
+| Direct process | 9550 | 25600 |
+| Intro from menu selection to first observed control, approximate | 75 s | 59 s |
+| Controlled flight evidence | 21:05:45 to 21:11:08 | 21:10:22 to about 21:12:32, control first observed about 21:10:21 |
+| Marked measurement | 300 s PASSED | 130 s PASSED, 300 s DEFERRED |
+| Sample coverage | 295 intervals, 299334 ms | 130 intervals, 130099 ms |
+| Window posts/s, mean | 25.79 | 59.57 |
+| FEX translations | 14548 → 15789 | 14517 → 15916 |
+| Vulkan draws | 1731098 → 6562947 | 1924976 → 7277756 |
+| Zero-post windows | 0 | 0 |
+| Round result | Left mission manually after 5 min | Timeout to menu, A31 |
+| Exit, new title process, second exit | PASSED, 17861 | PASSED, 31335 |
+
+Private evidence under build/android. Select Instant Action with touch,
+wait for controllable flight, steer with direction keys, fire with Space
+and use target and throttle keys. Held combinations came from Android
+key injection over ADB. AVD flight-1.log and flight-remainder.log cover
+the two consecutive control batches. See flight-9550-check-064.png through
+-388.png. Steering and weapons responded, HUD, stars, ships and targeting
+continued updating with no observed corrupt scene, sustained input loss,
+pause, death or crash. Wall time and simulation time can differ. The AVD
+was visibly slower. Escape, leave mission, confirm, Quit and confirm.
+See flight-return-from-flight.log, 9550.log, flight-relaunch-check.png
+and 17861.log. Both stop lines have status 2 and empty errors.
+
+USB physical/combat-usb.log and flight-25600-check-026.png through -156.png
+show the same controls. The owner observed correct rendering. Use the
+130 s window rounded from the first observed control frame through the
+last cockpit check. By -164.png the round had returned to the menu.
+The activity remained responsive until Quit and confirmation at 21:14:05.
+The foreground guard rejected further input after exit (A34). Cold Activity
+launch logged 176 ms in physical/phone-restart.log. Title and normal exit
+again at 21:14:50. Both direct guest exits reported status 2, empty errors.
+No media prompt on either staged installation.
+
+Independent SurfaceFlinger samples cover different intervals. AVD 7178
+intervals over 276.07 s, p50/p95/p99 33.666/50.975/52.783 ms. One interval
+115.598 ms exceeded 100 ms. Sampling gaps can contribute. USB 12262 over
+205.47 s including menu, p50/p95/p99 16.643/16.644/16.846 ms, max 33.485 ms.
+Recompute from the checkout root with these local files.
+
+```sh
+python3 -B platform/android/frame_summary.py build/android/9550.log 21:05:45 --presents build/android/timing-9550.ns
+python3 -B platform/android/frame_summary.py build/android/physical/25600.log 21:10:22 --seconds 130 --presents build/android/physical/timing-25600.ns
+```
+
+AVD desktop shortcut PASSED. PID 18273 launched the desktop, opened the
+game with touch, drew the title through Vulkan (26676 draws by shutdown),
+returned to the desktop and shut down with flags=1 code=0 and an empty
+error. See 18273.log, flight-desktop-game-closed.png and A33. No CPU,
+graphics or control failure observed during either measured round.
+
+Host report validation PASSED. The summary tool rejected a 300 s request on the shorter phone log. Repeated raw latency headers, pending and duplicate stamps yielded one interval of 16.667 ms for two distinct valid presents.
+
+**BLOCKED** · Linux replay A32 and desktop graphics reference A22. **DEFERRED**
+· optional 16 KiB validation, USB Alt+F4 A25 and 300 s on hardware A31.
+See [issues](../issues/ISSUES.md). No five-minute hardware claim.
+
+
+## Documentation release check
+
+PASSED · A35. The staged checker accepted the three tool files, eight
+Android Markdown files and the Stage 0 emulator screenshot. Reproduce with
+`python3 tools/test_release_check.py`, `python3 tools/test_release_export.py`
+and `python3 tools/check_release.py --staged --all`. Only the reviewed
+emulator screen is permitted as an image in this documentation tree.
+Full index PASSED on 4136 files. Separate source export FAILED on 225
+existing missing document links reproduced with the prior tools (A36).

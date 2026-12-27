@@ -1,0 +1,354 @@
+# Issue tracker
+
+All items start as open research risks. Record observed failures with a run link, reproduction steps and impact. Close only with evidence from the [tracker](../execution/TRACKER.md).
+
+| ID | Risk | Closure evidence |
+| --- | --- | --- |
+| A01 | Linux execution host undecided | Select GitHub runner or supplied Linux box. Show a Linux build and a private remote emulator test without uploading the machine folder |
+| A02 | Desktop build assumptions leak into Android | Clean builds from one commit on both hosts, no X11 or Mach dependencies in Android APK |
+| A03 | FEX memory and signals depend on Darwin | App-process translation and fault tests pass with recorded host page sizes |
+| A04 | Xlib presentation and Linux shaderc loading | Runtime shader and fixed pipeline both render correctly after surface recreation |
+| A05 | Copying an active machine can desynchronize drive and journal | Stage a closed-machine copy, verify both launches, confirm writes remain private and reset works |
+| A06 | External sample may require newer Windows imports or SDK helpers | Reproducible x86 builds with desktop baselines and Android comparison for each API |
+| A07 | DOS core isolation and dynamic loading | Verify packaged core, teardown, repeated launch and keyboard plus VGA probes |
+| A08 | StarLancer may require additional media or settings | Document desktop prerequisites and complete the timed fight on each target |
+
+### A09 · Stage 1 configuration · High · PASSED
+
+Run assembleDebug with AGP 8.10.1. Expect a debug APK. First evaluation
+failed on buildStagingDirectory in externalNativeBuild. Moving the property
+under cmake allowed configuration. Resource linking then failed to resolve
+aapt2 because the plugin repositories only cover plugins. Added Google Maven
+to dependency resolution. Clean assembleDebug ran 37 tasks and the lifecycle test passed twice. See [Stage 1](../execution/TRACKER.md).
+
+
+### A10 · FEXCore cross configuration · High · PASSED
+
+The pinned CMake system list rejects Android. Configure the patched sources
+with the NDK toolchain, arm64-v8a and android-36. Expected a core-only build.
+The system allowlist and Linux user-mode targets in the Darwin patch require
+a platform boundary for Android. Record the first configure diagnostic below.
+
+
+A10 reproduced with r28c after setting native API 35. CMake stopped at
+CMakeLists.txt:65 with unsupported system type Android. Adding Android to
+the core-only platform list passed generation. Full archive build pending.
+
+### A11 · Native API selection · Medium · PASSED
+
+Explicit android-36 in standalone CMake failed with r28c and r29. Both SDK
+meta/platforms.json files specify max=35. The expected NDK configure step
+passed with android-35, also observed in the Stage 1 Gradle CMake cache.
+The app still targets and requires API 36.
+
+### A12 · Bionic and libc++ compatibility · High · PASSED
+
+Build FEXCore with NDK r28c after A10. Expected static libraries. Observed
+missing valloc, __sincos and std::atomic_ref. Bionic has memalign and sincos.
+The r29 libc++ sysroot includes atomic_ref.h. Retry with r29 and adapt the
+two libc calls for Android.
+
+
+A10 and A12 **PASSED** for the Mac cross-build. The SDK Ninja linked all
+pinned targets with r29. The resulting shared library ran the [Stage 2
+probe](../execution/TRACKER.md) in the app. A03 remains open for other page sizes.
+
+
+### A13 · Darwin CPU services · High · PASSED for private mappings on 4 KiB
+
+Compile tools/host_fex_cpu.cpp against the NDK after building the core.
+Expected a reusable CPU. Clang stopped at mach/mach.h. The Apple adapter
+depended on Mach remaps, Darwin ucontext and JIT write scopes. Android now
+uses sparse memfd views, auxv and Bionic signal records. The protected-store
+test recovered in the app and the retry wrote the correct bytes. See A03
+for remaining validation. Shared section aliases still need guest tests.
+
+
+### A14 · Linux presentation dependencies · High · PASSED on Mac emulator
+
+Include the original Vulkan provider in the Android build. Xlib and DRM
+headers and desktop shaderc paths prevent Android use. The Android surface
+adapter now supplies ANativeWindow and uses the SDK's static shaderc.
+Shared rendering, swapchain, sync and readback passed the [Stage 3 fixture](../execution/TRACKER.md#stage-3).
+Linux runtime coverage remains TODO.
+
+
+### A15 · Guest runtime on Bionic · High · PASSED for Win32 launch
+
+Build the host runtime object list with the NDK after generating the API
+table. Expected shared runtime objects. x86_state_fields.cpp assumed the GNU
+STL on Linux and the Linux mapping helper required x64. With those corrected,
+x86_app.cpp used glibc malloc_trim. Use libc++ layout selection and file
+backed shared views on Android. Rebuild and verify guest launch. State save
+and restore are outside this run and require the Android heap ledger.
+
+
+A15 compile and link PASSED after the Bionic patch. See [Stage 4](../execution/TRACKER.md#stage-4).
+The NDK socket adapter uses SIOCATMARK where sockatmark is unavailable.
+
+### A05 · Source is open · High · PASSED for staging
+
+Run stage_machine.py against the dedicated emulator. Expected an exclusive
+read snapshot with the registry journal. The helper stopped before traversal
+with contention on C.host-lock. lsof identified the desktop application on
+the descriptor with an exclusive write lock. Stage 4 direct launch, desktop,
+persistence and all dependent checks require closing the session normally.
+User input requested. Do not copy the PID file or bypass the lock.
+
+Reproduced with a temporary lock and marker bytes. Busy lock produced no
+archive bytes. Released lock allowed the private transfer and SHA256 journal
+verification, followed by cleanup. The actual source remains busy. See
+build/android/machine.log. Retry after shutdown and check the matching
+journal, drive hashes and both real launches before closing this issue.
+
+### A16 · State persistence · Medium · DEFERRED
+
+Build the state reader on Android. The Linux backend uses the desktop
+allocation ledger and the main executable's segments. Bionic has no desktop
+ledger and the application runs in a shared library. Unknown allocations are
+reported as unknown. Guest journal persistence uses RegistryFile separately.
+Before enabling saves, implement a Bionic allocation record and library
+identity and exercise a full round trip.
+
+### A17 · Desktop shutdown returns to the shell · High · PASSED
+
+Launch desktop and choose Start, Shut Down, Shut Down, OK. Expected native
+guest termination and registry flush. Actual PID 2454 returned to the
+desktop with no stop log. Direct Notepad closed normally. The shared USER
+ExitWindowsEx provider requires a SessionEndHook. Linux registers a host
+hook in the window loop. Android had none. Connect the same hook and
+session-commit condition, then repeat. Reboot and DOS restart need their
+own dispatch later. Private screenshots stage4-shutdown-dialog.png and
+stage4-shutdown.png under build/android.
+
+
+A05 snapshot now PASSED. The user closed the desktop host. Existing
+C.host-lock accepted exclusive flock. Snapshot and emulator journal SHA256
+matched, along with every file under C. Direct and desktop launch, keyboard,
+pointer and persistent private writes are in [Stage 4](../execution/TRACKER.md).
+A17 tracks desktop exit independently.
+
+
+A15 Win32 launch PASSED on both launch paths. A17 PASSED upon repeating
+after the adapter subscribed to the same USER end event as the Linux host.
+PID 2649 recorded desktop start, flags 1, code 0, 125035 calls, zero reported
+error text and the activity finished. Reboot dispatch remains a later task.
+See [launch acceptance](../execution/TRACKER.md#stage-4--intake-resumed).
+
+
+### A18 · DirectDraw 120 Hz blank pacing · High · PASSED
+
+Compile the existing flip pace fixture and direct-launch on the ARM64 AVD.
+At guest 60 Hz, 120 flips used 2000 ms and 120 blank pairs 3807 ms.
+At 120 Hz, flips used 1200 ms and blanks 3807 ms. The repository test
+requires both intervals at 120 Hz below 75 percent of those at 60.
+Monitor report matched each request. The Android worker repaints a full
+software surface in the same loop that pumps the guest. Check time in
+frame publication and guest deadlines. See 2970.log, 3032.log under build/android.
+
+### A19 · External D3D sample compatibility · High · PASSED
+
+The Microsoft Vertices fixture built with the Universal CRT produced an
+import failure in the Win98 loader (PID 3094). llvm-objdump found api-ms-win-crt
+imports from memcpy and memset. Supplying these from the startup shim fixed
+binding. The unmodified wide-window build exited after 1155 calls, zero GPU
+draws (PID 3174). Expected a blue window and interpolated triangle. Test the
+ANSI entry points independently and keep the sample's actual D3D calls intact.
+
+### A20 · Renderer metrics type · Medium · PASSED
+
+Build with backend name logging in guest.cpp. Forward declaration was enough
+for registration but not Name(). Include gpu_backend.h explicitly. The APK
+rebuilt and PID 2970 logged the active Vulkan provider and 121 guest presents.
+
+
+### A21 · Slow debug publication · High · PASSED
+
+The no-sync fixture in the repository expects six consecutive guest samples
+after warm-up between 45 and 62 Hz. Run the Direct3D demo with plain,
+nodxt and novsync at 60 Hz. PID 4536 measured 41.0–43.3; regression FAILED.
+The debug application, renderer and runtime compile commands have -g without
+optimization. A18 vertical-blank waits can also be held up by USER rendering
+on the shared pump. Try the normal desktop optimization level with the debug
+symbols intact. Repeat both rates and the full scene suite.
+
+### A22 · Desktop graphics reference · Medium · BLOCKED
+
+Use the Mac FEX probe against the private clone. Both a writable private C
+and a RAM overlay stopped on Z-buffer creation 0x88760233 (no Metal batches).
+The repository runner additionally failed reading the fixed font generated
+from a clean tree. Android uses session.Start and drive C.'s own font.
+Investigate display backend initialization on Mac. Reference comparison
+pending. Only compare scenes when the guest reports actual device creation.
+
+
+A18 resolution. PID 5079 showed 15–18 ms between adjacent callbacks despite
+the 1.2 ms blank. The host blocked in window publication. One worker now
+owns the native buffer and takes the newest pending USER snapshot. Android
+joins it before releasing the surface. 120 blanks took 1999/1008 ms at
+60/120 on the AVD and 2000/992 on USB. See dd-present.log and physical/usb-dd.log.
+
+A19 resolution. The freestanding entry and ANSI window adaptation produced
+a blue clear and interpolated triangle, 143 Vulkan draws and 1,591 translated
+blocks on AVD PID 6407. External phone run tracked separately in A23.
+A21 resolution. -O2 with debug information and the asynchronous presenter
+retained 60 Hz after warm-up on PIDs 5391 and 18257. See the 500 ms fps
+lines. Unoptimized and optimized runs remain available for comparison.
+A22 BLOCKED. Standalone Swift Metal probe MTLCreateSystemDefaultDevice()
+returned nil even outside the build sandbox. Keep desktop images marked failed.
+
+### A23 · Physical CPUID brand query · Critical · PASSED
+
+Direct launch VERTANSI.EXE twice on USB. Both processes (19438 and 19584)
+crashed at the same offset 0x9d9198 about 220 ms into execution. Expected
+the D3D9 triangle. The NDK symbolizer maps the strlen caller to FEXCore
+CPUID.cpp:1137, brand leaf 80000002h. The Android adapter registers one
+MIDR but the hardware scheduler returns physical core indices. The leaf
+indexes a single entry with that value. Keep the existing uniprocessor model
+and map host migrations to APIC 0. Verify the in-app CPUID probe and repeated
+real device runs. Local physical/*-trace.log and usb-vertices*.log.
+
+Rebuilt from a new dependency stamp. Two separate cold launches on USB
+(PIDs 20630 and 20783) produced 11336 colors over blue. PID 20630 completed
+169 Vulkan draws and 1600 translations. Both closed via title bar with status 2.
+AVD probe PID 6949 returned a nonempty brand, one core, APIC 0 and matching
+Vulkan frames through resume. AVD guest PID 7364 also exited normally.
+
+### A24 · CPUID regression fixture isolation · Medium · PASSED
+
+Run smoke.py after inserting a brand query before the protected alias write.
+PID 6848 reported a valid brand but the alias test expected the previous EAX
+value 7. Moving the store after unmap then failed on PID 6900. The probe now
+preserves the brand in ESI without a scratch page after teardown. PID 6949
+reported both results, read-only fault, alias checks and native probes PASS.
+
+### A25 · External window exit on phone · Medium · DEFERRED
+
+Send Alt+F4 via adb keycombination after triangle launch. PID 20007 stopped
+with status 1 and two windows. Expected exited status 2. Two title-bar taps
+on separate reruns produced normal process exits. Check modifier dispatch,
+focus and surface teardown before relying on that shortcut.
+
+### A26 · External Glide test00 imports · Medium · PASSED
+
+Build with LLVM-MinGW and run the test library against Win98. PIDs 7563
+and 7649 failed PE import binding. Loader measurement in PID 7735 identified
+MSVCRT strupr. Desktop reference additionally found no Glide GPU on this
+host. Use the existing native provider by the repository's Glide ordinals,
+a Win98 CRT import definition and a local ASCII uppercase shim. PID 7814
+opened the real upstream window and advanced on Space before A27.
+
+### A27 · Glide context switches · High · PASSED
+
+Run test00 with the original tlib console, then press Space. PID 7814
+stopped with status 3, GLIDE2X.DLL grGlideGetState unimplemented. Expected
+a blue frame, a text overlay and key exit. src/glide_context.cpp explicitly
+routes both opaque state functions to Unsupported. Implement the two
+exports in shared code, check copied and nested blocks and rerun test00.
+
+Glide2 state is a 312-byte opaque guest block. Encode pixel registers, both
+TMU bindings, clip, blend and depth state in the shared driver. Flush on
+restore and reconstruct the scaled bindings at the next draw. Upstream
+console on the unchanged test00.c with tlib.c rendered blue and white on
+both devices. AVD PID 8439 passed nested saves, copy and reuse, exact grid
+comparison and all three region/lock readbacks. See Stage 6.
+
+### A28 · DOS shutdown check · Medium · PASSED
+
+Run PROBE.COM G, then send three ordinary keys. PID 8556 stayed at zero
+displayed frames after mode 12h. Expected job exit and an idle host. The
+private default PIF leaves a Finished window after normal DOS termination.
+Guest capture dos-finished.png confirmed the title. Close the finished box
+with its own title bar. Status 2 on PID 8556, 8877 and 23207. After the
+AAudio change the last two logged code 0 crashed 0 before Close. The test
+must check the program exit and the session exit independently.
+
+### A29 · Game startup fails with CPU resource error · Critical · PASSED
+
+Direct launch installed Lancer.exe from the staged installation with
+--measure. AVD PID 9012 stopped at 168 ms, 4610 calls, 3 windows, 1495
+translated blocks and no draws. Expected the intro and action menu.
+The shared dual engine requests Unicorn on a far return into an LDT or
+on a restored 16-bit context. Android excluded its factory and Second()
+then reports Resource. Check the same launch with the desktop secondary
+engine built from the pinned x86 tree. Distinguish this case from FEX
+initialization and live CPU slot exhaustion. See flight-intake.log.
+
+
+Rebuilt with the desktop secondary factory and pinned x86 engine. PID 9077
+reached the title. AVD 9550 and USB 25600 reached controlled combat and
+normal guest exits with FEX and Vulkan. See [Stage 8](../execution/TRACKER.md#stage-8).
+
+### A30 · Fullscreen touch hits the wrong menu item · High · PASSED
+
+Open the game after the desktop is configured at 1024×768. Tap the action
+entry in 640×480 mode. A contact should select the highlighted row. Early
+runs hit another item or missed the click. Input used the canvas dimensions,
+and exclusive polling could consume both button edges in one batch.
+Reproduction and fix in [ADR 6](../research/ADAPTERS.md). The measured guest
+coordinates now track the current mode. Both devices selected Instant Action,
+Quit and confirmation via touch. AVD 18273 also launched from a desktop icon
+and completed shell shutdown. See 9550.log and physical/25600.log.
+
+### A31 · Timed round ends before a five-minute phone measurement · Low · DEFERRED
+
+Fly a round on the phone without enough kills to earn extra time. Expected
+a 300 s continuous timing sample. The countdown expired after at least
+130 s under control and the guest returned to the menu. The owner confirmed
+the game rule and visually accepted play. See physical/flight-25600-check-156.png
+and -164.png. Five minutes of hardware data remain unmeasured. The AVD met
+the wall-clock duration. Keep killed, timed out and crashed outcomes distinct.
+
+### A32 · Linux repeat unavailable · Medium · BLOCKED
+
+A01/A02 require a Linux host with the Android toolchain and a private path
+to the ARM64 emulator. Local inventory found a stopped ARM64 Colima profile
+and no running Docker endpoint or configured Linux test machine. This leaves
+Linux desktop compilation, Linux debug APK creation and replay unverified.
+Use a provisioned Linux host, build the same revision and repeat the tracker
+on the private emulator. Keep the drive and registry on the Mac and device.
+
+### A33 · Shell exit misclassified by direct-launch check · Low · PASSED
+
+Run the desktop shortcut, return to Windows and use Start → Shutdown. The
+local test expected status 2 for the direct process and flagged status 0.
+The shell requests end of session. Validate the session event and stop line
+together. shell-final.log and 18273.log show flags=1 code=0 and status=0,
+empty error, followed by process termination.
+
+### A34 · USB input driver outlived guest · Low · PASSED
+
+Keep the focus-guarded combat sampler running after the round. Exit the game
+from the menu. The next key failed its foreground assertion, as intended
+after the activity stopped. The driver had been scheduled for a longer round.
+Check the PID log before classifying a harness failure. physical/combat-usb.log
+and physical/25600.log show the guard and normal exit. The new process in
+physical/31335.log reached the menu and exited normally again.
+
+### A35 · Android documentation omitted from branch · Medium · PASSED
+
+Stage the Android tracker, supporting Markdown and stock emulator capture
+and run the staged release check. Expected publishable project documents
+to pass. The original checkout allowlist rejected the folder and screenshot.
+The link scanner also read the suffix of the directory as a docs reference.
+The tracker printed a graphics handle that resembled a code address, and
+the README linked to an untracked glossary.
+
+The checkout checker now accepts Markdown here and the one approved Stage 0
+capture. Raw references to docs still require a valid path. The README
+defines launch terminology directly and the tracker records the handle in
+decimal. The source archive retains its original scope. The regression test
+failed before the change with seven findings. All nine checkout tests and
+thirteen exporter tests passed after the fix. See tools/test_release_check.py.
+
+### A36 · Source archive lacks referenced documents · Medium · BLOCKED
+
+Run tools/export_release.py with a fresh empty destination. Expected a
+self-contained source tree. Validation reported 225 missing link findings,
+including docs/UPDATES.md from the release workflow and docs/HOST-DRIVES.md
+from ARCHITECTURE.md. The exporter selects only three general Markdown
+guides under docs. A temporary export comparing the same files with all
+three tools restored to the pre-A35 revision produced the identical list
+of 225 findings. The source archive omits the Android planning folder.
+Resolving the existing links requires reviewing which desktop references
+to ship. The full Git checkout passed its separate check.

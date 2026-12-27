@@ -56,10 +56,28 @@ class ReleaseCheckTest(unittest.TestCase):
         names, _ = check_release.check(self.root, staged=True, everything=False)
         self.assertEqual(names, ['tools/new.py'])
 
+    def test_android_build_docs(self):
+        docs = self.root / 'android-build-docs'
+        execution = docs / 'execution'
+        execution.mkdir(parents=True)
+        (docs / 'README.md').write_text('[Smoke](execution/SMOKE.md)\n')
+        (execution / 'SMOKE.md').write_text('[Android version](android-16.png)\n')
+        (execution / 'android-16.png').write_bytes(b'\x89PNG\r\n')
+        self.git('add', 'android-build-docs')
+        self.assertEqual(self.findings(staged=True, everything=False), [])
+        self.assertEqual(self.findings(), [])
+
+        (execution / 'SMOKE.md').write_text('[Missing](missing.md)\n')
+        self.git('add', 'android-build-docs')
+        self.assertIn('android-build-docs/execution/SMOKE.md: missing document link missing.md',
+                      self.findings(staged=True))
+
     def test_private_paths_rejected(self):
         for name in ('BUG' + 'S.md', 'PLAN.md', 'tools/private_compare.py', 'tools/bench_x.py',
                      'tools/state_corpus/a.txt', 'docs/images/extra.png', '.github/notes.txt',
-                     'workflow/serial.py'):
+                     'workflow/serial.py', 'android-build-docs/execution/extra.png',
+                     'android-build-docs/execution/session.log', 'android-build-docs/guest.apk',
+                     'android-build-docs-private/README.md', 'CONTEXT.md'):
             with self.subTest(name=name):
                 path = self.root / name
                 path.parent.mkdir(parents=True, exist_ok=True)

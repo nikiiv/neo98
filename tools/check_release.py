@@ -28,7 +28,8 @@ import check_release_language as language  # noqa: E402
 
 # Top-level entries a public checkout may contain.
 TOP_LEVEL = release.DIRECTORIES | {name for name in release.FILES if '/' not in name} | {
-    'docs', '.github', '.githooks'}
+    'docs', '.github', '.githooks', 'android-build-docs'}
+CHECKOUT_IMAGES = release.IMAGES | {'android-build-docs/execution/android-16.png'}
 # Raster formats a screenshot or extracted resource would use; own .ico/.svg icons are fine.
 IMAGE_SUFFIXES = {'.png', '.jpg', '.jpeg', '.gif', '.bmp', '.webp', '.tif', '.tiff'}
 BUILD_PARTS = {'__pycache__', '.pytest_cache', 'build', '.DS_Store', 'third_party'}
@@ -47,6 +48,8 @@ def path_violations(relative, exclusions):
     found = []
     if parts[0] not in TOP_LEVEL:
         found.append(relative + ': not a public top-level entry')
+    if parts[0] == 'android-build-docs' and path.suffix.lower() != '.md' and relative not in CHECKOUT_IMAGES:
+        found.append(relative + ': only Markdown and approved screenshots belong in android-build-docs')
     if parts[0] == '.github' and not (len(parts) == 3 and parts[1] in {'workflows', 'ISSUE_TEMPLATE'}
                                       and path.suffix in {'.yml', '.yaml'}):
         found.append(relative + ': only workflow files and issue forms belong in .github')
@@ -55,8 +58,8 @@ def path_violations(relative, exclusions):
     if (relative in exclusions or relative.startswith('tools/state_corpus/')
             or path.name.startswith(('bench_', 'measure_'))):
         found.append(relative + ': private tool or evidence (tools/release_exclusions.json)')
-    if path.suffix.lower() in IMAGE_SUFFIXES and relative not in release.IMAGES:
-        found.append(relative + ': image not listed in export_release.IMAGES')
+    if path.suffix.lower() in IMAGE_SUFFIXES and relative not in CHECKOUT_IMAGES:
+        found.append(relative + ': image not listed in check_release.CHECKOUT_IMAGES')
     return found
 
 
@@ -134,7 +137,7 @@ def check(root, staged=False, everything=True):
         if tree.symlink(name):
             found += release.entry_violations(name, None, tree.exists, symlink=True)
     for name, data in tree.read(names):
-        found += release.entry_violations(name, data, tree.exists)
+        found += release.entry_violations(name, data, tree.exists, images=CHECKOUT_IMAGES)
         if name.startswith('tools/') and name.endswith('.py'):
             found += release.excluded_import_violations(name, data, exclusions)
         found += [f"{hit['file']}:{hit['line']}: possible German text"

@@ -1,0 +1,82 @@
+# Android handoff
+
+## 2026-12-27 · After Stage 8
+
+Resume at `c823c58`. Mac ARM64 emulator Stages 0–8 PASSED. Phone Stages 0–7 PASSED plus one full
+timed round. Five continuous minutes of steering and firing PASSED on the
+emulator. Phone 130 s at 59.57 posts/s then timed out to menu. Each guest
+exited, relaunched and exited normally. Owner confirmed timed rounds and
+observed correct graphics. [Run and commands](../execution/TRACKER.md#stage-8)
+and [decisions](../research/ADAPTERS.md). A29 and A30 PASSED.
+
+## Local state
+
+Work only on the sibling Android branch. The private import verified 4224
+files and the registry before execution. Both staged copies now have
+independent journals and user writes. Keep the existing signing key and
+use install -r for upgrades after guest shutdown. Clearing data, wiping
+the AVD or uninstalling discards this state. Both selectors were left at
+direct game launch with counters off. Both guests exited. The phone was
+returned to sleep. The Android planning documents and the Stage 0 emulator
+screenshot belong in the repository. The source exporter omits them.
+Build and validation instructions live in platform/android/README.md.
+
+## Resume
+
+1. Read the [tracker](../execution/TRACKER.md) and [issues](../issues/ISSUES.md).
+   Keep build/android local. It contains PID logs, captures and timing files.
+   Use [the host commands](../../platform/android/README.md) to regenerate
+   dependencies including the secondary segmented CPU. The normal probe
+   mode is selected via launch.py probes on an idle AVD. Restore the desired
+   private guest with launch.py afterward.
+2. BLOCKED A32. On an available Linux host build desktop and Android from
+   the same revision. Repeat against the ARM64 Mac AVD over private ADB.
+   Keep the installation on the devices. BLOCKED A22 needs a desktop
+   graphics device visible to the test process for the scene comparisons.
+3. DEFERRED hardware five minutes A31, USB shortcut A25, 16 KiB page
+   validation, save-state support A16 and concurrent DOS slots. Timed
+   combat without extending the round met the owner's functional goal.
+   Preserve focus and process checks when sending input. ADB simulated
+   held Android keys. Physical keyboard latency remains unmeasured.
+
+## Superseded checkpoints
+
+Stage 4 PASSED on the Mac emulator. [Tracker](../execution/TRACKER.md)
+and [A05, A17](../issues/ISSUES.md). The closed installation was copied
+once and compared by SHA256 (4224 files). All guest writes are in the
+debug application's private files/machine. Never overwrite this import,
+install a differently signed APK, uninstall, clear data or use cold-boot
+wipe. adb install -r preserved the private journal.
+
+Resume Stage 5 on emulator-5580 with the same application and debug key. Use
+[build and launch](../../platform/android/README.md). The process was stopped
+after normal shell exit. The desktop selector is still in files/launch.
+Stage test fixtures in their own private directory and keep the original
+source drive out of all host test commands. API 36 ARM64 image, host GPU,
+4 KiB. Direct and shell Notepad evidence is under build/android/stage4*.
+
+USB reconnected. [Physical acceptance through Stage 4](../execution/TRACKER.md#usb).
+Private writable desktop and Notepad files exist on both devices. Keep the
+separate test journals intact across debug upgrades and lock operations.
+A18 and A19 are in progress. Never embed credentials or personal screenshots
+in Git or the release bundle.
+
+Stage 5. A18/A21 fixed on both targets. Recheck A23 after FEX rebuild.
+Use the private PORTTEST folder, --measure and --guest-hz. The desktop
+Metal probe currently has no device. AVD guest exited from GRID via Escape.
+The USB guest crashed on the external CPUID query. See the Stage 5 run record.
+Stage 5 Android scenes and external triangle PASSED. Mac baseline A22
+BLOCKED. Stage 6 grid runs on both. CLEAR3 on emulator failed A27, saved
+state requires implementation in shared Glide. Update the APK with install
+-r after verifying the process has exited. Use opt-in measurements.
+
+Stage 6 Android PASSED including test00 with the original console and
+closed via key Q on both devices. A27 resolved in shared Glide. Executing
+Stage 7. Both selectors use private fixtures. Source mirror remains independent.
+DirectX commit 38bcc74, FEX 7349777. See tracker and A22 for desktop gaps.
+
+Stage 6 commit 4846b66. Stage 7 single-box PASSED on both. Stage 8
+IN PROGRESS. A29 stopped the emulator early. See flight-intake.log.
+Next recheck the launch with the pinned segmented engine built. The phone
+ended TONE normally and its earlier selector is COM. Private content remains
+outside Git. A22 desktop GPU and A01/A02 Linux repetition outstanding.

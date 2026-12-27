@@ -15,9 +15,12 @@ Work only on the sibling Android branch. The private import verified 4224
 files and the registry before execution. Both staged copies now have
 independent journals and user writes. Keep the existing signing key and
 use install -r for upgrades after guest shutdown. Clearing data, wiping
-the AVD or uninstalling discards this state. Both selectors were left at
-direct game launch with counters off. Both guests exited. The phone was
-returned to sleep. The Android planning documents and the Stage 0 emulator
+the AVD or uninstalling discards this state. The AVD was left at
+direct game launch. On the phone the main profile now uses desktop launch.
+Verified files/launch contained desktop, the cold start logged mode=desktop
+and the Windows desktop appeared. The clone has separate storage. See the
+[private installation paths](../../platform/android/README.md#private-installation).
+The Android planning documents and the Stage 0 emulator
 screenshot belong in the repository. The source exporter omits them.
 Build and validation instructions live in platform/android/README.md.
 

@@ -43,9 +43,39 @@ so that FEX can look up that MIDR even after a worker migration. See lifecycle.l
 
 ## Private installation
 
-The debug launcher reads an app-private selector. Without one it runs the
-native probes. Smoke testing requires an idle debug installation. Use a
-dedicated emulator with enough private storage for a writable installation.
+The APK contains the Neo98 runtime and DOSBox Pure. To run Windows, import
+the prepared installation separately. The app uses a writable copy of
+`$HOME/Neo98/C` and its matching registry journal, `$HOME/Neo98/C.registry`.
+This copy includes Windows, installed programs, games and saves.
+
+On the phone's main Android profile (user 0, unmarked icon), the private
+machine folder is **`/data/user/0/org.neo98.android/files/machine/`**.
+
+| Contents | Path relative to the machine folder |
+| --- | --- |
+| Guest C drive | `C/` |
+| Windows directory | `C/WINDOWS/` |
+| Registry journal | `C.registry` |
+
+The launch selector lives alongside the machine folder at
+`/data/user/0/org.neo98.android/files/launch`. It contains `desktop` for
+desktop launch or a guest executable path for direct launch. Without a
+selector the debug app runs the native probes. Each Android profile has
+separate storage. On the test phone the blue-dot clone uses user 95.
+
+With the debug APK installed, verify the main profile over USB. The
+`-d` flag selects the phone when an emulator is also running.
+
+```sh
+adb -d shell run-as org.neo98.android --user 0 realpath files/machine
+adb -d shell run-as org.neo98.android --user 0 ls -d files/machine/C/WINDOWS files/machine/C.registry
+adb -d shell run-as org.neo98.android --user 0 cat files/launch
+```
+
+### Import on the dedicated emulator
+
+The staging and launch scripts target the dedicated emulator. Use an idle
+debug installation with enough private storage for the writable copy.
 Set ANDROID_SERIAL and run the test above once. Close the desktop machine
 normally so the drive and registry represent the same session.
 
@@ -68,10 +98,10 @@ python3 -B platform/android/launch.py desktop
 The staging tool holds the existing machine lock through the snapshot.
 It streams an anonymous local archive into a fresh private directory and
 checks the journal digest before publishing the machine. It refuses to
-replace an existing import. The writable emulator copy survives reinstalls
-with the same signing key. Keep the emulator and its backups private.
-The computer's drive files and registry are outside the APK. Select
-`probes` when returning to the hardware tests.
+replace an existing import. An in-place update with `adb install -r` and
+the same signing key preserves the copy. Clearing app storage or uninstalling
+deletes the local drive and journal. Keep the emulator and its backups
+private. Use `python3 -B platform/android/launch.py probes` to return to the native tests.
 
 ## Installed guest acceptance on the Mac emulator
 

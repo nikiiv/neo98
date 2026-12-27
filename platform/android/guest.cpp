@@ -167,6 +167,18 @@ struct Guest
         options.reports = folder + "/reports";
         LinuxHost::Session session(3, args, options);
         X86::Application::SetGpuBackend(HostVulkan::Install());
+        // A successful ExitWindowsEx returns control to the platform host.
+        struct SessionEnd
+        {
+            bool requested = false;
+            static void End(void *opaque, X86::Application &, unsigned flags, unsigned code)
+            {
+                static_cast<SessionEnd *>(opaque)->requested = true;
+                __android_log_print(ANDROID_LOG_INFO, "Neo98", "session ended flags=%x code=%u", flags, code);
+            }
+            SessionEnd() { X86::Application::SetSessionEndHook(this, End); }
+            ~SessionEnd() { X86::Application::SetSessionEndHook(nullptr, nullptr); }
+        } end;
         if (!session.Start())
         {
             __android_log_print(ANDROID_LOG_ERROR, "Neo98", "Guest start failed: %s",
@@ -180,8 +192,11 @@ struct Guest
                             app.cpu && app.cpu->Backend() == X86::CpuBackend::Fex ? "FEX" : "other");
         unsigned serial = 0;
         auto next = std::chrono::steady_clock::now();
-        while (!stop && !session.Finished())
+        while (!stop && !end.requested && !session.Finished())
         {
+            unsigned flags, code;
+            if (app.Status() == X86::Application::Exited && X86::Application::SessionCommitted(flags, code))
+                break;
             bool active;
             {
                 std::lock_guard lock(guard);

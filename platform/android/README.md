@@ -70,8 +70,18 @@ with the same signing key. Keep the emulator and its backups private.
 The computer's drive files and registry are outside the APK. Select
 `probes` when returning to the hardware tests.
 
-Runtime linkage and missing-data rejection have emulator coverage. Installed
-guest launch, keyboard and touch delivery, and restart persistence await a
-closed source. The adapter uses the Linux session, software USER frame
-publication and the host Vulkan backend. This debug build selects FEX for
-Win32. The 16-bit fallback, state reload and DOS core require separate ports.
+## Installed guest acceptance on the Mac emulator
+
+Stage 4 ran against one closed-machine snapshot with the registry journal.
+The direct process opened Notepad through FEX. It saved the two-line text
+under My Documents. The Explorer process opened that file through its
+association in Notepad, including the saved Word Wrap setting. Use the
+guest's own Close or Start, Shut Down action and verify the stop line
+before stopping the cached app for a cold test. Android registers USER's
+session-end hook for desktop exit. A guest reboot request ends the debug
+session and reports the flags for the host. A restart is a new process.
+
+The same display transform drives pointer coordinates and USER frame
+publication. The adapter uses physical keys and single-touch left drag.
+Current build coverage includes Win32 with FEX. Win16 fallback, saved
+machine state reload and the DOS core require separate ports.

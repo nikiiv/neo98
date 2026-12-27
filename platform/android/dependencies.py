@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Cross-build the same pinned FEXCore as the desktop CPU bridge."""
+"""Build the NDK shader compiler and the pinned CPU core for Android."""
 import hashlib
 import os
 from pathlib import Path
@@ -21,6 +21,17 @@ def main():
     sdk = Path(os.environ['ANDROID_HOME'])
     cmake = sdk / 'cmake/3.31.6/bin'
     ndk = sdk / 'ndk/29.0.14206865'
+    shaderc = ROOT / 'build/android/shaderc'
+    shaderc.mkdir(parents=True, exist_ok=True)
+    subprocess.run([ndk / 'ndk-build', '-j4', 'NDK_PROJECT_PATH=null',
+                    f'APP_BUILD_SCRIPT={ndk}/sources/third_party/shaderc/Android.mk',
+                    'APP_STL=c++_static', 'APP_ABI=arm64-v8a', 'APP_PLATFORM=android-35',
+                    f'NDK_OUT={shaderc}/obj', f'NDK_LIBS_OUT={shaderc}/libs',
+                    'libshaderc_combined'], cwd=shaderc, check=True)
+    build_core(cmake, ndk)
+
+
+def build_core(cmake, ndk):
     inputs = [host.PINS, *sorted(host.PATCHES.glob('*.patch')), HERE / 'fex.patch']
     stamp = OUT / 'source.sha256'
     digest = hashlib.sha256(b''.join(path.read_bytes() for path in inputs)).hexdigest()

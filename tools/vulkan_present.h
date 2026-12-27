@@ -4,6 +4,9 @@
 // (Buffers, neo98-kms). Both share the renderer's queue and command fence. A
 // semaphore per swapchain image stays alive until reacquire.
 #pragma once
+#ifdef __ANDROID__
+#include <vulkan/vulkan_android.h>
+#else
 #include <X11/Xlib.h>
 #include <linux/dma-buf.h>
 #include <sys/ioctl.h>
@@ -11,6 +14,7 @@
 #include <vulkan/vulkan_xlib.h>
 #undef None
 #undef Status
+#endif
 namespace HostVulkan::Presentation
 {
 // The pass that draws the guest's picture into an image of the screen.
@@ -240,9 +244,16 @@ class Desktop final : public Painter
     bool Open(VkInstance inst, VkPhysicalDevice phys, VkDevice dev, VkQueue q, unsigned fam, void *display, unsigned long window)
     {
         instance = inst; physical = phys; device = dev; queue = q; family = fam;
+#ifdef __ANDROID__
+        (void)window;
+        VkAndroidSurfaceCreateInfoKHR info{VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR};
+        info.window = static_cast<ANativeWindow *>(display);
+        if (!Good(vkCreateAndroidSurfaceKHR(instance, &info, nullptr, &surface), "Android surface")) return false;
+#else
         VkXlibSurfaceCreateInfoKHR info{VK_STRUCTURE_TYPE_XLIB_SURFACE_CREATE_INFO_KHR};
         info.dpy = static_cast<Display *>(display); info.window = window;
         if (!Good(vkCreateXlibSurfaceKHR(instance, &info, nullptr, &surface), "surface")) return false;
+#endif
         VkBool32 supported = VK_FALSE;
         if (!Good(vkGetPhysicalDeviceSurfaceSupportKHR(physical, family, surface, &supported), "queue") || !supported) return false;
         if (!MakeLayout()) return false;
@@ -284,6 +295,7 @@ class Desktop final : public Painter
         return Good(result, "present");
     }
 };
+#ifndef __ANDROID__
 // Two pictures of the screen's size in memory the display engine reads: the
 // one it shows and the one that is drawn. They leave as dmabufs (XRGB8888);
 // the fence of the drawing goes into the buffer, so the flip waits for the
@@ -465,4 +477,5 @@ class Buffers final : public Painter
         return true;
     }
 };
+#endif
 }

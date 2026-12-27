@@ -3,29 +3,20 @@
 #include <android/native_activity.h>
 #include <android/native_window.h>
 #include <unistd.h>
+#include "../../tools/host_vulkan.h"
 
 void ProbeCpu();
+bool RenderProbe(ANativeWindow *, int, int);
 
 namespace
 {
 void Created(ANativeActivity *, ANativeWindow *window)
 {
-    ANativeWindow_Buffer buffer{};
-    if (ANativeWindow_setBuffersGeometry(window, 0, 0, WINDOW_FORMAT_RGBA_8888) ||
-        ANativeWindow_lock(window, &buffer, nullptr))
-    {
-        __android_log_print(ANDROID_LOG_ERROR, "Neo98", "surface lock failed");
-        return;
-    }
-    for (int y = 0; y < buffer.height; ++y)
-    {
-        auto row = static_cast<uint32_t *>(buffer.bits) + y * buffer.stride;
-        for (int x = 0; x < buffer.width; ++x)
-            row[x] = x < buffer.width / 2 ? 0xff805010 : 0xff60c030;
-    }
-    int result = ANativeWindow_unlockAndPost(window);
-    __android_log_print(result ? ANDROID_LOG_ERROR : ANDROID_LOG_INFO, "Neo98",
-                        "surface %dx%d post=%d", buffer.width, buffer.height, result);
+    int width = ANativeWindow_getWidth(window);
+    int height = ANativeWindow_getHeight(window);
+    bool posted = RenderProbe(window, width, height);
+    __android_log_print(posted ? ANDROID_LOG_INFO : ANDROID_LOG_ERROR, "Neo98",
+                        "surface %dx%d post=%d", width, height, posted ? 0 : -1);
 }
 }
 
@@ -37,6 +28,7 @@ extern "C" void ANativeActivity_onCreate(ANativeActivity *activity, void *, size
     callbacks->onPause = [](ANativeActivity *) { __android_log_print(ANDROID_LOG_INFO, "Neo98", "pause"); };
     callbacks->onNativeWindowCreated = Created;
     callbacks->onNativeWindowDestroyed = [](ANativeActivity *, ANativeWindow *) {
+        HostVulkan::Detach();
         __android_log_print(ANDROID_LOG_INFO, "Neo98", "surface destroyed");
     };
     __android_log_print(ANDROID_LOG_INFO, "Neo98", "native arm64 page=%ld", sysconf(_SC_PAGESIZE));

@@ -3,10 +3,14 @@
 #include "../src/d3d_shader_msl.h"
 #include <cstdlib>
 #include <cstring>
+#ifdef __ANDROID__
+#include <shaderc/shaderc.h>
+#else
 #include <dlfcn.h>
 #ifdef __linux__
 #include <unistd.h>
 #include <filesystem>
+#endif
 #endif
 #include <memory>
 #include <regex>
@@ -21,6 +25,21 @@ namespace
 // The shaderc C ABI keeps the runtime compiler out of the CLI and CPU builds.
 struct Compiler
 {
+#ifdef __ANDROID__
+    shaderc_compiler_t compiler = nullptr;
+    ~Compiler() { shaderc_compiler_release(compiler); }
+    bool Open() { return (compiler = shaderc_compiler_initialize()) != nullptr; }
+    shaderc_compilation_result_t compile(shaderc_compiler_t handle, const char *data, size_t size, int kind,
+                                         const char *name, const char *entry, shaderc_compile_options_t options)
+    {
+        return shaderc_compile_into_spv(handle, data, size, static_cast<shaderc_shader_kind>(kind), name, entry, options);
+    }
+    static constexpr auto status = shaderc_result_get_compilation_status;
+    static constexpr auto length = shaderc_result_get_length;
+    static constexpr auto errors = shaderc_result_get_error_message;
+    static constexpr auto bytes = shaderc_result_get_bytes;
+    static constexpr auto result_release = shaderc_result_release;
+#else
     void *library = nullptr, *compiler = nullptr;
     void *(*initialize)() = nullptr;
     void (*release)(void *) = nullptr;
@@ -73,6 +92,7 @@ struct Compiler
         compiler = initialize();
         return compiler != nullptr;
     }
+#endif
 };
 Compiler *GetCompiler()
 {
@@ -217,7 +237,7 @@ bool Compile(const std::string &source, bool pixel, std::vector<unsigned> &words
         error = "libshaderc.so.1 unavailable";
         return false;
     }
-    void *r =
+    auto r =
         c->compile(c->compiler, source.data(), source.size(), pixel ? 1 : 0, "neo98-d3d", "main", nullptr);
     if (!r)
     {

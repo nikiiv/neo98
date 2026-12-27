@@ -16,3 +16,25 @@ target_compile_features(fex PRIVATE cxx_std_20)
 target_compile_definitions(fex PRIVATE ARCHITECTURE_arm64=1 FEX_DISABLE_TELEMETRY=1 NEO98_NO_UNICORN)
 include("${root}/build/android/fex/core.cmake")
 target_link_libraries(neo98 PRIVATE fex)
+
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+find_program(glslang glslangValidator REQUIRED NO_CMAKE_FIND_ROOT_PATH)
+set(shaders "${root}/build/android/generated/vulkan_shaders.h")
+file(GLOB inputs CONFIGURE_DEPENDS "${root}/tools/shaders/*")
+add_custom_command(OUTPUT "${shaders}"
+    COMMAND "${Python3_EXECUTABLE}" "${root}/tools/build_vulkan_shaders.py"
+            --compiler "${glslang}" --output "${shaders}"
+    DEPENDS "${root}/tools/build_vulkan_shaders.py" ${inputs}
+    VERBATIM)
+set(shaderc "${root}/build/android/shaderc")
+add_library(renderer OBJECT
+    render_probe.cpp
+    ${root}/tools/host_vulkan.cpp
+    ${root}/tools/vulkan_program.cpp
+    ${root}/src/d3d_shader_msl.cpp
+    "${shaders}")
+target_compile_features(renderer PRIVATE cxx_std_20)
+target_compile_definitions(renderer PRIVATE NEO98_VULKAN_SHADERS_HEADER="${shaders}")
+target_include_directories(renderer PRIVATE "${shaderc}/include")
+target_link_libraries(renderer PUBLIC "${shaderc}/libs/c++_static/arm64-v8a/libshaderc.a" vulkan)
+target_link_libraries(neo98 PRIVATE renderer)

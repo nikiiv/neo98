@@ -56,9 +56,10 @@ def main():
     print(adb("install", "-r", str(apk)).decode())
     adb("shell", "am", "force-stop", PACKAGE)
     pid = start()
+    frame = ["mismatches=0 ", "Vulkan probe PASS", "post=0"]
     events = ["FEX block=01000010", "FEX block=0100000b", "eax=42 translations=",
               "FEX block=01000010", "FEX block=0100000a", "eax=7 translations=",
-              "FEX probe PASS", "native arm64 page=", "resume", "post=0"]
+              "FEX probe PASS", "native arm64 page=", "resume"] + frame
     wait_for(pid, events)
     time.sleep(1)
     capture("first.png")
@@ -67,7 +68,7 @@ def main():
     wait_for(pid, events)
     if start() != pid:
         raise RuntimeError("Process changed during resume")
-    wait_for(pid, events + ["resume", "post=0"])
+    wait_for(pid, events + ["resume"] + frame)
     time.sleep(1)
     capture("second.png")
     print(f"PASS native frames before and after Home in PID {pid}")

@@ -62,9 +62,12 @@ class Vulkan final : public Gpu::Backend
     VkPhysicalDeviceProperties properties = {};
     VkPhysicalDeviceFeatures features = {};
     VkQueue queue = VK_NULL_HANDLE;
-    bool presentation_support = false, buffer_support = false, foreign_support = false;
-    std::unique_ptr<Presentation::Desktop> desktop;
+    bool presentation_support = false;
+#ifndef __ANDROID__
+    bool buffer_support = false, foreign_support = false;
     std::unique_ptr<Presentation::Buffers> buffers;
+#endif
+    std::unique_ptr<Presentation::Desktop> desktop;
     unsigned family = 0;
     VkCommandPool pool = VK_NULL_HANDLE;
     VkCommandBuffer command = VK_NULL_HANDLE;
@@ -1192,7 +1195,9 @@ class Vulkan final : public Gpu::Backend
         {
             Wait();
             desktop.reset();
+#ifndef __ANDROID__
             buffers.reset();
+#endif
             DropTarget();
             for (auto &t : textures)
                 Drop(t->image);
@@ -1266,14 +1271,21 @@ class Vulkan final : public Gpu::Backend
         auto extension = [&](const char *name) { return std::any_of(available.begin(), available.end(),
             [&](auto &e) { return !strcmp(e.extensionName, name); }); };
         std::vector<const char *> extensions;
-        if (extension(VK_KHR_SURFACE_EXTENSION_NAME) && extension(VK_KHR_XLIB_SURFACE_EXTENSION_NAME))
+#ifdef __ANDROID__
+        constexpr auto window_extension = VK_KHR_ANDROID_SURFACE_EXTENSION_NAME;
+#else
+        constexpr auto window_extension = VK_KHR_XLIB_SURFACE_EXTENSION_NAME;
+#endif
+        if (extension(VK_KHR_SURFACE_EXTENSION_NAME) && extension(window_extension))
         {
-            extensions = {VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_XLIB_SURFACE_EXTENSION_NAME};
+            extensions = {VK_KHR_SURFACE_EXTENSION_NAME, window_extension};
             presentation_support = true;
         }
+#ifndef __ANDROID__
         buffer_support = std::all_of(std::begin(Presentation::Buffers::InstanceExtensions), std::end(Presentation::Buffers::InstanceExtensions), extension);
         if (buffer_support)
             extensions.insert(extensions.end(), std::begin(Presentation::Buffers::InstanceExtensions), std::end(Presentation::Buffers::InstanceExtensions));
+#endif
         const char *validation = "VK_LAYER_KHRONOS_validation";
         VkValidationFeatureEnableEXT synchronization =
             VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT;
@@ -1348,11 +1360,13 @@ class Vulkan final : public Gpu::Backend
         presentation_support &= extension(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
         extensions.clear();
         if (presentation_support) extensions.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
+#ifndef __ANDROID__
         buffer_support &= std::all_of(std::begin(Presentation::Buffers::DeviceExtensions), std::end(Presentation::Buffers::DeviceExtensions), extension);
         foreign_support = buffer_support && extension(VK_EXT_QUEUE_FAMILY_FOREIGN_EXTENSION_NAME);
         if (buffer_support)
             extensions.insert(extensions.end(), std::begin(Presentation::Buffers::DeviceExtensions), std::end(Presentation::Buffers::DeviceExtensions));
         if (foreign_support) extensions.push_back(VK_EXT_QUEUE_FAMILY_FOREIGN_EXTENSION_NAME);
+#endif
         di.enabledExtensionCount = unsigned(extensions.size());
         di.ppEnabledExtensionNames = extensions.data();
         if (!Good(vkCreateDevice(physical, &di, nullptr, &device), "device"))
@@ -2083,7 +2097,7 @@ class Vulkan final : public Gpu::Backend
         return true;
     }
   public:
-    bool AttachX11(void *display, unsigned long window)
+    bool AttachWindow(void *display, unsigned long window)
     {
         if (!presentation_support || failed) return false;
         auto made = std::make_unique<Presentation::Desktop>();
@@ -2091,6 +2105,7 @@ class Vulkan final : public Gpu::Backend
         desktop = std::move(made);
         return true;
     }
+#ifndef __ANDROID__
     bool AttachScreen(unsigned w, unsigned h, const std::vector<uint64_t> &layouts)
     {
         // No display engine shows the memory of a software renderer.
@@ -2100,7 +2115,15 @@ class Vulkan final : public Gpu::Backend
         buffers = std::move(made);
         return true;
     }
-    void Detach() { Wait(); desktop.reset(); buffers.reset(); }
+#endif
+    void Detach()
+    {
+        Wait();
+        desktop.reset();
+#ifndef __ANDROID__
+        buffers.reset();
+#endif
+    }
     bool CanScanout(const unsigned char *bits) const override
     {
         auto usable = [&](const Gpu::Surface &s, bool invalid, bool initialized) {
@@ -2108,7 +2131,11 @@ class Vulkan final : public Gpu::Backend
                 ((s.bit_count == 16 && s.r_mask == 0x7c00 && s.g_mask == 0x3e0 && s.b_mask == 0x1f) ||
                  (s.bit_count == 32 && s.r_mask == 0xff0000 && s.g_mask == 0xff00 && s.b_mask == 0xff));
         };
-        return (desktop || buffers) && !failed && (usable(target, color_invalid, color_initialized) ||
+        bool attached = bool(desktop);
+#ifndef __ANDROID__
+        attached |= bool(buffers);
+#endif
+        return attached && !failed && (usable(target, color_invalid, color_initialized) ||
             usable(spare.surface, spare.invalid, spare.initialized));
     }
     // Draws the picture at `bits` with `record`, behind the commands that are
@@ -2152,6 +2179,7 @@ class Vulkan final : public Gpu::Backend
                    desktop->Record(command, view, int(maximum[4]), int(maximum[5]), maximum);
                }, desktop->Available(), desktop->Finished()) && desktop->Present();
     }
+#ifndef __ANDROID__
     bool Draw(const unsigned char *bits, const ScreenArea &area, int canvas_width, int canvas_height, ScreenBuffer &shown)
     {
         if (!buffers || !CanScanout(bits) || area.width <= 0 || area.height <= 0) return false;
@@ -2165,6 +2193,7 @@ class Vulkan final : public Gpu::Backend
             }, VK_NULL_HANDLE, buffers->Finished()) || !buffers->Take(shown, fenced)) return false;
         return fenced || Wait();
     }
+#endif
     void Sync(const Gpu::Surface &surface, bool will_write) override
     {
         Submit(surface.bits == target.bits);
@@ -2425,16 +2454,24 @@ Gpu::Backend *Install()
     installed = backend.get();
     return installed;
 }
+#ifdef __ANDROID__
+bool AttachAndroid(ANativeWindow *window)
+{
+    auto *backend = static_cast<Vulkan *>(Install());
+    return backend && backend->AttachWindow(window, 0);
+}
+#else
 bool AttachX11(void *display, unsigned long window)
 {
     auto *backend = static_cast<Vulkan *>(Install());
-    return backend && backend->AttachX11(display, window);
+    return backend && backend->AttachWindow(display, window);
 }
 bool AttachScreen(unsigned width, unsigned height, const unsigned long long *layouts, unsigned count)
 {
     auto *backend = static_cast<Vulkan *>(Install());
     return backend && backend->AttachScreen(width, height, {layouts, layouts + count});
 }
+#endif
 void Detach() { if (installed) installed->Detach(); }
 bool CanPresent(const unsigned char *bits)
 {
@@ -2444,10 +2481,13 @@ bool Present(const unsigned char *bits, int width, int height, int canvas_width,
 {
     return installed && installed->Present(bits, width, height, canvas_width, canvas_height);
 }
+#ifndef __ANDROID__
+
 bool Draw(const unsigned char *bits, const ScreenArea &area, int canvas_width, int canvas_height, ScreenBuffer &shown)
 {
     return installed && installed->Draw(bits, area, canvas_width, canvas_height, shown);
 }
+#endif
 void ReadScanout(const unsigned char *bits)
 {
     if (auto *b = installed)

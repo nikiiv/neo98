@@ -8,6 +8,7 @@
 #include "../../tools/guest_screen_scale.h"
 #include "../../tools/host_vulkan.h"
 #include "../../src/gpu_backend.h"
+#include "audio.h"
 #include <android/log.h>
 #include <android/native_activity.h>
 #include <android/keycodes.h>
@@ -237,6 +238,7 @@ struct Guest
         options.offline = true;
         options.printer = folder + "/printer";
         options.reports = folder + "/reports";
+        AndroidAudio audio;
         LinuxHost::Session session(3, args, options);
         auto *gpu = HostVulkan::Install();
         X86::Application::SetGpuBackend(gpu);
@@ -257,7 +259,9 @@ struct Guest
         auto diagnostics = [this](X86::Application &guest, const unsigned short *) {
             if (measure)
                 guest.log = [](const char *line) {
-                    if (!strncmp(line, "OutputDebugString ", 18) || strstr(line, "binding failed") ||
+                    if (!strncmp(line, "DOSVM machine up ", 17) || !strncmp(line, "DOSVM first frame ", 18) ||
+                        !strncmp(line, "DOSVM stopped ", 14) || !strncmp(line, "DOSVM finished ", 15) ||
+                        !strncmp(line, "OutputDebugString ", 18) || strstr(line, "binding failed") ||
                         !strncmp(line, "MISSING ", 8) || !strncmp(line, "DLL dependency load failed", 26))
                         __android_log_print(ANDROID_LOG_INFO, "Neo98", "%.600s", line);
                 };
@@ -282,6 +286,12 @@ struct Guest
         unsigned frames = 0;
         auto sample = std::chrono::steady_clock::now();
         auto report = [&] {
+            audio.Report();
+            unsigned boxes = 0;
+            const unsigned queued = HostDosVm::AudioQueued(&boxes);
+            if (boxes)
+                __android_log_print(ANDROID_LOG_INFO, "Neo98", "DOSBox Pure interpreter sessions=%u queued=%u",
+                                    boxes, queued);
             auto stats = HostVulkan::Counters();
             auto now = std::chrono::steady_clock::now();
             long elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - sample).count();
@@ -294,6 +304,7 @@ struct Guest
         };
         unsigned serial = 0;
         auto next = std::chrono::steady_clock::now();
+        bool paused = false;
         while (!stop && !end.requested && !session.Finished())
         {
             unsigned flags, code;
@@ -346,6 +357,12 @@ struct Guest
                     }
                 }
             }
+            if (paused == active)
+            {
+                paused = !active;
+                HostDosVm::Pause(paused);
+            }
+            audio.Active(active);
             if (active)
             {
                 app.Pump(8);

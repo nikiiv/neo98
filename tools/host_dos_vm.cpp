@@ -24,6 +24,9 @@
 #include "host_modem.h"
 #include "../third_party/dosbox-pure/libretro-common/include/libretro.h"
 #include <dlfcn.h>
+#ifdef __ANDROID__
+#include <android/dlext.h>
+#endif
 #include <fcntl.h>
 #include <unistd.h>
 #ifdef __APPLE__
@@ -125,6 +128,14 @@ struct Core
 bool LoadDosCore(unsigned slot, Core &core, char *error, unsigned capacity)
 {
     if (core.handle) return true;
+#ifdef __ANDROID__
+    // Android maps the packaged ARM64 ELF through the app linker namespace.
+    // FORCE_LOAD keeps each session's libretro globals private, including
+    // when the .so is stored uncompressed inside the APK.
+    android_dlextinfo extension{};
+    extension.flags = ANDROID_DLEXT_FORCE_LOAD;
+    core.handle = android_dlopen_ext("libdosbox-pure.so", RTLD_NOW | RTLD_LOCAL, &extension);
+#else
     const char *library = getenv("NEO98_DOSBOX_CORE");
     std::string packaged;
 #ifdef __APPLE__
@@ -187,6 +198,7 @@ bool LoadDosCore(unsigned slot, Core &core, char *error, unsigned capacity)
     }
     core.handle = dlopen(copy, RTLD_NOW | RTLD_LOCAL);
     unlink(copy);
+#endif
     if (!core.handle)
     {
         snprintf(error, capacity, "the DOS machine could not be loaded: %s", dlerror());

@@ -8,7 +8,7 @@ add_compile_options("$<$<AND:$<CONFIG:Debug>,$<COMPILE_LANGUAGE:CXX>>:-O2>")
 add_library(neo98 SHARED activity.cpp)
 target_compile_features(neo98 PRIVATE cxx_std_20)
 target_compile_options(neo98 PRIVATE -Wall -Wextra -Werror)
-target_link_libraries(neo98 PRIVATE android log)
+target_link_libraries(neo98 PRIVATE android log aaudio)
 
 set(root "${CMAKE_CURRENT_LIST_DIR}/../..")
 add_library(fex OBJECT
@@ -22,6 +22,22 @@ target_compile_features(runtime PRIVATE cxx_std_20)
 target_include_directories(runtime PRIVATE "${root}/build/android/generated")
 include("${root}/build/android/runtime.cmake")
 target_link_libraries(neo98 PRIVATE fex runtime)
+
+# Android maps the libretro core straight from the signed APK. Resolve
+# its C entry points at run time, with an independent image per DOS box.
+set(dos "${root}/build/android/dosbox")
+set(core "${dos}/source")
+add_library(dosbox SHARED)
+include("${dos}/core.cmake")
+target_include_directories(dosbox PRIVATE "${core}/include" "${core}")
+target_compile_definitions(dosbox PRIVATE NDEBUG __LIBRETRO__ DISABLE_DYNAREC _FILE_OFFSET_BITS=64)
+target_compile_options(dosbox PRIVATE -O2 -Wno-address-of-packed-member -Wno-format -Wno-switch)
+set_target_properties(dosbox PROPERTIES CXX_STANDARD 11 CXX_STANDARD_REQUIRED YES OUTPUT_NAME dosbox-pure)
+target_link_options(dosbox PRIVATE "-Wl,--version-script=${dos}/exports.map" -Wl,-Bsymbolic)
+target_link_libraries(dosbox PRIVATE log)
+add_dependencies(neo98 dosbox)
+target_sources(runtime PRIVATE "${root}/tools/host_dos_vm.cpp")
+target_compile_definitions(runtime PRIVATE NEO98_WITH_DOSBOX)
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 find_program(glslang glslangValidator REQUIRED NO_CMAKE_FIND_ROOT_PATH)

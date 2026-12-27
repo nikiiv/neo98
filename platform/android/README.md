@@ -127,3 +127,24 @@ two seconds at 60 Hz and one at 120 Hz. Both that emulator and the physical
 ARM64 target passed the scene comparisons, including window clipping and
 gamma. The external Direct3D 9 triangle exercised FEX and the shared Vulkan
 provider on both devices.
+
+## DOSBox Pure and sound
+
+The dependency builder prepares the repository's DOSBox Pure tree under
+build/android/dosbox. Gradle packages its interpreter in libdosbox-pure.so
+for the existing libretro provider. AAudio feeds the shared mixer at
+44.1 kHz, stereo PCM16 with a 1024-frame block. Switch on --measure to
+record session count, queue depth, rendered and nonzero frames.
+
+```sh
+nasm -f bin tools/dos_probe_fixture.asm -o build/android/PROBE.COM
+nasm -f bin tools/pause_dos_sound_fixture.asm -o build/android/TONE.COM
+python3 -B platform/android/launch.py 'C:\PORTTEST\PROBE.COM' --args G --measure
+```
+
+With those private fixtures, read drive C's PROBE.OUT at each pause.
+Expect T, then 13 on A, then 12 on B. Press C to exit. If the PIF
+leaves a Finished window, close it from its title bar after DOSVM reports
+code 0. Check the guest stop line and cold-launch TONE.COM. The six-second
+PC speaker test should generate nonzero mixer output and exit normally.
+Repeat after a cold launch to check that the DOS box starts cleanly.

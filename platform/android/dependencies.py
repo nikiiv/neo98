@@ -29,6 +29,7 @@ def main():
                     f'NDK_OUT={shaderc}/obj', f'NDK_LIBS_OUT={shaderc}/libs',
                     'libshaderc_combined'], cwd=shaderc, check=True)
     build_core(cmake, ndk)
+    prepare_dos()
     import native_app
     import runner_windows
     import arm64_sdk
@@ -42,6 +43,29 @@ def main():
             if name != 'x86_cpu_unicorn':
                 print(f'    "${{root}}/src/{name}.cpp"', file=stream)
         print(')', file=stream)
+
+
+def prepare_dos():
+    import build_dosbox_pure as dos
+    from unicorn_dependencies import ensure
+    ensure('dosbox-pure')
+    folder = OUT.parent / 'dosbox'
+    source = folder / 'source'
+    patched = dos.patched_sources()
+    key = dos.identity(patched)
+    stamp = folder / 'prepared'
+    if not source.is_dir() or not stamp.is_file() or stamp.read_text() != key:
+        stamp.unlink(missing_ok=True)
+        dos.prepare_tree(source, patched)
+        stamp.write_text(key)
+    with (folder / 'core.cmake').open('w') as stream:
+        print('target_sources(dosbox PRIVATE', file=stream)
+        for name in dos.sources():
+            print(f'    "${{core}}/{name}"', file=stream)
+        print(')', file=stream)
+        print(f'target_compile_definitions(runtime PRIVATE NEO98_DOS_CORE_ID="android-normal-{key[:12]}")', file=stream)
+    exports = ' '.join(name[1:] + ';' for name in dos.EXPORTS)
+    (folder / 'exports.map').write_text('{ global: ' + exports + ' local: *; };\n')
 
 
 def build_core(cmake, ndk):

@@ -2301,6 +2301,16 @@ def clone_tree(target):
         raise SystemExit(f'{target} is not a copy of {origin}; refusing to patch the pinned source')
 
 
+def prepare_tree(source, patched):
+    """Materialize one independent platform copy with the shared machine hooks."""
+    clone_tree(source)
+    for name, text in patched.items():
+        (source / name).write_text(text)
+    shutil.copy2(INTERFACE, source / 'neo98_dbp.h')
+    for name, origin in EXTRA.items():
+        shutil.copy2(origin, source / name)
+
+
 def compile_one(source, objects, environment):
     """One translation unit. The object is named after the text it was
     compiled from, so a change to one patched file recompiles that file alone
@@ -2341,12 +2351,7 @@ def library(force=False, jobs=None):
         except (OSError, ValueError, KeyError):
             pass
     source, objects = OUT / 'source', OUT / 'objects'
-    clone_tree(source)
-    for name, text in patched.items():
-        (source / name).write_text(text)
-    shutil.copy2(INTERFACE, source / 'neo98_dbp.h')
-    for name, origin in EXTRA.items():
-        shutil.copy2(origin, source / name)
+    prepare_tree(source, patched)
     objects.mkdir(parents=True, exist_ok=True)
     environment = dict(os.environ)
     # Indirect host builds need the same control as the --jobs entry point.

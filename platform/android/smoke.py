@@ -62,7 +62,8 @@ def main():
     frame = ["mismatches=0 ", "Vulkan probe PASS", "post=0"]
     events = ["FEX block=01000010", "FEX block=0100000b", "eax=42 translations=",
               "FEX block=01000010", "FEX block=0100000a", "eax=7 translations=",
-              "FEX aliases PASS", "FEX probe PASS", "native arm64 page=", "resume"] + frame
+              "FEX aliases PASS", "FEX CPUID brand=", "cores=1 apic=0",
+              "FEX probe PASS", "native arm64 page=", "resume"] + frame
     wait_for(pid, events)
     time.sleep(1)
     capture("first.png")

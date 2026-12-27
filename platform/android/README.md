@@ -36,7 +36,10 @@ the highest level in the pinned sysroot. The APK requires API 36.
 The debug activity runs the patched FEX backend on creation. The test
 requires block addresses, the result of x86 call/return and conditional
 branching, a second result after code invalidation, a rejected guest store
-and a successful retry after changing page rights. See lifecycle.log.
+and a successful retry after changing page rights. It also checks the
+CPU brand and topology via translated CPUID instructions. The Android
+backend registers one MIDR. Use guest APIC ID zero on every physical core
+so that FEX can look up that MIDR even after a worker migration. See lifecycle.log.
 
 ## Private installation (Stage 4 in progress)
 

@@ -51,3 +51,14 @@
  }
  int posix_memalign(void** r, size_t a, size_t s) {
    return ::posix_memalign(r, a, s);
+--- a/FEXCore/Source/Interface/Core/CPUID.cpp
++++ b/FEXCore/Source/Interface/Core/CPUID.cpp
+@@ -1374,5 +1374,8 @@
+     GetCPUID = GetCPUID_TPIDRRO;
+   }
+ #endif
++  // Neo98 describes one virtual CPU. Android may migrate the worker to
++  // any physical core, whose index cannot address that single MIDR.
++  if (Cores == 1) GetCPUID = []() -> uint32_t { return 0; };
+ }
+ } // namespace FEXCore

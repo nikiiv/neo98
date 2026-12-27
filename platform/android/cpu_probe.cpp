@@ -77,7 +77,23 @@ bool Probe(Cpu &cpu)
     cpu.Unmap(Data, 2 * page);
     HostSharedMemory::Free(host);
     __android_log_print(ANDROID_LOG_INFO, "Neo98", "FEX aliases %s", passed ? "PASS" : "FAIL");
-    return passed;
+    if (!passed) return false;
+
+    // A guest can ask for its CPU brand on any Android scheduler core.
+    // Neo98 advertises one CPU, so leaf 1 must always return APIC ID 0.
+    const uint8_t identify[] = {
+        0xb8, 2, 0, 0, 0x80, 0x0f, 0xa2, // mov eax,80000002h; cpuid
+        0x89, 0xc6,                     // mov esi,eax
+        0xb8, 1, 0, 0, 0, 0x0f, 0xa2}; // mov eax,1; cpuid
+    unsigned topology = 0;
+    if (cpu.Protect(Code, 4096, Prot::All) || cpu.Write(Code + 128, identify, sizeof identify) ||
+        cpu.Protect(Code, 4096, Prot::Read | Prot::Exec) ||
+        cpu.Run(Code + 128, Code + 128 + sizeof identify) || cpu.Get(Reg::Ebx, topology) ||
+        (topology >> 16) != 1 || cpu.Get(Reg::Esi, value) || !value)
+        return false;
+    __android_log_print(ANDROID_LOG_INFO, "Neo98", "FEX CPUID brand=%08x cores=1 apic=0", value);
+
+    return true;
 }
 }
 
@@ -89,4 +105,8 @@ void ProbeCpu()
     bool passed = !error && cpu && Probe(*cpu);
     __android_log_print(passed ? ANDROID_LOG_INFO : ANDROID_LOG_ERROR, "Neo98",
                         "FEX probe %s open=%u", passed ? "PASS" : "FAIL", error);
+}
+unsigned long long GuestTranslations()
+{
+    return NEO98FexStats.Compiles;
 }

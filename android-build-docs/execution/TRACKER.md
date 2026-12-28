@@ -12,7 +12,7 @@ Use one row per [plan stage](../planning/PLAN.md). Use TODO, IN PROGRESS, BLOCKE
 | 5 | DirectX | [PASSED](#stage-5--directx) | BLOCKED | [PASSED](#stage-5--directx) | A06 |
 | 6 | Glide | [PASSED](#stage-6--glide) | BLOCKED | [PASSED](#stage-6--glide) | A06 |
 | 7 | DOS | [PASSED](#stage-7--dos) | BLOCKED | [PASSED](#stage-7--dos) | A07 |
-| 8 | StarLancer | [PASSED](#stage-8) | BLOCKED | [PASSED](#stage-8) round, 300 s DEFERRED | A08, A31 |
+| 8 | StarLancer | [PASSED](#stage-8) | BLOCKED | [PASSED](#stage-8) phone and [Tab S9 Ultra](#galaxy-tab-s9-ultra) rounds, 300 s DEFERRED | A08, A31 |
 
 Linux rows are BLOCKED by A32. See A22 for desktop reference gaps.
 
@@ -342,3 +342,52 @@ and `python3 tools/check_release.py --staged --all`. Only the reviewed
 emulator screen is permitted as an image in this documentation tree.
 Full index PASSED on 4136 files. Separate source export FAILED on 225
 existing missing document links reproduced with the prior tools (A36).
+
+## Galaxy Tab S9 Ultra
+
+2026-12-28 · Stage 8 physical replay on Samsung SM-X910. Android 16,
+API 36, arm64-v8a, 4 KiB pages, landscape 2960 × 1848, Adreno 740.
+Same debug APK SHA256 `b6e6d8c07f63fdd3348d91a6d830588b686aea3d2ba3dc6ad0b1b6cfdc23a4ac` as Stage 8.
+A fresh private import of the closed host drive verified the matching
+journal. Test files stay under build/android/tab-s9. The name of the
+instant combat option on the English title screen is Instant Action.
+
+**PASSED** · Hardware rendering and timed round. PID 23138 selected FEX and
+Vulkan on Adreno 740. Direct launch with --measure, 60 Hz. Dismiss pilot
+selection with a held Escape before touching the title action. Touch
+selected the mission at 12:47:32. The launch sequence still had an external
+view at +56 s. First confirmed controllable cockpit with active timer at
++62 s. ADB sent held Space and directional key combinations for steering
+and fire, with additional targeting and weapon commands. See combat-23138/input.log.
+Key injection stopped before timeout. The HUD, targeting, weapons and
+scene moved through the captured sequence 062.png to 191.png. Countdown
+went from about 01:46 to 00:01 across these captures. Damage tint was
+visible. No crash, visible persistent rendering defect or lost control
+observed. The game returned to its menu after the countdown. Quit and
+confirmation produced status 2 with an empty error in 23138.log. Cold
+restart in PID 30207 reached the title with the same backend. See
+afterRound-preview.png, s9firstQuit-preview.png, 30207-start.log,
+30207.log and relaunch-s9-preview.png. Left the tablet available
+for the owner. Continuous 300 s remains DEFERRED per A31.
+
+**PASSED** · Measured 110 s inside active combat. 110 samples covered
+110047 ms. Average 59.63 Android window posts/s, range 53.95–62.00,
+zero empty windows. Guest frames advanced 13618 → 20155 and Vulkan
+draws 2310677 → 6810046. Submissions 13837 → 20382, readbacks
+13617 → 20154 and FEX translations 14519 → 16137. The interval included
+115 firing and steering combinations. Capture and presentation rates
+measure different parts of the pipeline.
+
+The first latency collector searched for a VRI prefix absent on this
+system. Used the app's NativeActivity layer containing its PID instead.
+The first batch ended early, so analyze only the continuous overlap with
+the second batch. Pair logcat wall and monotonic sample times by identical
+counter records in monotonic.log. Select actual presentation stamps from
+post2.txt for the combat interval and discard duplicates and pending rows.
+The resulting combat.ns spans 67.42 s with 4026 intervals. Median 16.67 ms,
+p95 and p99 25.00 ms, maximum 41.67 ms. No interval exceeded 100 ms in
+that subset. Reproduce from the checkout root with private evidence.
+
+```sh
+python3 -B platform/android/frame_summary.py build/android/tab-s9/23138.log 12:48:35 --seconds 110 --presents build/android/tab-s9/combat-23138/combat.ns
+```

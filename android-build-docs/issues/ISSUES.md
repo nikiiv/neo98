@@ -352,3 +352,25 @@ three tools restored to the pre-A35 revision produced the identical list
 of 225 findings. The source archive omits the Android planning folder.
 Resolving the existing links requires reviewing which desktop references
 to ship. The full Git checkout passed its separate check.
+
+### A37 · Vulkan unavailable on the earlier Mali tablet · High · DEFERRED
+
+The previous SM-X820 ran the same measured game build in software.
+Expected the shared Vulkan adapter. PID 31179 logged gpu=none and zero
+draws and submissions throughout combat. The Mali capability query showed
+the required clip-distance feature disabled. See the feature filter in
+tools/host_vulkan.cpp. A second launch in PID 18756 repeated the result.
+The menu stopped responding to Quit after the first timed round (A38).
+Owner ended tests on that tablet. The S9 Ultra control run selected
+Adreno 740 and advanced Vulkan counters. Keep the two device results separate.
+
+### A38 · Unresponsive menu after the earlier software round · Medium · DEFERRED
+
+On SM-X820, let the timed round expire, continue the input loop after return,
+then use the Quit target. Expected a confirmation dialog. Guest button edges
+were logged while the menu remained still. Home and resume did not restore
+it. Android Back ended the activity with status 1. A fresh process reached
+the title, confirmed quit and exited with status 2. Suspected guest menu
+state or pending input after timeout. Root cause unconfirmed. See local
+build/android/tablet logs 31179 and 18756. The S9 test stopped injected keys
+before timeout, then reached confirmation and exited normally.

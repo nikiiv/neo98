@@ -9,6 +9,15 @@ exited, relaunched and exited normally. Owner confirmed timed rounds and
 observed correct graphics. [Run and commands](../execution/TRACKER.md#stage-8)
 and [decisions](../research/ADAPTERS.md). A29 and A30 PASSED.
 
+## 2026-12-28 · Galaxy Tab S9 Ultra
+
+[Timed combat PASSED](../execution/TRACKER.md#galaxy-tab-s9-ultra) on Adreno 740
+with FEX and Vulkan. PID 23138 exited from the guest. PID 30207 cold
+started and reached the menu. The tablet selector is direct launch with
+measurement enabled. Check process state before staging or switching targets.
+Timed flight posts averaged 59.63/s over 110 seconds. A31 still applies.
+The owner ended the previous Mali tablet work. See A37 and A38.
+
 ## Local state
 
 Work only on the sibling Android branch. The private import verified 4224

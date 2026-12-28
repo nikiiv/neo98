@@ -623,3 +623,35 @@ as pointer capture owner. Quit and Yes returned to the desktop under PID
 in build/android/pointer-avd includes 2160.log, desktop-cycle-start.png,
 desktop-cycle-launched.png, cycle-confirm-7.png and cycle-back-desktop.png.
 The S9 owner was using Control Panel during this separate regression.
+
+## Desktop text scaling
+
+2026-12-28 · **PASSED** A46. Saved text-before.png on the S9 at the
+owner's request. The 2960x1848 capture contains a 2464x1848 picture. The
+presenter truncates source coordinates on both axes at 2.40625x.
+**PASSED** · Native window regression on API 36 ARM64. Offline debug
+build SHA-256 `bce8a12bad86aabb6a1a3d579efc469816148ee2039f2fca5fd38c6b482b2adb`.
+Run clang++ -std=c++20 -Wall -Wextra -Werror -fsanitize=address,undefined
+on tools/test_android_desktop_scale.cpp. The binary passed edge and color
+tests, stride padding, diagonal mixes, integer zoom, game and reduction
+checks. Each of the 32 one-pixel lines contributed 77/32 of its source
+weight within one intensity unit.
+
+On emulator-5580 set the test window to landscape 2464x2160 to leave system
+bars outside a 2464x1848 guest picture. PID 2954 rendered the desktop with
+FEX. Open Start, Settings, Control Panel, Gaming Options, Add. Scroll to the
+bottom, select the first SideWinder, capture, cancel both dialogs and shut
+down. PID 2954 logged session flags=1 code=0 and status=0. Restored size
+and free rotation. Checked original desktop selector, synced and closed
+the AVD. See build/android/pointer-avd/scale-list5.png and 2954.log.
+The tablet update preserved the selector and registry journal digests.
+PID 17605 entered desktop mode. Reopened the same dialog on the S9 and
+selected the same row. The white list rectangle [1045,711,1580,864) had
+two gray values before and 243 after with 11968 intermediate pixels. The
+stems now have consistent weight at native size. The owner requested a
+restart. Cancelled Add, closed Gaming Options and restarted the activity
+with Alt+F4. PID 18501 logged desktop mode and reached Explorer. Tablet
+evidence in build/android/tab-s9 includes text-before.png, text-after.png,
+desktop-comparison.png (S9 before above S9 after), scale-restarted.png
+and 17605.log. The earlier Alt+F4 activity exit logged status 1. Both
+Windows shutdown and logoff on the emulator reported status 0.

@@ -135,3 +135,13 @@ movement packets, including batched history. Clamp the reported guest point
 to its mode while preserving further relative travel. See the [Android view
 API](https://developer.android.com/reference/android/view/View#requestPointerCapture())
 and [motion samples](https://developer.android.com/reference/android/view/MotionEvent).
+## ADR 10 · Preserve stroke weight at fractional desktop zoom
+
+The Windows bitmap font is already rasterized in the guest. Apply area
+coverage to the completed desktop in the Android presenter. At each edge
+the fraction of an output pixel crossing into the next guest cell gives
+the blend weight. A flat pixel stays flat and an integer enlargement stays
+exact. Preserve point sampling in exclusive DirectDraw and alternate modes
+to avoid filtering the guest's own scaled images. Select the policy on
+the guest thread with the posted frame. Keep overlay, input, GDI, fonts
+and surface readback independent of presentation. See A46.

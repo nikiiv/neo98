@@ -62,6 +62,14 @@ with pointer capture released. Launch the game from the StarLancer shortcut.
 Keep the tablet in desktop mode. FPS, measurement and refresh settings stay
 enabled. [The AVD verified normal game exit to the same desktop](../execution/TRACKER.md#tablet-desktop-startup). The owner is using the tablet. Check focus before assuming control.
 
+## Tab S9 Ultra · Current display build
+
+[Desktop text PASSED](../execution/TRACKER.md#desktop-text-scaling). The
+owner requested a restart. PID 18501 cold-launched Explorer on the
+physical tablet. The private selector remains desktop. The installed
+APK uses coverage filtering on fractional desktop enlargement. DirectDraw
+exclusive modes keep point sampling. Leave controls to the owner.
+
 ## Local state
 
 Work only on the sibling Android branch. The private import verified 4224

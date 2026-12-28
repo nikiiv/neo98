@@ -10,6 +10,7 @@
 #include "../../src/gpu_backend.h"
 #include "audio.h"
 #include "frame_overlay.h"
+#include "desktop_scale.h"
 #include "pointer_motion.h"
 #include <android/log.h>
 #include <android/native_activity.h>
@@ -46,25 +47,26 @@ struct View
 
 // Share the display transform in both directions. USER publishes BGRA32.
 bool Paint(ANativeWindow *window, const unsigned char *bits, int width, int height,
-           const std::optional<AndroidFrames::Rates> &rates)
+           bool desktop, const std::optional<AndroidFrames::Rates> &rates)
 {
     ANativeWindow_Buffer out{};
     if (!bits || width < 1 || height < 1 || ANativeWindow_lock(window, &out, nullptr))
         return false;
     View view(out.width, out.height, width, height);
+    auto pixels = static_cast<uint32_t *>(out.bits);
     for (int y = 0; y < out.height; ++y)
     {
-        auto row = static_cast<uint32_t *>(out.bits) + y * out.stride;
-        std::fill_n(row, out.width, 0xff000000u);
+        auto row = pixels + y * out.stride;
         if (y < view.y || y >= view.y + view.height)
-            continue;
-        auto src = bits + size_t((y - view.y) * height / view.height) * width * 4;
-        for (int x = 0; x < view.width; ++x)
+            std::fill_n(row, out.width, 0xff000000u);
+        else
         {
-            const auto *p = src + x * width / view.width * 4;
-            row[view.x + x] = 0xff000000u | unsigned(p[0]) << 16 | unsigned(p[1]) << 8 | p[2];
+            std::fill_n(row, view.x, 0xff000000u);
+            std::fill(row + view.x + view.width, row + out.width, 0xff000000u);
         }
     }
+    AndroidFrames::Scale(pixels + view.y * out.stride + view.x, out.stride, view.width, view.height,
+                         bits, width, height, desktop);
     if (rates)
         AndroidFrames::Draw(static_cast<uint32_t *>(out.bits), out.stride, view.x, view.y,
                             view.width, view.height, *rates);
@@ -89,13 +91,14 @@ class Presenter
     }
 
     void Publish(const unsigned char *bits, int width, int height,
-                 std::optional<AndroidFrames::Rates> rates)
+                 bool desktop, std::optional<AndroidFrames::Rates> rates)
     {
         if (!bits || width <= 0 || height <= 0) return;
         {
             std::lock_guard lock(mutex);
             pending.assign(bits, bits + size_t(width) * height * 4);
             pending_rates = rates;
+            pending_desktop = desktop;
             w = width;
             h = height;
         }
@@ -116,10 +119,11 @@ class Presenter
             if (closing) return;
             int width = w, height = h;
             auto rates = pending_rates;
+            bool desktop = pending_desktop;
             image.swap(pending);
             w = 0;
             lock.unlock();
-            if (Paint(window, image.data(), width, height, rates)) ++displayed;
+            if (Paint(window, image.data(), width, height, desktop, rates)) ++displayed;
             else retry = true;
         }
     }
@@ -129,6 +133,7 @@ class Presenter
     std::condition_variable ready;
     bool closing = false;
     int w = 0, h = 0;
+    bool pending_desktop = false;
     std::vector<unsigned char> pending;
     std::optional<AndroidFrames::Rates> pending_rates;
     std::thread worker;
@@ -687,7 +692,8 @@ struct Guest
                         if (dirty || redraw || presenter->retry.exchange(false) || serial != User::FrameSerial())
                         {
                             serial = User::FrameSerial();
-                            presenter->Publish(User::Pixels(), width, height, rates);
+                            const bool desktop_mode = !User::ScreenModeActive() && !User::ExclusiveMode();
+                            presenter->Publish(User::Pixels(), width, height, desktop_mode, rates);
                             redraw = false;
                         }
                     }

@@ -465,3 +465,14 @@ The captured sensor reports shorter distances than the host view. Apply
 2× travel to captured pad deltas. Real cover motion in PID 12628 reached
 479 guest pixels on a 480-line screen. Verified fractional movement and
 button edges in [A45 verification](../execution/TRACKER.md#captured-touchpad-gain).
+
+### A46 · Uneven desktop text on the S9 · Medium · PASSED
+
+Open Control Panel, Gaming Options, Add Game Controller on the 1024x768
+desktop. The controller list has uneven strokes. A one-pixel stem should
+have the same apparent weight at every position. Paint replicates the
+top-left pixel at a fractional 77/32 enlargement. Alternating widths of
+two and three pixels appeared even in a single word. Weight neighboring
+cells only at output pixels spanning an edge. A signed debug build passed
+the native line-weight regression, API 36 emulator and S9 controller list
+comparison. See [the screen evidence](../execution/TRACKER.md#desktop-text-scaling).

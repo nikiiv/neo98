@@ -14,6 +14,9 @@
 #include <android/log.h>
 #include <android/native_activity.h>
 #include <android/window.h>
+#include <android/looper.h>
+#include <sys/eventfd.h>
+#include <unistd.h>
 #include <android/keycodes.h>
 #include <algorithm>
 #include <atomic>
@@ -178,8 +181,67 @@ unsigned Usage(int code)
     }
 }
 
+// Only the guest worker reads DirectInput state. Window methods belong to
+// NativeActivity's UI thread. Wake its looper on transitions, not every frame.
+struct PointerCapture
+{
+    ANativeActivity *activity;
+    int fd = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
+    std::atomic<bool> wanted{false};
+    bool focused = false, requested = false;
+
+    void Apply()
+    {
+        const bool capture = focused && wanted.load();
+        if (capture == requested) return;
+        auto *env = activity->env;
+        if (env->PushLocalFrame(8) != JNI_OK) return;
+        auto windowMethod = env->GetMethodID(env->GetObjectClass(activity->clazz), "getWindow", "()Landroid/view/Window;");
+        auto window = env->CallObjectMethod(activity->clazz, windowMethod);
+        auto decorMethod = env->GetMethodID(env->GetObjectClass(window), "getDecorView", "()Landroid/view/View;");
+        auto decor = env->CallObjectMethod(window, decorMethod);
+        auto method = env->GetMethodID(env->GetObjectClass(decor),
+                                       capture ? "requestPointerCapture" : "releasePointerCapture", "()V");
+        env->CallVoidMethod(decor, method);
+        env->PopLocalFrame(nullptr);
+        requested = capture;
+    }
+
+    static int Changed(int fd, int, void *data)
+    {
+        eventfd_t count;
+        if (eventfd_read(fd, &count) == 0) static_cast<PointerCapture *>(data)->Apply();
+        return 1;
+    }
+
+    explicit PointerCapture(ANativeActivity *a) : activity(a)
+    {
+        if (fd < 0 || ALooper_addFd(ALooper_forThread(), fd, ALOOPER_POLL_CALLBACK, ALOOPER_EVENT_INPUT,
+                                    Changed, this) < 0)
+            __android_log_print(ANDROID_LOG_ERROR, "Neo98", "Cannot register pointer capture callback");
+    }
+
+    void Set(bool capture)
+    {
+        if (wanted.exchange(capture) != capture && fd >= 0 && eventfd_write(fd, 1) != 0)
+            __android_log_print(ANDROID_LOG_ERROR, "Neo98", "Cannot schedule pointer capture");
+    }
+
+    ~PointerCapture()
+    {
+        if (fd >= 0)
+        {
+            ALooper_removeFd(ALooper_forThread(), fd);
+            close(fd);
+        }
+    }
+};
+
 struct Guest
 {
+    PointerCapture capture;
+    explicit Guest(ANativeActivity *a) : capture(a), activity(a) {}
+
     ANativeActivity *activity;
     std::string folder, program;
     std::string arguments, desktop;
@@ -192,6 +254,7 @@ struct Guest
     bool resumed = false, redraw = true, held = false;
     int x = 0, y = 0;
     AndroidPointer::Motion pointer;
+    AndroidPointer::Relative relative;
     bool steering = false;
     bool press_pending = false, release_pending = false;
     std::chrono::steady_clock::time_point next_button;
@@ -217,6 +280,7 @@ struct Guest
     void ReleasePointer(X86::Application &app)
     {
         pointer.Reset();
+        relative = {};
         steering = press_pending = release_pending = false;
         if (held) Button(app, false);
     }
@@ -243,6 +307,72 @@ struct Guest
             release_pending = false;
             Button(app, false);
         }
+    }
+
+    bool Captured(X86::Application &app, AInputEvent *event, int action, bool pad, const View &view)
+    {
+        if (!X86::Application::DinputMouseExclusive()) return true;
+        int sw, sh, depth;
+        User::ScreenMode(sw, sh, depth);
+        if (sw < 1 || sh < 1) return false;
+        int id = AInputEvent_getDeviceId(event);
+        if (!pointer.exclusive || !pointer.mouse || pointer.device != id ||
+            pointer.width != sw || pointer.height != sh)
+        {
+            ReleasePointer(app);
+            x = sw / 2;
+            y = sh / 2;
+            pointer.Move(id, true, true, true, sw, sh, x, y, x, y);
+        }
+        const bool primary = (AMotionEvent_getButtonState(event) & AMOTION_EVENT_BUTTON_PRIMARY) != 0;
+        if (primary && (!held || release_pending))
+        {
+            relative.pad_tap = false;
+            press_pending = release_pending = false;
+            Button(app, true);
+        }
+        else if (!primary && held)
+            release_pending = true;
+
+        // API 36 can capture a touchpad in absolute device coordinates.
+        // Track the first contact until lift. Extra fingers cancel a tap.
+        if (pad)
+        {
+            float px = AMotionEvent_getX(event, 0), py = AMotionEvent_getY(event, 0);
+            if (action == AMOTION_EVENT_ACTION_DOWN)
+                relative.StartPad(px, py);
+            if (primary || AMotionEvent_getPointerCount(event) > 1)
+                relative.pad_tap = false;
+            if ((action == AMOTION_EVENT_ACTION_MOVE || action == AMOTION_EVENT_ACTION_UP) &&
+                AMotionEvent_getPointerCount(event) == 1)
+            {
+                auto step = relative.MovePad(px, py, sw, sh, view.width, view.height, x, y);
+                if (step.x || step.y) Motion(app, step.x, step.y);
+            }
+            if (action == AMOTION_EVENT_ACTION_POINTER_UP &&
+                (AMotionEvent_getAction(event) & AMOTION_EVENT_ACTION_POINTER_INDEX_MASK) == 0)
+                relative.EndPad();
+            if (action == AMOTION_EVENT_ACTION_UP && relative.EndPad() &&
+                AMotionEvent_getEventTime(event) - AMotionEvent_getDownTime(event) < 150000000 &&
+                !held && !press_pending)
+            {
+                Button(app, true);
+                release_pending = true;
+            }
+        }
+        else if (action == AMOTION_EVENT_ACTION_MOVE || action == AMOTION_EVENT_ACTION_HOVER_MOVE)
+        {
+            const size_t count = AMotionEvent_getHistorySize(event);
+            double dx = AMotionEvent_getX(event, 0), dy = AMotionEvent_getY(event, 0);
+            for (size_t i = 0; i < count; ++i)
+            {
+                dx += AMotionEvent_getHistoricalX(event, 0, i);
+                dy += AMotionEvent_getHistoricalY(event, 0, i);
+            }
+            auto step = relative.Move(dx, dy, sw, sh, view.width, view.height, x, y);
+            if (step.x || step.y) Motion(app, step.x, step.y);
+        }
+        return true;
     }
 
     bool Input(X86::Application &app, AInputEvent *event, int width, int height)
@@ -278,12 +408,15 @@ struct Guest
             pointer.Reset();
             return true;
         }
-        if (action != AMOTION_EVENT_ACTION_DOWN && action != AMOTION_EVENT_ACTION_MOVE &&
-            action != AMOTION_EVENT_ACTION_UP && action != AMOTION_EVENT_ACTION_HOVER_MOVE)
-            return false;
         View view(ANativeWindow_getWidth(window), ANativeWindow_getHeight(window), width, height);
         if (view.width <= 0 || view.height <= 0 || width < 1 || height < 1) return false;
         const int source = AInputEvent_getSource(event);
+        if (source == AINPUT_SOURCE_MOUSE_RELATIVE ||
+            (source == AINPUT_SOURCE_TOUCHPAD && X86::Application::DinputMouseExclusive()))
+            return Captured(app, event, action, source == AINPUT_SOURCE_TOUCHPAD, view);
+        if (action != AMOTION_EVENT_ACTION_DOWN && action != AMOTION_EVENT_ACTION_MOVE &&
+            action != AMOTION_EVENT_ACTION_UP && action != AMOTION_EVENT_ACTION_HOVER_MOVE)
+            return false;
         // Android reports indirect motion from a keyboard cover as a mouse.
         const bool mouse = (source & AINPUT_SOURCE_MOUSE) == AINPUT_SOURCE_MOUSE ||
                            (source & AINPUT_SOURCE_TOUCHPAD) == AINPUT_SOURCE_TOUCHPAD ||
@@ -504,6 +637,7 @@ struct Guest
                     if (std::chrono::steady_clock::now() >= next)
                     {
                         next = std::chrono::steady_clock::now() + std::chrono::milliseconds(16);
+                        capture.Set(X86::Application::DinputMouseExclusive());
                         bool dirty = User::Render();
                         User::PixelsSize(width, height);
                         frames += presenter->displayed.exchange(0);
@@ -533,6 +667,7 @@ struct Guest
             else
                 std::this_thread::sleep_for(std::chrono::milliseconds(20));
         }
+        capture.Set(false);
         if (measure) report();
         Registry::Flush();
         __android_log_print(ANDROID_LOG_INFO, "Neo98", "guest stop status=%u calls=%u windows=%u error=%s",
@@ -580,8 +715,7 @@ bool StartGuest(ANativeActivity *activity)
         ANativeActivity_finish(activity);
         return true;
     }
-    auto *guest = new Guest;
-    guest->activity = activity;
+    auto *guest = new Guest(activity);
     guest->folder = folder;
     guest->program = path;
     guest->arguments = arguments;
@@ -613,6 +747,11 @@ bool StartGuest(ANativeActivity *activity)
     };
     callbacks->onInputQueueDestroyed = [](ANativeActivity *a, AInputQueue *) {
         Update(a, [](Guest &state) { state.queue = nullptr; });
+    };
+    callbacks->onWindowFocusChanged = [](ANativeActivity *a, int focused) {
+        auto &capture = State(a).capture;
+        capture.focused = focused;
+        capture.Apply();
     };
     callbacks->onResume = [](ANativeActivity *a) {
         ANativeActivity_setWindowFlags(a, AWINDOW_FLAG_KEEP_SCREEN_ON, 0);

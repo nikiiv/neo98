@@ -434,3 +434,15 @@ The tablet's foreground window held the display for 133 seconds past
 launch and 125 seconds after the last physical input. The system timeout
 remained 120 seconds. Home released the request. A hot resume in the same
 PID reacquired it. No Windows policy change. See [the idle test](../execution/TRACKER.md#relative-input-and-foreground-display).
+
+### A43 · Android arrow over an exclusive game · Medium · PASSED
+
+Move the keyboard cover pointer in StarLancer on the S9. Expected only
+the game pointer, with movement confined to the guest window. Android
+showed its arrow and stopped absolute motion at the display bounds. The
+adapter used display coordinates without asking for pointer capture.
+Request capture for focused exclusive DirectInput sessions. Android 16
+provided contact coordinates for the pad, so re-anchor every stroke.
+The S9 reported a capture owner in StarLancer, none at Home or on the
+Windows desktop, and the same owner after resume. The host edge regression
+passed. See [capture evidence](../execution/TRACKER.md#exclusive-game-pointer-capture).

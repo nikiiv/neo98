@@ -5,6 +5,56 @@ namespace AndroidPointer
 {
 struct Step { int x, y; };
 
+// Keep fractions between packets. Constrain the reported position, never
+// the relative travel: the next movement at an edge still steers the ship.
+struct Relative
+{
+    double remainder_x = 0, remainder_y = 0;
+    double pad_x = 0, pad_y = 0;
+    bool pad_contact = false;
+    bool pad_tap = false;
+
+    void StartPad(double x, double y)
+    {
+        pad_x = x;
+        pad_y = y;
+        pad_contact = pad_tap = true;
+    }
+
+    bool EndPad()
+    {
+        const bool click = pad_contact && pad_tap;
+        pad_contact = pad_tap = false;
+        return click;
+    }
+
+    static int Axis(double &remainder, double pixels, int screen, int view, int &position)
+    {
+        remainder += pixels * screen / view;
+        int delta = int(remainder);
+        remainder -= delta;
+        position += delta;
+        if (position < 0) position = 0;
+        if (position >= screen) position = screen - 1;
+        return delta;
+    }
+
+    Step MovePad(double px, double py, int w, int h, int vw, int vh, int &x, int &y)
+    {
+        if (!pad_contact) return {};
+        auto delta = Move(px - pad_x, py - pad_y, w, h, vw, vh, x, y);
+        pad_x = px;
+        pad_y = py;
+        if (delta.x || delta.y) pad_tap = false;
+        return delta;
+    }
+
+    Step Move(double dx, double dy, int w, int h, int vw, int vh, int &x, int &y)
+    {
+        return {Axis(remainder_x, dx, w, vw, x), Axis(remainder_y, dy, h, vh, y)};
+    }
+};
+
 // Coordinates here have already been scaled into the current Windows mode.
 // DirectInput keeps USER's cursor stationary even while a game moves its
 // own cursor. Only consecutive samples from the same host pointer give

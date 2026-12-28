@@ -541,3 +541,34 @@ Local logs and captures in build/android/pointer-avd. The host regression
 tools/test_android_pointer_motion.cpp passed with AddressSanitizer and
 UndefinedBehaviorSanitizer. It covers device, gesture and resolution
 switches, subpixel steps across letterboxing, cancellation and hover.
+
+## Exclusive game pointer capture
+
+2026-12-28 · **PASSED** A43 capture and routing, SM-X910. APK SHA-256
+`4d63ff947864fbb1448493cc3134cae80189493256608b0cd28cb9af91f278ce`. Local
+evidence in build/android/tab-s9. The offline Gradle build and the host
+tools/test_android_pointer_motion.cpp regression passed with address and
+undefined behavior sanitizers. Tests include repeated travel beyond the
+screen edge, fractional movement and a new contact at another position.
+
+* Initial PID 6304 acquired capture. Home released it. Resume acquired it
+  again. The game's own arrow moved to Quit and Yes (cap-quit.png and
+  cap-target.png). Exit returned the cover to UNCAPTURED. Injected pad
+  swipes in this build sent changing X/Y and zero RELATIVE_X/Y in Android
+  ABSOLUTE capture mode. Switched to contact differences for that source.
+* Final build PID 9460 started the Windows desktop with no capture owner.
+  Mouse at 1450,735 posted 499,305 with exclusive=0 and both button edges.
+  The desktop rendered Explorer. Alt+F4 ended the session with status=1.
+  Restored the tablet launch selector byte for byte before running the game.
+* StarLancer PID 10207. Verify with adb shell dumpsys input, checking Current
+  Window with Pointer Capture and the cover's capture mode. NativeActivity
+  owned the pointer in ABSOLUTE mode, cursor alpha 0. Home showed None and
+  UNCAPTURED. Resume in the same process restored capture. Two injected
+  input touchpad swipes (330,402 to 480,439 and 930,866 to 780,829) gave
+  66 nonzero updates with no button edges. Coordinates started at 320,240,
+  reached 358,249 and finished at 321,241. See 10207.log and
+  capture-menu-final.png. Game menu visible on return.
+
+**IN PROGRESS** · Physical cover feel, tapping and held fire after capture.
+The tablet reports the attached cover's capture state. The motion replay
+used Android shell touchpad events. Await hands-on results.

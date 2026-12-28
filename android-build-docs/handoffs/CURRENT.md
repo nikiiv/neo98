@@ -46,6 +46,15 @@ desktop USER. Windows display idle settings are independent of Android.
 The temporary headless desktop emulator was shut down after guest exit.
 A41 and A42 include the original reproductions.
 
+## Exclusive pointer capture on the Tab S9 Ultra
+
+[A43 capture and release PASSED](../execution/TRACKER.md#exclusive-game-pointer-capture).
+Desktop uses normal absolute mouse input. Game PID 10207 at handoff with
+the original tablet selector restored. The owner is testing the cover.
+Leave tablet input to the owner. Physical feel and button behavior are
+IN PROGRESS. The last two swipes during automated testing were injected.
+Check the current Android capture owner with dumpsys input.
+
 ## Local state
 
 Work only on the sibling Android branch. The private import verified 4224

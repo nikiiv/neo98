@@ -82,4 +82,21 @@ int main()
     for (int px = 1481; px <= 1519; ++px)
         total += hover(px).x;
     assert(total == 10);
+
+    // Captured movement keeps travelling at the edge and preserves fractions.
+    AndroidPointer::Relative capture;
+    int x = 638, y = 0;
+    delta = capture.Move(16, -16, 640, 480, 2560, 1920, x, y);
+    assert(delta.x == 4 && delta.y == -4 && x == 639 && y == 0);
+    delta = capture.Move(16, -16, 640, 480, 2560, 1920, x, y);
+    assert(delta.x == 4 && delta.y == -4 && x == 639 && y == 0);
+    capture.StartPad(100, 100);
+    delta = capture.MovePad(161, 84, 640, 480, 2560, 1920, x, y);
+    assert(delta.x == 15 && delta.y == -4 && !capture.EndPad());
+    capture.StartPad(800, 500);
+    delta = capture.MovePad(800, 500, 640, 480, 2560, 1920, x, y);
+    assert(!delta.x && !delta.y && capture.EndPad());
+    capture.StartPad(5, 800);
+    delta = capture.MovePad(8, 804, 640, 480, 2560, 1920, x, y);
+    assert(delta.x == 1 && delta.y == 1 && !capture.EndPad());
 }

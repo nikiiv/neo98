@@ -104,10 +104,7 @@ system pointer's speed setting. Convert absolute samples into guest pixels
 before differencing. This retains subpixel travel across samples. An exclusive
 DirectInput application can leave the Windows cursor stationary or warp it
 every poll. Resolve relative motion in the Android adapter and keep the
-existing raw motion interface shared across hosts. The current Android
-cursor is still bounded by the tablet display. Moving off an edge requires
-moving the cover pointer back. Full pointer capture would change touchpad
-gesture, tap and button behavior on older Android versions.
+existing raw motion interface shared across hosts. See ADR 9 for exclusive hardware input.
 
 Screen contact in exclusive mode behaves like a trackpad. A new swipe
 establishes an anchor. A short tap clicks at the current software cursor
@@ -123,3 +120,18 @@ it at pause. The native probes use their own lifecycle. The OS owns lock
 and power transitions. The port leaves the guest's USER idle timer, display
 power states, registry and Windows screen saver handling in effect. See A42
 and the [Android guidance](https://developer.android.com/develop/background-work/background-tasks/awake/screen-on).
+## ADR 9 · Capture the hardware pointer during exclusive DirectInput
+
+Use the focused decor view's requestPointerCapture and releasePointerCapture
+on changes of exclusive mouse ownership. The game loop signals the UI looper
+with eventfd. Focus loss releases the request and regain reapplies the latest
+state. Capturing hides the Android arrow and avoids the travel limit of
+a hidden but display-bound system pointer. Desktop USER uses absolute input.
+
+Android 16 on the tablet reports captured cover contacts in pad coordinates.
+Anchor on contact, carry fractional travel across samples and map physical
+buttons independently of finger contact. Captured relative mice supply
+movement packets, including batched history. Clamp the reported guest point
+to its mode while preserving further relative travel. See the [Android view
+API](https://developer.android.com/reference/android/view/View#requestPointerCapture())
+and [motion samples](https://developer.android.com/reference/android/view/MotionEvent).

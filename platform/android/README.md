@@ -220,11 +220,12 @@ the current Windows mode. A game can switch to 640×480 on a 1024×768
 desktop. The Windows desktop uses absolute pointing. Tap an object to click
 it directly, or hold and move to drag.
 
-When a game takes exclusive control through DirectInput, the keyboard
-cover works as a relative mouse. Each movement uses the difference between
-consecutive Android samples. A mouse press sends a stationary button edge.
-The first position after a mode change, device switch or resume establishes
-an anchor. The guest can recenter the Windows cursor between samples.
+When a game acquires the mouse exclusively through DirectInput, Neo98
+captures the pointer inside the focused game window. Android hides its
+arrow. The game draws its own cursor. Slide on the keyboard cover to steer,
+lift to reposition and tap briefly to click. Relative mouse movement keeps
+working at the edges. Home releases capture and returning to the game
+requests it again. The Windows desktop uses the normal Android arrow.
 
 Use the screen like a trackpad in these games. Swipe to steer, lift to
 reposition the finger and tap anywhere inside the picture to click at the

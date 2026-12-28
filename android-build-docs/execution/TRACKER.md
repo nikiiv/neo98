@@ -877,3 +877,38 @@ code=0, stop status 0. Removed the two fixture files, restored the desktop
 selector and stopped the AVD. See build/android/menu/2164.log, 2659.log,
 cue-folder.png, cue-mounted.png, cue-text.png, cue-restored.png and
 cue-ejected.png. Mixed-mode audio playback is **TODO**.
+## Secondary clicks
+
+**FAILED** API 36 desktop measurement PID 2146. Android shell-injected
+mouse secondary DOWN/PRESS/RELEASE/UP became a Windows left click at
+769,444. Standalone button transitions and a two-finger tap produced
+no guest click. See build/android/menu/2146.log and A54.
+
+**PASSED** A54. Debug arm64 build, API 36 emulator PID 3072 on the
+existing desktop, measurement enabled. A shell test helper sent Android
+MotionEvents via InputManager to the focused activity. SOURCE_MOUSE with
+DOWN, PRESS, RELEASE, UP at guest 769,444 and a cover-style MOUSE plus
+TOUCHPAD DOWN, UP at the same spot each opened the desktop menu. The
+first finger of a two-contact tap landed at 331,289. Lifted the first
+finger first. Explorer displayed the context menu at that spot. Each
+case recorded one button=2 and one button=0. Left click recorded 1,0.
+Three contacts opened Machine and the trace contained eight transitions
+total. Evidence in build/android/menu/3072.log, button-guest.png,
+button-corner.png, button-pair.png and button-triple.png. **BLOCKED** A
+standalone PRESS/RELEASE injection without a DOWN window failed in Android
+InputDispatcher. The successful mouse case used the complete sequence.
+Windows shutdown status 0. Restored desktop, removed helpers and stopped AVD.
+
+**PASSED** S9 PID 24433 ended status 0. Replacement install preserved the
+registry hash, controls and selector. PID 28565 displayed the Windows
+desktop menu for both injected mouse and cover sequences. Captures had
+identical pixels. Two touchscreen contacts at the shortcut opened the
+shortcut menu. Esc dismissed each. See s9-secondary-{mouse,cover,chord}.png
+and s9-secondary-ready.png. Removed helper files. **IN PROGRESS** physical
+keyboard cover corner, touchpad two-finger gesture, Bluetooth secondary
+and captured DirectInput testing.
+
+**PASSED** clang++ C++20 with -Wall -Wextra -Werror, then
+build/android/menu/android-pointer. Covers swapped contact indices, duplicate
+lift, movement rejection, contact replacement, long hold and existing
+relative motion checks.

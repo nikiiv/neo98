@@ -317,7 +317,20 @@ scaling to the guest mode. Relative mouse movement keeps
 working at the edges. Home releases capture and returning to the game
 requests it again. The Windows desktop uses the normal Android arrow.
 
-Use the screen like a trackpad in these games. Swipe to steer, lift to
+### Right-click in Windows
+
+Tap the picture with **two fingers** and lift both within half a second.
+The desktop opens the context menu at the first contact. In a game using
+relative input the tap acts at the game's cursor. A third finger opens
+Machine and cancels the pending tap.
+
+Use the mouse's right button or the keyboard cover's secondary click
+at its current pointer. Cover gestures such as a two-finger tap
+or lower-right press work when Android reports a secondary button. The adapter
+preserves the button during movement and releases it on cancellation or
+loss of focus.
+
+Use the screen like a trackpad in exclusive games. Swipe to steer, lift to
 reposition the finger and tap anywhere inside the picture to click at the
 game cursor. Hold still for 150 ms before swiping to drag with the primary
 button held. A short click holds the button across guest polls. The

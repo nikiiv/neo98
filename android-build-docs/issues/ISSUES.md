@@ -590,3 +590,21 @@ API 36 PID 3307 recorded 11 opens and no guest button transitions during
 those chords, including a 404 ms roll and a two-second hold. Single and
 double taps produced three click pairs. Tab PID 24433 showed Machine before
 lift with a staggered injected tap. The owner confirmed improved physical tap recognition on the S9.
+### A54 · Secondary clicks missing · High · PASSED
+
+The S9 owner reports no right click with a cover tap or corner press,
+touchscreen pair or Bluetooth mouse. On the stock API 36 AVD inject a
+mouse DOWN, BUTTON_PRESS, BUTTON_RELEASE, UP sequence with SECONDARY
+over blank Windows desktop space. Expected a context menu. PID 2146
+logged button=1 then 0, and a button-only pair and two touchscreen
+fingers produced no buttons. See button-before.png and 2146.log.
+Guest::Button and Motion pass only bit 0 to USER. Absolute input filters
+button events, captured input masks out secondary and Gesture discards
+all two-contact taps. Check press, movement, release and control cases.
+**PASSED** Store the complete primary/secondary mask through the press
+delay, motion, capture and release. Coalesce Android's duplicated button
+edges. Wait until both fingers lift before committing a secondary tap.
+A third finger cancels the tap. API 36 emulator PID 3072 and S9 PID 28565
+both displayed Explorer context menus with injected events. See the
+[button traces](../execution/TRACKER.md#secondary-clicks). Physical
+cover and Bluetooth verification is still open.

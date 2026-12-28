@@ -276,6 +276,7 @@ struct Guest
     bool focused = true, ignore_mouse = false;
     int reboot = 0;
     bool multi_touch = false;
+    AndroidPointer::SecondaryTap secondary;
     bool pending_position = false;
     int pending_x = 0, pending_y = 0;
     PointerCapture capture;
@@ -290,14 +291,15 @@ struct Guest
     ANativeWindow *window = nullptr;
     std::unique_ptr<Presenter> presenter;
     AInputQueue *queue = nullptr;
-    bool resumed = false, redraw = true, held = false;
+    bool resumed = false, redraw = true;
     int x = 0, y = 0;
     AndroidPointer::Motion pointer;
     AndroidPointer::Relative relative;
     int pad_device = -1;
     bool portrait_pad = false;
     bool steering = false;
-    bool press_pending = false, release_pending = false;
+    unsigned held = 0, press_pending = 0;
+    bool release_pending = false;
     std::chrono::steady_clock::time_point next_button;
     unsigned modifiers = 0;
     bool held_keys[224] = {};
@@ -307,34 +309,35 @@ struct Guest
     // A polled guest samples the pointer before it looks for the button
     // edge. Give it a motion packet, a press and a release on separate
     // turns, even for an Android tap that arrives entirely in one batch.
-    void Button(X86::Application &app, bool down)
+    void Button(X86::Application &app, unsigned buttons)
     {
-        if (down && pending_position)
+        if (buttons && pending_position)
         {
             pending_position = false;
             Motion(app, x - pending_x, y - pending_y);
         }
         Gdi::POINT stationary{};
-        held = down;
-        app.MouseButtons(x, y, down ? 1 : 0, &stationary);
-        if (down) next_button = std::chrono::steady_clock::now() + std::chrono::milliseconds(48);
+        held = buttons;
+        app.MouseButtons(x, y, buttons, &stationary);
+        if (buttons) next_button = std::chrono::steady_clock::now() + std::chrono::milliseconds(48);
         if (measure)
-            __android_log_print(ANDROID_LOG_INFO, "Neo98", "button=%d guest=%d,%d exclusive=%d",
-                                down, x, y, X86::Application::DinputMouseExclusive());
+            __android_log_print(ANDROID_LOG_INFO, "Neo98", "button=%u guest=%d,%d exclusive=%d",
+                                buttons, x, y, X86::Application::DinputMouseExclusive());
     }
 
     void ReleasePointer(X86::Application &app)
     {
         pointer.Reset();
         relative = {};
-        pending_position = steering = press_pending = release_pending = false;
-        if (held) Button(app, false);
+        pending_position = steering = release_pending = false;
+        press_pending = 0;
+        if (held) Button(app, 0);
     }
 
     void Motion(X86::Application &app, int dx, int dy)
     {
         Gdi::POINT delta{dx, dy};
-        app.MouseButtons(x, y, held ? 1 : 0, &delta);
+        app.MouseButtons(x, y, held, &delta);
         if (measure && pointer.exclusive)
             __android_log_print(ANDROID_LOG_INFO, "Neo98", "relative source=%s at=%d,%d delta=%d,%d",
                                 pointer.mouse ? "mouse" : "touch", x, y, dx, dy);
@@ -351,13 +354,13 @@ struct Guest
         }
         if (press_pending)
         {
-            press_pending = false;
-            Button(app, true);
+            Button(app, press_pending);
+            press_pending = 0;
         }
         else if (release_pending)
         {
             release_pending = false;
-            Button(app, false);
+            Button(app, 0);
         }
     }
 
@@ -396,6 +399,19 @@ struct Guest
         return width > 0 && height > width;
     }
 
+    // Android and the guest use the same low bits for left and right.
+    // Some devices send only button edges, others also send DOWN and UP.
+    static unsigned MouseState(AInputEvent *event, int action)
+    {
+        constexpr unsigned mask = AMOTION_EVENT_BUTTON_PRIMARY | AMOTION_EVENT_BUTTON_SECONDARY;
+        unsigned buttons = AMotionEvent_getButtonState(event) & mask;
+        if (action == AMOTION_EVENT_ACTION_BUTTON_PRESS)
+            buttons |= AMotionEvent_getActionButton(event) & mask;
+        if (action == AMOTION_EVENT_ACTION_BUTTON_RELEASE)
+            buttons &= ~AMotionEvent_getActionButton(event);
+        return buttons;
+    }
+
     bool Captured(X86::Application &app, AInputEvent *event, int action, bool pad, const View &view)
     {
         if (!X86::Application::DinputMouseExclusive()) return true;
@@ -411,14 +427,16 @@ struct Guest
             y = sh / 2;
             pointer.Move(id, true, true, true, sw, sh, x, y, x, y);
         }
-        const bool primary = (AMotionEvent_getButtonState(event) & AMOTION_EVENT_BUTTON_PRIMARY) != 0;
-        if (primary && (!held || release_pending))
+        const unsigned buttons = MouseState(event, action);
+        if (buttons && (buttons != held || release_pending))
         {
             relative.pad_tap = false;
-            press_pending = release_pending = false;
-            Button(app, true);
+            press_pending = 0;
+            if (held && release_pending) Button(app, 0);
+            release_pending = false;
+            Button(app, buttons);
         }
-        else if (!primary && held)
+        else if (!buttons && held)
             release_pending = true;
 
         // API 36 can capture a touchpad in absolute device coordinates.
@@ -434,7 +452,7 @@ struct Guest
             float px = AMotionEvent_getX(event, 0), py = AMotionEvent_getY(event, 0);
             if (action == AMOTION_EVENT_ACTION_DOWN)
                 relative.StartPad(px, py);
-            if (primary || AMotionEvent_getPointerCount(event) > 1)
+            if (buttons || AMotionEvent_getPointerCount(event) > 1)
                 relative.pad_tap = false;
             if ((action == AMOTION_EVENT_ACTION_MOVE || action == AMOTION_EVENT_ACTION_UP) &&
                 AMotionEvent_getPointerCount(event) == 1)
@@ -449,7 +467,7 @@ struct Guest
                 AMotionEvent_getEventTime(event) - AMotionEvent_getDownTime(event) < 150000000 &&
                 !held && !press_pending)
             {
-                Button(app, true);
+                Button(app, 1);
                 release_pending = true;
             }
         }
@@ -477,26 +495,67 @@ struct Guest
         controls.Notify(activity, "open", X86::Application::DinputMouseExclusive() && !controls.released ? "captured" : "", controls.manual);
     }
 
-    // Android can reorder pointer indices when fingers lift. Recognize
-    // the chord on contact and consume the rest of the gesture until UP.
+    // A cover normally supplies Android mouse buttons. Under pointer
+    // capture the same pad can send unprocessed finger contacts instead.
     bool Gesture(X86::Application &app, AInputEvent *event, int action)
     {
-        if ((AInputEvent_getSource(event) & AINPUT_SOURCE_TOUCHSCREEN) != AINPUT_SOURCE_TOUCHSCREEN)
+        const int source = AInputEvent_getSource(event);
+        const bool screen = (source & AINPUT_SOURCE_TOUCHSCREEN) == AINPUT_SOURCE_TOUCHSCREEN;
+        const bool pad = (source & AINPUT_SOURCE_TOUCHPAD) == AINPUT_SOURCE_TOUCHPAD ||
+                         ((source & AINPUT_SOURCE_MOUSE) == AINPUT_SOURCE_MOUSE &&
+                          AMotionEvent_getToolType(event, 0) == AMOTION_EVENT_TOOL_TYPE_FINGER);
+        if (!screen && !pad) return false;
+        if (action == AMOTION_EVENT_ACTION_DOWN)
+        {
+            multi_touch = secondary.possible = false;
             return false;
-        if (action == AMOTION_EVENT_ACTION_DOWN) multi_touch = false;
+        }
+        const size_t count = AMotionEvent_getPointerCount(event);
+        auto contact = [&](size_t i) {
+            return AndroidPointer::SecondaryTap::Contact{AMotionEvent_getPointerId(event, i),
+                AMotionEvent_getX(event, i), AMotionEvent_getY(event, i)};
+        };
         if (action == AMOTION_EVENT_ACTION_POINTER_DOWN)
         {
-            const size_t count = AMotionEvent_getPointerCount(event);
             for (size_t i = 0; i < count; ++i)
                 if (AMotionEvent_getToolType(event, i) != AMOTION_EVENT_TOOL_TYPE_FINGER)
                     return multi_touch;
+            const bool pair = count == 2 && !multi_touch && !held &&
+                              !AMotionEvent_getButtonState(event) &&
+                              (press_pending || (pad && relative.pad_tap));
+            secondary.possible = false;
+            if (pair) secondary.Start(contact(0), contact(1));
             if (!multi_touch) ReleasePointer(app);
             multi_touch = true;
-            if (count == 3) OpenMenu(app);
+            if (screen && count == 3) OpenMenu(app);
         }
         if (!multi_touch) return false;
+        if (action == AMOTION_EVENT_ACTION_BUTTON_PRESS || action == AMOTION_EVENT_ACTION_BUTTON_RELEASE)
+        {
+            secondary.possible = false;
+            return false;
+        }
+        if (secondary.possible)
+            for (size_t i = 0; i < count; ++i) secondary.Track(contact(i));
         if (action == AMOTION_EVENT_ACTION_UP || action == AMOTION_EVENT_ACTION_CANCEL)
+        {
             multi_touch = false;
+            if (action == AMOTION_EVENT_ACTION_UP && !controls.manual &&
+                secondary.Finish(AMotionEvent_getEventTime(event) - AMotionEvent_getDownTime(event)))
+            {
+                // Desktop uses the original DOWN location. A relative game
+                // keeps its current software cursor for either tap.
+                if (!X86::Application::DinputMouseExclusive())
+                {
+                    Gdi::POINT at{};
+                    User::CursorPosition(&at);
+                    Motion(app, x - at.x, y - at.y);
+                }
+                press_pending = 2;
+                release_pending = true;
+                next_button = std::chrono::steady_clock::now();
+            }
+        }
         return true;
     }
 
@@ -550,20 +609,36 @@ struct Guest
                              source == AINPUT_SOURCE_MOUSE_RELATIVE || source == AINPUT_SOURCE_TOUCHPAD))
         {
             if (action == AMOTION_EVENT_ACTION_UP || action == AMOTION_EVENT_ACTION_BUTTON_RELEASE ||
-                action == AMOTION_EVENT_ACTION_CANCEL || !(AMotionEvent_getButtonState(event) & AMOTION_EVENT_BUTTON_PRIMARY))
+                !MouseState(event, action))
                 ignore_mouse = false;
             return true;
         }
         if (source == AINPUT_SOURCE_MOUSE_RELATIVE ||
             (source == AINPUT_SOURCE_TOUCHPAD && X86::Application::DinputMouseExclusive()))
             return Captured(app, event, action, source == AINPUT_SOURCE_TOUCHPAD, view);
-        if (action != AMOTION_EVENT_ACTION_DOWN && action != AMOTION_EVENT_ACTION_MOVE &&
-            action != AMOTION_EVENT_ACTION_UP && action != AMOTION_EVENT_ACTION_HOVER_MOVE)
-            return false;
         // Android reports indirect motion from a keyboard cover as a mouse.
         const bool mouse = (source & AINPUT_SOURCE_MOUSE) == AINPUT_SOURCE_MOUSE ||
                            (source & AINPUT_SOURCE_TOUCHPAD) == AINPUT_SOURCE_TOUCHPAD ||
                            AMotionEvent_getToolType(event, 0) == AMOTION_EVENT_TOOL_TYPE_MOUSE;
+        unsigned buttons = mouse ? MouseState(event, action) : 1;
+        if (mouse && (action == AMOTION_EVENT_ACTION_BUTTON_PRESS || action == AMOTION_EVENT_ACTION_BUTTON_RELEASE))
+        {
+            // DOWN/PRESS and RELEASE/UP describe the same physical click.
+            const unsigned current = release_pending ? 0 : (press_pending ? press_pending : held);
+            if (buttons == current) return true;
+            if (buttons && current)
+            {
+                if (press_pending) press_pending = buttons;
+                else Button(app, buttons);
+                return true;
+            }
+            action = buttons ? AMOTION_EVENT_ACTION_DOWN : AMOTION_EVENT_ACTION_UP;
+        }
+        if (action != AMOTION_EVENT_ACTION_DOWN && action != AMOTION_EVENT_ACTION_MOVE &&
+            action != AMOTION_EVENT_ACTION_UP && action != AMOTION_EVENT_ACTION_HOVER_MOVE)
+            return false;
+        // A cover may synthesize a plain tap without setting a button bit.
+        if (action == AMOTION_EVENT_ACTION_DOWN && !buttons) buttons = 1;
         const bool exclusive = X86::Application::DinputMouseExclusive();
         int px = int(AMotionEvent_getX(event, 0)) - view.x;
         int py = int(AMotionEvent_getY(event, 0)) - view.y;
@@ -585,21 +660,23 @@ struct Guest
                 pointer.Reset();
                 return true;
             }
-            if (press_pending) Button(app, true);
-            if (held) Button(app, false);
-            press_pending = true;
+            if (press_pending) Button(app, press_pending);
+            if (held) Button(app, 0);
+            press_pending = buttons;
             release_pending = false;
             steering = exclusive && !mouse;
             // Leave time for a second finger before a stationary desktop
             // hold clicks. Taps still commit on lift and drags on movement.
-            const int hold_ms = mouse ? 40 : (steering ? 150 : 300);
+            const bool contact = AMotionEvent_getToolType(event, 0) == AMOTION_EVENT_TOOL_TYPE_FINGER &&
+                                 !AMotionEvent_getButtonState(event);
+            const int hold_ms = !contact ? 40 : (exclusive ? 150 : 300);
             next_button = std::chrono::steady_clock::now() + std::chrono::milliseconds(hold_ms);
         }
         else if (action == AMOTION_EVENT_ACTION_UP)
         {
             release_pending = held || press_pending;
             // A quick tap clicks the game's existing software pointer.
-            if (!mouse && press_pending)
+            if (press_pending && (!mouse || AMotionEvent_getToolType(event, 0) == AMOTION_EVENT_TOOL_TYPE_FINGER))
                 next_button = std::chrono::steady_clock::now();
         }
         else if (!mouse && action != AMOTION_EVENT_ACTION_HOVER_MOVE && !held && !press_pending && !steering)
@@ -624,19 +701,21 @@ struct Guest
         if (press_pending && pointer.Dragged() &&
             (action == AMOTION_EVENT_ACTION_MOVE || action == AMOTION_EVENT_ACTION_UP))
         {
-            press_pending = false;
+            const unsigned drag = press_pending;
+            press_pending = 0;
             // Swipe to steer without firing. A stationary hold before
             // movement still supports a left-button drag.
             if (steering)
                 release_pending = false;
             else
-                Button(app, true);
+                Button(app, drag);
         }
         if (gx != x || gy != y || action == AMOTION_EVENT_ACTION_DOWN)
         {
             x = gx;
             y = gy;
-            if (!mouse && !exclusive && action == AMOTION_EVENT_ACTION_DOWN)
+            if (action == AMOTION_EVENT_ACTION_DOWN && !exclusive &&
+                AMotionEvent_getToolType(event, 0) == AMOTION_EVENT_TOOL_TYPE_FINGER && !AMotionEvent_getButtonState(event))
             {
                 pending_position = true;
                 pending_x = at.x;
@@ -906,7 +985,7 @@ struct Guest
                         }
                     ReleasePointer(app);
                     ignore_mouse = false;
-                    if (!controls.manual || controls.menu || !visible) multi_touch = false;
+                    if (!controls.manual || controls.menu || !visible) multi_touch = secondary.possible = false;
                 }
                 if (!accepts) capture.Set(false);
                 // Even a frozen session must drain Android's queue. In

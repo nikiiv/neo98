@@ -3,6 +3,36 @@
 
 namespace AndroidPointer
 {
+// A two-finger tap clicks only after both contacts lift. Track pointer IDs
+// because either finger may become Android pointer zero during the lift.
+struct SecondaryTap
+{
+    struct Contact { int id; float x, y; };
+    Contact contacts[2]{};
+    bool possible = false;
+
+    void Start(Contact a, Contact b)
+    {
+        contacts[0] = a;
+        contacts[1] = b;
+        possible = true;
+    }
+
+    void Track(Contact point)
+    {
+        const auto &start = contacts[point.id == contacts[0].id ? 0 : 1];
+        const float dx = point.x - start.x, dy = point.y - start.y;
+        if (start.id != point.id || dx * dx + dy * dy > 48 * 48) possible = false;
+    }
+
+    bool Finish(long long duration_ns)
+    {
+        const bool tap = possible && duration_ns >= 0 && duration_ns <= 500000000;
+        possible = false;
+        return tap;
+    }
+};
+
 struct Step { int x, y; };
 
 // Keep fractions between packets. Constrain the reported position, never

@@ -7,6 +7,20 @@
 
 int main()
 {
+    AndroidPointer::SecondaryTap tap;
+    tap.Start({7, 180, 90}, {3, 300, 90});
+    tap.Track({3, 299, 93}); // first finger lifted, index zero now has ID 3
+    assert(tap.Finish(180000000));
+    assert(!tap.Finish(180000000)); // duplicate lift
+    tap.Start({1, 120, 10}, {2, 200, 10});
+    tap.Track({2, 280, 10});
+    assert(!tap.Finish(80000000)); // two-finger swipe
+    tap.Start({1, 120, 10}, {2, 200, 10});
+    assert(!tap.Finish(700000000)); // stationary hold
+    tap.Start({1, 120, 10}, {2, 200, 10});
+    tap.Track({4, 200, 10});
+    assert(!tap.Finish(120000000)); // replaced finger
+
     AndroidPointer::Motion pointer;
     auto move = [&](int x, int y, bool down = false) {
         return pointer.Move(14, true, true, down, 640, 480, x, y, 320, 200);

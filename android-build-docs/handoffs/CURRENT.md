@@ -200,3 +200,9 @@ The emulator is off with the normal selector restored.
 for a data BIN/CUE. Windows read the file in Notepad. E is empty, the
 desktop selector is restored and the emulator is off. Audio tracks remain
 untested.
+## Secondary input · A54
+
+Tablet at Windows desktop PID 28565. The owner is testing physical
+accessories. Check the [input evidence](../execution/TRACKER.md#secondary-clicks)
+before another restart. Use the existing install, keep the desktop selector
+and preferences. The emulator has stopped after clean guest shutdown.

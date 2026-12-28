@@ -214,6 +214,14 @@ desktop and the per-second `mode` field reports the active guest screen
 in width, height and bits per pixel. Verify the mode during the mission.
 The game's title screen uses 640×480 even at higher flight resolutions.
 
+### Fullscreen desktop and games
+
+The guest enters immersive mode on focus. Android's status and navigation
+bars hide so Windows can receive taps across the whole picture. Swipe
+from the top or bottom to show Android controls temporarily. On the first
+run Android may show a fullscreen tip. Returning from Home restores
+immersive mode. Neo98 centers the guest at its original aspect ratio.
+
 ### Touchpad and touchscreen
 
 The adapter centers the Windows picture and maps Android coordinates into

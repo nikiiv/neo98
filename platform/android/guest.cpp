@@ -186,6 +186,31 @@ unsigned Usage(int code)
     }
 }
 
+// Edge-to-edge layout alone lets the system bars intercept desktop taps.
+// Request immersive mode on the activity thread each time focus returns.
+void Immersive(ANativeActivity *activity)
+{
+    auto *env = activity->env;
+    if (env->PushLocalFrame(8) != JNI_OK) return;
+    auto getWindow = env->GetMethodID(env->GetObjectClass(activity->clazz), "getWindow", "()Landroid/view/Window;");
+    auto window = env->CallObjectMethod(activity->clazz, getWindow);
+    auto getController = env->GetMethodID(env->GetObjectClass(window), "getInsetsController",
+                                          "()Landroid/view/WindowInsetsController;");
+    auto controller = env->CallObjectMethod(window, getController);
+    if (controller)
+    {
+        auto type = env->FindClass("android/view/WindowInsets$Type");
+        auto bars = env->GetStaticMethodID(type, "systemBars", "()I");
+        auto cls = env->FindClass("android/view/WindowInsetsController");
+        auto transient = env->GetStaticFieldID(cls, "BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE", "I");
+        auto behavior = env->GetMethodID(cls, "setSystemBarsBehavior", "(I)V");
+        auto hide = env->GetMethodID(cls, "hide", "(I)V");
+        env->CallVoidMethod(controller, behavior, env->GetStaticIntField(cls, transient));
+        env->CallVoidMethod(controller, hide, env->CallStaticIntMethod(type, bars));
+    }
+    env->PopLocalFrame(nullptr);
+}
+
 // Only the guest worker reads DirectInput state. Window methods belong to
 // NativeActivity's UI thread. Wake its looper on transitions, not every frame.
 struct PointerCapture
@@ -798,6 +823,7 @@ bool StartGuest(ANativeActivity *activity)
         Update(a, [](Guest &state) { state.queue = nullptr; });
     };
     callbacks->onWindowFocusChanged = [](ANativeActivity *a, int focused) {
+        if (focused) Immersive(a);
         auto &capture = State(a).capture;
         capture.focused = focused;
         capture.Apply();

@@ -655,3 +655,41 @@ evidence in build/android/tab-s9 includes text-before.png, text-after.png,
 desktop-comparison.png (S9 before above S9 after), scale-restarted.png
 and 17605.log. The earlier Alt+F4 activity exit logged status 1. Both
 Windows shutdown and logoff on the emulator reported status 0.
+
+## Immersive guest window
+
+2026-12-28 · **PASSED** A47. S9 PID 18501 at 1024x768. The 2960x1848
+capture bars-original.png shows Android status icons covering the title
+and its taskbar covering Windows Start. Android reported both insets visible.
+
+Updated the offline APK in place after closing the tablet session. The
+private launch selector and journal matched before and after install.
+APK SHA-256 `9f2e30c1fcace7c173202c357363b85e2d0870c48137d1267258559f181645e7`.
+
+* S9 PID 20905 cold-started the desktop. dumpsys window showed statusBars
+  and navigationBars visible=false. At x=322 injected touchscreen taps at
+  y=0 and 1847 generated both down and up at Windows 30,0 and 30,767.
+  Tapping 322,1817 opened Start. Opened My Computer maximized, then tapped
+  2687,19 to close it at 1013,7. Home exposed both system bars. Returning
+  to the same PID hid them again. Desktop motion continued after return.
+  Evidence under build/android/tab-s9 includes 20905.log, immersive-open.png,
+  imm-edge-start.png, imm-edge-computer.png, imm-edge-close.png and
+  imm-s9-ready.png.
+* API 36 ARM64 AVD PID 2176. Acknowledged Android's first fullscreen
+  hint. Start opened at 323,1817 and Restore worked at 2665,19. Swiping
+  down from y=0 revealed both system bars temporarily. Home and resume
+  returned to immersive mode. After resume the AVD with a forced display
+  size and rotation accepted desktop clicks but repeated Start taps near
+  the edge failed to reopen the menu. See A48. Restored physical size
+  1080x2400 and free rotation. Start and shutdown worked. The guest
+  exited status 0 and the emulator was closed. Local evidence under
+  build/android/pointer-avd includes imm-start2.png, imm-top.png,
+  imm-reveal.png and 2176.log.
+A48 · **IN PROGRESS** Follow-up with a temporary measured desktop on the
+AVD. PID 2135 logged both edges at 30,755 before and after Home. Start opened
+both times (imm-return-log.png). After an edge swipe and another Home cycle,
+the same button and coordinates reached USER but the menu stayed closed.
+The swipe also generated a left drag from 751,0 to 751,120. Opening and
+closing My Computer restored Start (imm-after-close.png). Windows shutdown
+returned status 0. Restored the saved selector, size and free rotation and
+closed the emulator.

@@ -70,6 +70,14 @@ physical tablet. The private selector remains desktop. The installed
 APK uses coverage filtering on fractional desktop enlargement. DirectDraw
 exclusive modes keep point sampling. Leave controls to the owner.
 
+## Current S9 Ultra build · Immersive Windows desktop
+
+[A47 PASSED](../execution/TRACKER.md#immersive-guest-window). PID 20905
+replaced the desktop scaling build on the tablet. The owner has control.
+The desktop starts fullscreen with both edges available for taps. Swipe
+from an edge to reveal Android controls. See A48 for the separate AVD
+override test. The test emulator has been shut down.
+
 ## Local state
 
 Work only on the sibling Android branch. The private import verified 4224

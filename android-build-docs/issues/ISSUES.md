@@ -476,3 +476,31 @@ two and three pixels appeared even in a single word. Weight neighboring
 cells only at output pixels spanning an edge. A signed debug build passed
 the native line-weight regression, API 36 emulator and S9 controller list
 comparison. See [the screen evidence](../execution/TRACKER.md#desktop-text-scaling).
+
+### A47 · System bars intercept the Windows edges · High · PASSED
+
+On the landscape S9 open the desktop and tap Start or a title bar at the
+very edge. Windows should get the click. Android owns the input under its
+status bar and taskbar. dumpsys window shows y=0..52 and 1764..1847 over
+the native window. Edge-to-edge layout draws behind the system controls.
+The activity did not request immersive mode. Hide system bars on focus
+gain with transient swipe reveal. Guest button edges arrived at rows 0
+and 767 on the S9. Start and Close worked. Home restored both bars and
+resume hid them. See [A47](../execution/TRACKER.md#immersive-guest-window).
+
+### A48 · AVD bottom taps after resume under display override · Medium · IN PROGRESS
+
+Use the API 36 AVD, override wm size to 1848x2960 and lock rotation 1.
+Launch desktop, open Start, press Home, return and tap Start at 323,1817.
+Expected the menu. In PID 2176 the desktop accepted icon selection while
+the menu stayed closed. Check input transformation and the Android taskbar.
+The emulator reported a 1080x2400 physical input frame and 2960x1848
+logical picture. Its selector had measurement disabled. Restoring size
+and rotation recreated the activity. Start and shutdown succeeded. See
+[A47 evidence](../execution/TRACKER.md#immersive-guest-window).
+With the same dimensions and measurement enabled on PID 2135, Start opened
+immediately after Home and resume. With a preceding edge swipe the menu
+sometimes stayed closed even though both button edges arrived at 30,755.
+The guest also received a desktop drag from the swipe. Opening and closing
+My Computer restored Start. Investigate guest shell state after a drag.
+Android delivered the expected coordinates in both cases.

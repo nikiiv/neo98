@@ -60,7 +60,7 @@ def main():
         subprocess.run(private + ['tee', 'files/launch.tmp'], input=selector,
                        stdout=subprocess.DEVNULL, check=True)
         subprocess.run(private + ['mv', 'files/launch.tmp', 'files/launch'], check=True)
-    print(adb('shell', 'am', 'start', '-W', '-n', PACKAGE + '/android.app.NativeActivity').decode())
+    print(adb('shell', 'am', 'start', '-W', '-n', PACKAGE + '/.MachineActivity').decode())
 
 
 if __name__ == '__main__':

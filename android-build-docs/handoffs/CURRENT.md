@@ -172,3 +172,18 @@ IN PROGRESS. A29 stopped the emulator early. See flight-intake.log.
 Next recheck the launch with the pinned segmented engine built. The phone
 ended TONE normally and its earlier selector is COM. Private content remains
 outside Git. A22 desktop GPU and A01/A02 Linux repetition outstanding.
+## Android Machine panel · IN PROGRESS
+
+D installation support passed on the tablet. The first debug build of the
+panel ran on the dedicated API 36 AVD. See A51 and the [overlay
+run](../execution/TRACKER.md#android-machine-overlay). Save test captures
+in ignored build/android/menu. Preserve the shared installation on upgrade.
+## Android Machine panel · Device handoff
+
+The Tab S9 Ultra is at the Windows desktop, PID 16903 at verification.
+The owner can test three fingers, Back or Ctrl+Alt+M. No selector change.
+Check activity and foreground before further input. AVD powered down after
+restoring the desktop selector, display settings and Internal D, with E
+empty. Test fixture media removed. See [the overlay verification](../execution/TRACKER.md#android-machine-overlay)
+for pending manual checks and [ADR 12](../research/ADAPTERS.md#adr-12--android-machine-controls-and-guest-lifetime)
+before changing restart. Do not reuse session providers across boots.

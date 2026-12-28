@@ -9,7 +9,9 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <activity android:name="android.app.NativeActivity" android:launchMode="singleTask" android:exported="false"
+        <activity android:name=".RestartActivity" android:exported="false"
+            android:process=":restart" android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity android:name=".MachineActivity" android:launchMode="singleTask" android:exported="false"
             android:configChanges="orientation|screenSize|keyboard|keyboardHidden|navigation">
             <meta-data android:name="android.app.lib_name" android:value="neo98" />
         </activity>

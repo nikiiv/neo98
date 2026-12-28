@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+package org.neo98.android;
+
+import android.app.NativeActivity;
+import android.content.Intent;
+import android.os.Binder;
+import android.os.Process;
+import android.content.SharedPreferences;
+import android.os.Bundle;
+import android.window.OnBackInvokedDispatcher;
+import android.widget.Toast;
+
+// The native worker owns guest state. Android owns the input settings,
+// the mounted-path preferences and all the views.
+public final class MachineActivity extends NativeActivity {
+    private long peer;
+    private final Binder lifetime = new Binder();
+    private SharedPreferences settings;
+    private MachinePanel panel;
+
+    private static native void command(long peer, String action, String path, boolean flag);
+
+    @Override protected void onCreate(Bundle state) {
+        settings = getSharedPreferences("controls", MODE_PRIVATE);
+        super.onCreate(state);
+        if (peer == 0) return; // Native smoke probes.
+        panel = new MachinePanel(this, settings);
+        getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                OnBackInvokedDispatcher.PRIORITY_DEFAULT, () -> send("open"));
+    }
+
+    // Read once from ANativeActivity_onCreate. Restart overrides only this boot.
+    private String[] configuration() {
+        int boot = getIntent().getIntExtra("boot", 0);
+        getIntent().removeExtra("boot");
+        return new String[]{Integer.toString(boot), settings.getString("drive", ""),
+                settings.getString("disc", ""), Boolean.toString(settings.getBoolean("readonly", false)),
+                Boolean.toString(settings.getBoolean("focus", true)),
+                Boolean.toString(settings.getBoolean("shortcut", true))};
+    }
+
+    void send(String action) { send(action, "", false); }
+    void send(String action, String path, boolean value) {
+        if (peer != 0) command(peer, action, path, value);
+    }
+
+    private void update(String event, String text, boolean value) {
+        runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed() || panel == null) return;
+            if (event.equals("restart")) {
+                panel.close();
+                Bundle extras = new Bundle();
+                extras.putBinder("lifetime", lifetime);
+                extras.putInt("boot", value ? 2 : 1);
+                startActivity(new Intent(this, RestartActivity.class).putExtras(extras));
+                finish();
+            } else if (event.equals("notice")) {
+                Toast.makeText(this, text, Toast.LENGTH_LONG).show();
+            } else {
+                panel.update(event, text, value);
+            }
+        });
+    }
+
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        send("focus", "", focused);
+    }
+
+    @Override protected void onDestroy() {
+        boolean guest = peer != 0;
+        peer = 0;
+        if (panel != null) panel.close();
+        super.onDestroy(); // NativeActivity has now joined the guest worker.
+        // The guest runtime caches volumes and USER state for process life.
+        if (guest && isFinishing()) Process.killProcess(Process.myPid());
+    }
+}

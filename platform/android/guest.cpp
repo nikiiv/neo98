@@ -11,6 +11,9 @@
 #include "audio.h"
 #include "frame_overlay.h"
 #include "desktop_scale.h"
+#include "machine_controls.h"
+#include "machine_media.h"
+#include <android/input.h>
 #include "pointer_motion.h"
 #include <android/log.h>
 #include <android/native_activity.h>
@@ -269,6 +272,16 @@ struct PointerCapture
 
 struct Guest
 {
+    AndroidMachine::Controls controls;
+    bool focused = true, ignore_mouse = false;
+    int reboot = 0;
+    int64_t first_touch = 0;
+    unsigned fingers = 0;
+    bool chord = false;
+    bool triple = false;
+    double contact_x = 0, contact_y = 0;
+    bool pending_position = false;
+    int pending_x = 0, pending_y = 0;
     PointerCapture capture;
     explicit Guest(ANativeActivity *a) : capture(a), activity(a) {}
 
@@ -300,6 +313,11 @@ struct Guest
     // turns, even for an Android tap that arrives entirely in one batch.
     void Button(X86::Application &app, bool down)
     {
+        if (down && pending_position)
+        {
+            pending_position = false;
+            Motion(app, x - pending_x, y - pending_y);
+        }
         Gdi::POINT stationary{};
         held = down;
         app.MouseButtons(x, y, down ? 1 : 0, &stationary);
@@ -313,7 +331,7 @@ struct Guest
     {
         pointer.Reset();
         relative = {};
-        steering = press_pending = release_pending = false;
+        pending_position = steering = press_pending = release_pending = false;
         if (held) Button(app, false);
     }
 
@@ -329,6 +347,12 @@ struct Guest
     void TickButton(X86::Application &app)
     {
         if (std::chrono::steady_clock::now() < next_button) return;
+        if (pending_position)
+        {
+            pending_position = false;
+            Motion(app, x - pending_x, y - pending_y);
+            return;
+        }
         if (press_pending)
         {
             press_pending = false;
@@ -448,12 +472,81 @@ struct Guest
         return true;
     }
 
+    void OpenMenu(X86::Application &app)
+    {
+        if (controls.menu) return;
+        capture.Set(false);
+        ReleasePointer(app);
+        controls.menu = true;
+        controls.Notify(activity, "open", X86::Application::DinputMouseExclusive() && !controls.released ? "captured" : "", controls.manual);
+    }
+
+    // Only the touchscreen can invoke this chord. Captured covers and
+    // external mice have their own multi-touch and button protocols.
+    bool Gesture(X86::Application &app, AInputEvent *event, int action)
+    {
+        if ((AInputEvent_getSource(event) & AINPUT_SOURCE_TOUCHSCREEN) != AINPUT_SOURCE_TOUCHSCREEN ||
+            AMotionEvent_getToolType(event, 0) != AMOTION_EVENT_TOOL_TYPE_FINGER) return false;
+        int64_t time = AMotionEvent_getEventTime(event);
+        size_t count = AMotionEvent_getPointerCount(event);
+        if (action == AMOTION_EVENT_ACTION_DOWN)
+        {
+            first_touch = time;
+            contact_x = AMotionEvent_getX(event, 0);
+            contact_y = AMotionEvent_getY(event, 0);
+            fingers = 1;
+            chord = true;
+            triple = false;
+            return false;
+        }
+        if (action == AMOTION_EVENT_ACTION_CANCEL)
+        {
+            fingers = 0;
+            chord = triple = false;
+            ReleasePointer(app);
+            return true;
+        }
+        if (action == AMOTION_EVENT_ACTION_POINTER_DOWN)
+        {
+            fingers = count;
+            if (count == 2 && chord && time - first_touch <= 100000000)
+                ReleasePointer(app);
+            if (count == 3 && chord && time - first_touch <= 100000000) triple = true;
+            if (count > 3) triple = false;
+        }
+        if (fingers < 2)
+        {
+            if (action == AMOTION_EVENT_ACTION_UP) fingers = 0;
+            return false;
+        }
+        if (std::abs(AMotionEvent_getX(event, 0) - contact_x) > 48 ||
+            std::abs(AMotionEvent_getY(event, 0) - contact_y) > 48)
+            triple = chord = false;
+        if (action == AMOTION_EVENT_ACTION_UP)
+        {
+            if (triple && time - first_touch <= 450000000) OpenMenu(app);
+            ReleasePointer(app);
+            fingers = 0;
+            chord = triple = false;
+        }
+        return true;
+    }
+
     bool Input(X86::Application &app, AInputEvent *event, int width, int height)
     {
         if (AInputEvent_getType(event) == AINPUT_EVENT_TYPE_KEY)
         {
             bool down = AKeyEvent_getAction(event) == AKEY_EVENT_ACTION_DOWN;
-            unsigned usage = Usage(AKeyEvent_getKeyCode(event));
+            int code = AKeyEvent_getKeyCode(event);
+            int meta = AKeyEvent_getMetaState(event);
+            if (code == AKEYCODE_BACK ||
+                (controls.shortcut && code == AKEYCODE_M &&
+                 (meta & (AMETA_CTRL_ON | AMETA_ALT_ON)) == (AMETA_CTRL_ON | AMETA_ALT_ON)))
+            {
+                if (down && !AKeyEvent_getRepeatCount(event)) OpenMenu(app);
+                return true;
+            }
+            unsigned usage = Usage(code);
             if (!usage) return false;
             if (usage >= 224)
             {
@@ -471,6 +564,7 @@ struct Guest
         }
         if (AInputEvent_getType(event) != AINPUT_EVENT_TYPE_MOTION) return false;
         int action = AMotionEvent_getAction(event) & AMOTION_EVENT_ACTION_MASK;
+        if (AMotionEvent_getPointerCount(event) && Gesture(app, event, action)) return true;
         if (action == AMOTION_EVENT_ACTION_CANCEL)
         {
             ReleasePointer(app);
@@ -484,6 +578,14 @@ struct Guest
         View view(ANativeWindow_getWidth(window), ANativeWindow_getHeight(window), width, height);
         if (view.width <= 0 || view.height <= 0 || width < 1 || height < 1) return false;
         const int source = AInputEvent_getSource(event);
+        if (ignore_mouse && ((source & AINPUT_SOURCE_MOUSE) == AINPUT_SOURCE_MOUSE ||
+                             source == AINPUT_SOURCE_MOUSE_RELATIVE || source == AINPUT_SOURCE_TOUCHPAD))
+        {
+            if (action == AMOTION_EVENT_ACTION_UP || action == AMOTION_EVENT_ACTION_BUTTON_RELEASE ||
+                action == AMOTION_EVENT_ACTION_CANCEL || !(AMotionEvent_getButtonState(event) & AMOTION_EVENT_BUTTON_PRIMARY))
+                ignore_mouse = false;
+            return true;
+        }
         if (source == AINPUT_SOURCE_MOUSE_RELATIVE ||
             (source == AINPUT_SOURCE_TOUCHPAD && X86::Application::DinputMouseExclusive()))
             return Captured(app, event, action, source == AINPUT_SOURCE_TOUCHPAD, view);
@@ -497,9 +599,20 @@ struct Guest
         const bool exclusive = X86::Application::DinputMouseExclusive();
         int px = int(AMotionEvent_getX(event, 0)) - view.x;
         int py = int(AMotionEvent_getY(event, 0)) - view.y;
+        const bool inside = px >= 0 && py >= 0 && px < view.width && py < view.height;
+        if (mouse && controls.released && exclusive)
+        {
+            if (action == AMOTION_EVENT_ACTION_DOWN && inside)
+            {
+                controls.released = false;
+                ignore_mouse = true;
+                capture.Set(true);
+            }
+            return true;
+        }
         if (action == AMOTION_EVENT_ACTION_DOWN)
         {
-            if (px < 0 || py < 0 || px >= view.width || py >= view.height)
+            if (!inside)
             {
                 pointer.Reset();
                 return true;
@@ -509,13 +622,13 @@ struct Guest
             press_pending = true;
             release_pending = false;
             steering = exclusive && !mouse;
-            next_button = std::chrono::steady_clock::now() + std::chrono::milliseconds(steering ? 150 : 40);
+            next_button = std::chrono::steady_clock::now() + std::chrono::milliseconds(steering ? 150 : (mouse ? 40 : 100));
         }
         else if (action == AMOTION_EVENT_ACTION_UP)
         {
             release_pending = held || press_pending;
             // A quick tap clicks the game's existing software pointer.
-            if (steering && press_pending)
+            if (!mouse && press_pending)
                 next_button = std::chrono::steady_clock::now();
         }
         else if (!mouse && action != AMOTION_EVENT_ACTION_HOVER_MOVE && !held && !press_pending && !steering)
@@ -530,6 +643,13 @@ struct Guest
         User::CursorPosition(&at);
         auto delta = pointer.Move(AInputEvent_getDeviceId(event), mouse, exclusive,
                                   action == AMOTION_EVENT_ACTION_DOWN, sw, sh, gx, gy, at.x, at.y);
+        // Defer a desktop contact until it is a click or drag. The first
+        // finger of a menu tap must not move the Windows cursor either.
+        if (pending_position && pointer.Dragged())
+        {
+            pending_position = false;
+            Motion(app, x - pending_x, y - pending_y);
+        }
         if (press_pending && pointer.Dragged() &&
             (action == AMOTION_EVENT_ACTION_MOVE || action == AMOTION_EVENT_ACTION_UP))
         {
@@ -545,7 +665,14 @@ struct Guest
         {
             x = gx;
             y = gy;
-            Motion(app, delta.x, delta.y);
+            if (!mouse && !exclusive && action == AMOTION_EVENT_ACTION_DOWN)
+            {
+                pending_position = true;
+                pending_x = at.x;
+                pending_y = at.y;
+            }
+            else if (!pending_position)
+                Motion(app, delta.x, delta.y);
             if (measure && action == AMOTION_EVENT_ACTION_DOWN)
                 __android_log_print(ANDROID_LOG_INFO, "Neo98", "pointer from=%d,%d to=%d,%d mode=%dx%d canvas=%dx%d",
                                     at.x, at.y, x, y, sw, sh, width, height);
@@ -554,11 +681,113 @@ struct Guest
         return true;
     }
 
+    std::string queued_key;
+    std::chrono::steady_clock::time_point key_after{};
+    std::string WriteReport(LinuxHost::Session &session)
+    {
+        auto report = std::make_unique<CrashReport::Report>();
+        CrashFiles::Describe(*report, "manual", "android-arm64", 0, nullptr);
+        session.app->CollectCrashReport(*report);
+        int width, height;
+        User::PixelsSize(width, height);
+        char path[2048]{};
+        if (!CrashFiles::Write(*report, (machine + "/Reports").c_str(), User::Pixels(),
+                               width, height, path, sizeof path)) return {};
+        return path;
+    }
+
+    void Chord(X86::Application &app, unsigned usage, unsigned modifier = 0)
+    {
+        auto key = UsbKeys::Map(usage, 0x409, true);
+        if (modifier) app.KeyboardModifiers(modifier);
+        app.RawKey(key.vk, 0, true, key.scan, key.extended);
+        app.RawKey(key.vk, 0, false, key.scan, key.extended);
+        if (modifier) app.KeyboardModifiers(0);
+    }
+
+    void Command(LinuxHost::Session &session, AndroidMachine::Media &media, const AndroidMachine::Message &event)
+    {
+        const auto &action = event.action;
+        if (action == "open") OpenMenu(*session.app);
+        else if (action == "focus") focused = event.value;
+        else if (action == "auto") controls.auto_pause = event.value;
+        else if (action == "shortcut") controls.shortcut = event.value;
+        else if (action == "close") controls.menu = false;
+        else if (action == "pause" || action == "resume")
+        {
+            controls.manual = action == "pause";
+            controls.menu = false;
+        }
+        else if (!controls.menu) return;
+        else if (action == "report")
+        {
+            auto path = WriteReport(session);
+            if (path.empty()) controls.Notify(activity, "error", "Could not write the report. Check Documents and free space.");
+            else controls.Notify(activity, "report", path);
+        }
+        else if (action == "drive" || action == "disc")
+        {
+            const bool drive = action == "drive";
+            auto path = drive && event.text.empty() ? machine + "/D" : event.text;
+            auto issue = media.Swap(session, drive ? 'D' : 'E', path, event.value);
+            if (issue.empty()) controls.Notify(activity, action.c_str(), event.text, event.value);
+            else controls.Notify(activity, "error", issue);
+        }
+        else if (action == "boot")
+        {
+            reboot = event.value ? 2 : 1;
+        }
+        else
+        {
+            controls.menu = controls.manual = false;
+            if (action == "release") controls.released = true;
+            // Deliver only after the overlay closes and the machine clock resumes.
+            if (action == "delete" || action == "closeApp" || action == "shutdown") queued_key = action;
+        }
+        if (measure) __android_log_print(ANDROID_LOG_INFO, "Neo98", "machine %s flag=%d", action.c_str(), event.value);
+    }
+
+    void MenuKey(X86::Application &app)
+    {
+        if (queued_key.empty() || (key_after != std::chrono::steady_clock::time_point{} &&
+                                  std::chrono::steady_clock::now() < key_after)) return;
+        if (queued_key == "delete") X86::Application::RequestCtrlAltDelete();
+        else if (queued_key == "closeApp") Chord(app, 61, 4); // Alt+F4
+        else if (queued_key == "shutdown")
+        {
+            // Ask the real Windows shell to present its own shutdown dialog.
+            if (!User::FindWindowEx(0, 0, "Shell_TrayWnd", nullptr))
+            {
+                X86::Application::RequestCtrlAltDelete();
+                controls.Notify(activity, "notice", "Choose Shut Down in the Windows security dialog.");
+            }
+            else
+            {
+                Chord(app, 41, 1); // Ctrl+Esc: Start
+                queued_key = "lastItem";
+                key_after = std::chrono::steady_clock::now() + std::chrono::milliseconds(320);
+                return;
+            }
+        }
+        else if (queued_key == "lastItem")
+        {
+            Chord(app, 82); // Up to Shut Down.
+            queued_key = "accept";
+            key_after = std::chrono::steady_clock::now() + std::chrono::milliseconds(130);
+            return;
+        }
+        else if (queued_key == "accept") Chord(app, 40);
+        queued_key.clear();
+        key_after = {};
+    }
+
     void Run()
     {
         std::string drive = machine + "/C";
         char binary[] = "android", option[] = "--drive-c";
         std::string internal = machine + "/D", mapping = "D=" + internal;
+        AndroidMachine::Media media;
+        media.internal = media.folder = internal;
         char mount[] = "--drive";
         char *args[] = {binary, option, drive.data(), mount, mapping.data(), nullptr};
         LinuxHost::Options options;
@@ -583,6 +812,7 @@ struct Guest
         // Android's shared Documents volume can return ENOSYS for flock.
         // Each profile owns one public installation and one private lock.
         if (machine != folder + "/machine") options.lock_base = folder + "/documents-C";
+        options.safe_mode = controls.boot == 2;
         options.offline = true;
         options.printer = folder + "/printer";
         options.reports = folder + "/reports";
@@ -596,9 +826,11 @@ struct Guest
         struct SessionEnd
         {
             bool requested = false;
+            unsigned flags = 0;
             static void End(void *opaque, X86::Application &, unsigned flags, unsigned code)
             {
                 static_cast<SessionEnd *>(opaque)->requested = true;
+                static_cast<SessionEnd *>(opaque)->flags = flags;
                 __android_log_print(ANDROID_LOG_INFO, "Neo98", "session ended flags=%x code=%u", flags, code);
             }
             SessionEnd() { X86::Application::SetSessionEndHook(this, End); }
@@ -623,6 +855,16 @@ struct Guest
             return;
         }
         auto &app = *session.app;
+        if (!controls.drive.empty())
+        {
+            auto error = media.Swap(session, 'D', controls.drive, controls.readonly, false);
+            if (!error.empty()) controls.Notify(activity, "missingD", error);
+        }
+        if (controls.disc.empty() || !media.Swap(session, 'E', controls.disc, true, false).empty())
+        {
+            media.Swap(session, 'E', "", true, false);
+            if (!controls.disc.empty()) controls.Notify(activity, "missingE");
+        }
         if (measure)
         {
             int width, height, depth;
@@ -675,8 +917,12 @@ struct Guest
             bool active;
             {
                 std::lock_guard lock(guard);
-                active = resumed && window;
-                if (!active || !queue)
+                for (auto &event : controls.Drain()) Command(session, media, event);
+                if (reboot) break;
+                const bool visible = resumed && window;
+                const bool accepts = visible && focused && !controls.manual && !controls.menu;
+                active = visible && (focused || !controls.auto_pause) && !controls.manual && !controls.menu;
+                if (!accepts || !queue)
                 {
                     if (modifiers) app.KeyboardModifiers(0);
                     modifiers = 0;
@@ -687,10 +933,31 @@ struct Guest
                             app.RawKey(key.vk, 0, false, key.scan, key.extended);
                             held_keys[usage] = false;
                         }
-                }
-                if (!active || !queue)
-                {
                     ReleasePointer(app);
+                    ignore_mouse = false;
+                    if (!controls.manual || controls.menu || !visible)
+                    {
+                        fingers = 0;
+                        chord = triple = false;
+                        first_touch = 0;
+                    }
+                }
+                if (!accepts) capture.Set(false);
+                // Even a frozen session must drain Android's queue. In
+                // particular the menu shortcut must not leak on resume.
+                if (visible && queue && !accepts)
+                {
+                    AInputEvent *event;
+                    while (AInputQueue_getEvent(queue, &event) >= 0)
+                    {
+                        if (AInputQueue_preDispatchEvent(queue, event)) continue;
+                        if (controls.manual && !controls.menu && AInputEvent_getType(event) == AINPUT_EVENT_TYPE_MOTION)
+                        {
+                            int action = AMotionEvent_getAction(event) & AMOTION_EVENT_ACTION_MASK;
+                            Gesture(app, event, action);
+                        }
+                        AInputQueue_finishEvent(queue, event, true);
+                    }
                 }
                 if (active)
                 {
@@ -705,17 +972,20 @@ struct Guest
                     int width, height;
                     User::PixelsSize(width, height);
                     AInputEvent *event;
-                    while (queue && AInputQueue_getEvent(queue, &event) >= 0)
+                    while (accepts && queue && AInputQueue_getEvent(queue, &event) >= 0)
                     {
                         if (AInputQueue_preDispatchEvent(queue, event)) continue;
                         bool handled = Input(app, event, width, height);
                         AInputQueue_finishEvent(queue, event, handled);
+                        if (controls.menu) { active = false; break; }
                     }
-                    TickButton(app);
+                    if (active) TickButton(app);
                     if (std::chrono::steady_clock::now() >= next)
                     {
                         next = std::chrono::steady_clock::now() + std::chrono::milliseconds(16);
-                        capture.Set(X86::Application::DinputMouseExclusive());
+                        const bool exclusive = X86::Application::DinputMouseExclusive();
+                        if (!exclusive) controls.released = false;
+                        capture.Set(active && focused && !controls.released && exclusive);
                         bool dirty = User::Render();
                         User::PixelsSize(width, height);
                         frames += presenter->displayed.exchange(0);
@@ -732,11 +1002,14 @@ struct Guest
             if (paused == active)
             {
                 paused = !active;
+                X86::Application::PauseMachine(paused);
                 HostDosVm::Pause(paused);
+                if (measure) __android_log_print(ANDROID_LOG_INFO, "Neo98", "machine paused=%d", paused);
             }
             audio.Active(active);
             if (active)
             {
+                MenuKey(app);
                 app.Pump(8);
                 if ((measure || show_fps) && std::chrono::steady_clock::now() - sample >= std::chrono::seconds(1))
                     report();
@@ -747,11 +1020,17 @@ struct Guest
                 std::this_thread::sleep_for(std::chrono::milliseconds(20));
         }
         capture.Set(false);
+        if (paused)
+        {
+            X86::Application::PauseMachine(false);
+            HostDosVm::Pause(false);
+        }
         if (measure) report();
         Registry::Flush();
         __android_log_print(ANDROID_LOG_INFO, "Neo98", "guest stop status=%u calls=%u windows=%u error=%s",
                             app.Status(), app.ApiCalls(), User::LiveWindows(), app.Error());
-        if (!stop) ANativeActivity_finish(activity);
+        if (end.requested && (end.flags & 2)) reboot = 1;
+        if (!stop && !reboot) ANativeActivity_finish(activity);
     }
 };
 
@@ -817,6 +1096,14 @@ bool StartGuest(ANativeActivity *activity)
     guest->refresh = refresh;
     guest->measure = trace == "measure";
     guest->show_fps = overlay == "fps";
+    if (!guest->controls.Bind(activity))
+    {
+        __android_log_print(ANDROID_LOG_ERROR, "Neo98", "Cannot bind machine controls");
+        delete guest;
+        ANativeActivity_finish(activity);
+        return true;
+    }
+    if (guest->controls.boot) guest->program = "desktop";
     activity->instance = guest;
     auto callbacks = activity->callbacks;
     callbacks->onNativeWindowCreated = [](ANativeActivity *a, ANativeWindow *w) {
@@ -863,6 +1150,11 @@ bool StartGuest(ANativeActivity *activity)
         delete &state;
         a->instance = nullptr;
     };
-    guest->worker = std::thread(&Guest::Run, guest);
+    guest->worker = std::thread([guest] {
+        guest->Run();
+        // Flush and release the old session and volume lock before boot.
+        if (!guest->stop && guest->reboot)
+            guest->controls.Notify(guest->activity, "restart", "", guest->reboot == 2);
+    });
     return true;
 }

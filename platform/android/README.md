@@ -84,6 +84,42 @@ safe location first. The importer refuses to merge with an existing
 folder. When a complete folder is present after reinstall, confirm its
 use on the setup screen. Storage permission may need to be granted again.
 
+### Machine menu
+
+Tap with **three fingers** anywhere in Windows. Put all three fingers down
+within 100 ms and lift promptly. Android Back and **Ctrl+Alt+M** also open
+the menu. Clear the shortcut checkbox to give that combination to Windows.
+Use the arrow keys to switch tabs or move between rows, Enter to activate,
+and Esc, Back or Close to dismiss. Scroll to reach the drives and power
+controls. DOS, Network and View show **Coming soon**.
+
+Windows and audio pause while the panel is visible. Pause leaves a small
+**Paused · Tap to resume** button. Reopen Machine to see Resume. The focus
+checkbox controls pausing when a visible guest loses focus. Home and lock
+pause the guest. The app remembers both checkboxes.
+
+* **Restart** and **Restart in safe mode** require confirmation. Save your
+  work first. Each starts a new desktop session. Safe mode applies once.
+  **Shut down Windows** opens the guest dialog. Confirm the choice inside
+  Windows.
+* Use **Send Alt+F4** to close the active Windows program and **Send
+  Ctrl+Alt+Delete** for Close Program. **Release mouse** is available while
+  a game owns the pointer. The first click inside the game recaptures it.
+* **Write crash report** saves the current guest screenshot, JSON and
+  Markdown locally in Documents/Neo98/Reports. The panel displays the path.
+
+**D:** defaults to Documents/Neo98/D. Choose a folder on internal storage
+or an accessible removable volume. Windows can write to it unless you
+check **Read-only** in the browser. **Return to Internal D:** brings back
+the original folder. Changes to a writable volume affect the selected
+files directly. Close files and DOS programs before switching drives.
+
+**E:** is the read-only CD-ROM. Select a folder, ISO or CUE sheet with
+its accompanying data files. **Eject** leaves the drive empty. Restart
+restores the selected paths. When media is missing the app uses Internal D:
+or leaves E: empty, shows the missing location and lets you locate it or
+clear the selection.
+
 ### Check a ZIP before publishing
 
 The importer accepts C and C.registry at the archive root or inside
@@ -153,8 +189,9 @@ under My Documents. The Explorer process opened that file through its
 association in Notepad, including the saved Word Wrap setting. Use the
 guest's own Close or Start, Shut Down action and verify the stop line
 before stopping the cached app for a cold test. Android registers USER's
-session-end hook for desktop exit. A guest reboot request ends the debug
-session and reports the flags for the host. A restart is a new process.
+session-end hook for desktop exit. The host logs the guest session
+flags. A reboot starts a new desktop process after the journal is flushed
+and the old native worker exits.
 
 The same display transform drives pointer coordinates and USER frame
 publication. The adapter uses physical keys and single-touch left drag.

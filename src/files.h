@@ -108,6 +108,8 @@ class Store
     // a disc, no disc, or no drive at all. Observers see the root change.
     // C: cannot change. Returns 0 or a Win32 error.
     U ChangeMedium(char letter);
+    // Hosts can refuse a live remount while a guest still owns handles.
+    bool DriveInUse(char letter) const;
     // Pushes everything the mounted providers still hold in memory out.
     void Flush();
     // After a saved state was loaded: the providers hold the open files again.

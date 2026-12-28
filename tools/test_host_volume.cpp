@@ -238,8 +238,10 @@ int main(int argc, char **argv)
         CHECK(!store.Enumerate(id, 0, child));
         CHECK(!strcmp(store.Get(child)->name, "DOS.OUT"));
         CHECK(!session.Open("D:\\External\\DOS.OUT", 1, 1, 3, 0, handle, status));
+        CHECK(store.DriveInUse('D') && !store.DriveInUse('E'));
         CHECK(!session.Read(handle, text, sizeof text, done) && done == 10 && !memcmp(text, "DOS output", 10));
         CHECK(!session.Close(handle));
+        CHECK(!store.DriveInUse('D'));
         const auto renamed = drive_d + "/External/RENAMED.OUT";
         CHECK(!rename(path.c_str(), renamed.c_str()));
         CHECK(store.Lookup("D:\\External\\DOS.OUT", child) == 2);

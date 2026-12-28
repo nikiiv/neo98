@@ -775,15 +775,66 @@ The current APK SHA-256 is `3d8cdc06828b084c690b9acbce483ed63cb28939989445af8bfd
   the saved shared folder, opened Explorer, retained the Notepad marker
   and exited cleanly via the Windows shutdown dialog. Restored the AVD
   display defaults and stopped it. See zip-clean-emu.png and 3628.log.
+
 ## Android Machine overlay
 
-2026-12-28 · **IN PROGRESS** The owner approved the four tabs and Machine
+2026-12-28 · **PASSED** The owner approved the four tabs and Machine
 controls. Reserve D for a writable installation-local folder or selected
 replacement. Reserve E for the CD-ROM. Validate upgrades before changing
 the tablet and test clean installs on the dedicated API 36 AVD.
+
 **PASSED** Internal D. MacMachineTest on JDK 17 verified D/Saves in an
 enclosed Mac ZIP, an empty new D when absent and idempotent creation for an
 old installation retaining a sentinel. Debug install -r on the idle Tab S9
 preserved the registry SHA and launch file. Setup created Documents/Neo98/D
 and Explorer PID 9847 showed C: and D: as fixed volumes. Evidence under
 build/android/menu/d-first.png and d-guest.png.
+
+**PASSED** Back, tabs, pause and report on AVD PID 2500. Back and the
+keyboard shortcut opened it. Arrow keys switched tabs and selected Pause.
+Back reopened the paused menu with Resume. Write crash report produced
+report.json, report.md and screenshot.png in Documents/Neo98/Reports.
+Restart entered the Windows desktop and the safe boot displayed its warning.
+Returning to normal **FAILED** A51. Shut down Windows opened the guest
+confirmation and Enter exited with status 0. See build/android/menu/2500.log,
+overlay.png, tab.png, pause.png, paused-open.png, report.png and power.png.
+
+**PASSED** API 36 replacement build retained the read-only PanelTest
+folder on drive D. Debug PID 4815 → safe mode PID 4940 → normal PID 5080
+returned to the regular guest. Explorer saw the fixture CHECK.TXT and
+the E: ISO with the fixture WIN98 directory. Eject cleared the saved path.
+An injected 3-finger chord (14 ms spacing, touchscreen events) opened the
+menu without a button transition. Repeated it on the paused chip. PID
+4424 showed the original Close Program dialog, cancelled it, closed an
+application via guest Alt+F4 and opened the Windows shutdown dialog.
+The latter ended with session flags=1, code=0 and status 2. Captures under
+build/android/menu include ctrlDelete.png, altclosed.png, shut3.png,
+eiso2.png, disc-empty.png, touch3.png and pause-gesture.png.
+**PASSED** Final APK, API 36 arm64 AVD. Cold launch PID 6082 on the
+existing public machine. Injected three simultaneous finger contacts via
+Android InputManager opened Machine. Measurement showed paused=1 with no
+guest button transitions. Ctrl+Alt+M stayed in Windows with the option off
+and opened the panel again after re-enabling it. ISO persisted on E through
+a cold restart. Eject cleared it. D accepted the writable folder. Moving
+the test folder aside then restarting booted PID 6978 using Internal D with
+the old path still visible. Return to Internal D cleared the preference.
+Shutdown showed Windows confirmation and exited status 0. Restored desktop
+selector and physical screen size. Cold PID 7346 booted, showed the dialog
+again, then exited with flags 1 code 0 status 0. Stopped the AVD. Captures
+in build/android/menu include avd-last.png, shortcut-off.png, restoreISO.png,
+dmissing.png, power-last.png, properPower.png and basicEnd.png.
+
+**PASSED** Host ASan/UBSan test_host_volume 260 checks including an open D
+handle, E unaffected and D available again on close. JDK 17 MacMachineTest
+passed with an isolated temporary fixture and explicit scratch directory.
+The initial harness calls omitted the cdrom fixture and Java scratch
+argument. Both tests passed with the required inputs.
+
+**PASSED** Tab S9 Ultra PID 9847 guest shutdown status 0. In-place APK
+update preserved the SHA-256 of C.registry and the desktop launch selector.
+PID 16903 opened Explorer with FEX. Back, Ctrl+Alt+M and three injected
+touchscreen contacts opened the menu. Touch Pause, chip resume and Esc
+returned to Windows in PID 16903. See s9keys.png, s9pause.png, s9-three.png,
+s9ready.png and the PID logs. Test helper removed. **TODO** physical
+finger test, game capture release/reacquire with cover, physical SD/USB,
+CUE playback, live open-file refusal in Windows and busy DOS refusal.

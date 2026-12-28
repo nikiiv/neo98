@@ -172,3 +172,22 @@ profile has one installation under this package. The lock coordinates
 sessions of this host. Back up or edit the drive only while the machine
 is shut down. The Linux default remains the lock next to the drive.
 See A49 and A50.
+## ADR 12 · Android Machine controls and guest lifetime
+
+The Android Activity receives Back and renders the modal panel. Native
+input handles the touch chord and physical keyboard. Pass actions to the
+guest worker between pumps. It releases held input and capture, pauses
+Windows and DOS, and attenuates audio before taking commands. Serialize
+medium changes here using the shared folder and CD providers, the device
+broadcast, CD audio back end and DOS drive table. The user can remember
+an external D or E. Internal D is always the boot fallback and the empty
+optical drive retains E. Reject a live switch with outstanding guest files
+or a running DOS machine. Only successful mounts update preferences.
+
+Each restart needs a fresh process. Files::System stores borrowed providers
+for process life and USER retains boot state. Recreating NativeActivity
+reused both, causing A51 and A52. A private relay activity in :restart waits
+for the old activity process to exit via a binder death callback. Native
+teardown joins the worker before process exit. The relay passes a one-shot
+desktop boot selection. This costs a cold launch and avoids a runtime-wide
+reset contract across all hosts. See [the emulator and tablet results](../execution/TRACKER.md#android-machine-overlay).

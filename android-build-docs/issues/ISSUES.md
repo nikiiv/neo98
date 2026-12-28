@@ -542,3 +542,29 @@ AVD PID 2730 owned the private lock while Explorer ran from Documents.
 Notepad wrote a file in C/My Documents and the journal changed on exit.
 PID 3171 booted again. Both shut down with status 0. See the [storage
 run](../execution/TRACKER.md#mac-zip-import-and-shared-storage).
+
+### A51 · Safe mode persisted across Android restarts · High · PASSED
+
+On API 36 PID 2500 choose Machine → Restart in safe mode, dismiss the
+warning, then restart normally. Expected a normal Windows desktop. Observed
+the Safe Mode warning and corner labels again (menu/safe1.png, normal2.png).
+Activity recreation reuses USER's process-static safe_mode_start. The session
+only set it on a safe boot. See the cold-boot verification below.
+
+### A52 · Remapped provider retained after activity restart · High · PASSED
+
+On the API 36 AVD map a shared folder to D and restart Windows via Machine.
+PID 3152 crashed in Files::Store::Flush during Media::Swap on the next boot.
+Expected a boot with the remembered drive. menu/restart-crash.log frame 1
+identifies a stale provider. The process-wide Files::System caches pointers
+past the session lifetime. A new process also avoids reusing the state of
+an interrupted Windows security dialog or game. Test a real cold restart,
+normal after Safe Mode and startup after ordinary Shutdown. PID 7346
+reopened the desktop after PID 6978 exited with status 0.
+
+A51 and A52 **PASSED** Cold-boot relay in :restart waits for the old
+process to exit after the native worker releases its lock. With
+a remembered read-only test folder on D, 4815 → 4940 entered safe mode
+and 4940 → 5080 entered normal Explorer. See the PID logs, safe3.png,
+drives2.png, dfile3.png. Keeping the session globals confined to one boot
+also avoids changing safe-mode behavior for the other hosts.

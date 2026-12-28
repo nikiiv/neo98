@@ -32,3 +32,12 @@ On hardware report actual duration, normal timeout, death, guest fault or
 manual exit separately. Keep the 300-second hardware result open if a
 full round ends sooner. Measure intro time per device from selection to
 control and exclude it from the combat interval.
+## Android Machine overlay
+
+The owner selected the Windows desktop workflow. Implement Machine first,
+with placeholder DOS, Network and View tabs. Use the existing guest
+providers for an always-present internal D, alternate folder D and optical
+E. Verify session restart, manual pause, guest keys, media and input on
+API 36. See [ADR 12](../research/ADAPTERS.md#adr-12--android-machine-controls-and-guest-lifetime).
+Microphone, serial, additional machines, saved states and display options
+are **DEFERRED**.

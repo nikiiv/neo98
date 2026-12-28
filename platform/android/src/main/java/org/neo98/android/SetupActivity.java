@@ -2,7 +2,6 @@
 package org.neo98.android;
 
 import android.app.Activity;
-import android.app.NativeActivity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.graphics.Color;
@@ -17,9 +16,6 @@ import android.view.*;
 import android.widget.*;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
-import java.util.Arrays;
-import java.util.Comparator;
-import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -79,7 +75,7 @@ public final class SetupActivity extends Activity {
     private void startWindows() {
         try {
             MacMachine.internalDrive(home);
-            startActivity(new Intent(this, NativeActivity.class));
+            startActivity(new Intent(this, MachineActivity.class));
             finish();
         } catch (IOException e) {
             importing = false;
@@ -152,12 +148,8 @@ public final class SetupActivity extends Activity {
         list.setBackgroundColor(Color.WHITE);
         panel.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
         worker.execute(() -> {
-            File[] items = dir.listFiles(f -> !f.isHidden() && !java.nio.file.Files.isSymbolicLink(f.toPath()) &&
-                    (f.isDirectory() || (f.isFile() && f.getName().toLowerCase(Locale.ROOT).endsWith(".zip"))));
-            if (items == null) items = new File[0];
-            Arrays.sort(items, Comparator.comparing((File f) -> !f.isDirectory())
-                    .thenComparing(File::getName, String.CASE_INSENSITIVE_ORDER));
-            File[] files = items;
+            File[] items = StorageBrowser.list(dir, ".zip");
+            File[] files = items == null ? new File[0] : items;
             runOnUiThread(() -> {
                 if (isDestroyed() || page != CHOOSE || !current.equals(dir)) return;
                 if (files.length == 0) {

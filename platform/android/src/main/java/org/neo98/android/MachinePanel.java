@@ -1,0 +1,366 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+package org.neo98.android;
+
+import android.app.Dialog;
+import android.content.SharedPreferences;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.WindowManager;
+import android.view.Window;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.widget.CheckBox;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.window.OnBackInvokedDispatcher;
+
+import java.util.ArrayList;
+
+final class MachinePanel extends Dialog {
+    private static final int SILVER = 0xffc0c0c0, BLUE = 0xff000080;
+    private static final String[] TABS = {"Machine", "DOS", "Network", "View"};
+    final MachineActivity host;
+    private final SharedPreferences settings;
+    private final ArrayList<View> rows = new ArrayList<>();
+    private boolean paused, exclusive, missingD, missingE, busy;
+    private int tab;
+    private LinearLayout frame, body;
+    private String message = "";
+
+    MachinePanel(MachineActivity host, SharedPreferences settings) {
+        super(host, android.R.style.Theme_Material_Light_NoActionBar);
+        this.host = host;
+        this.settings = settings;
+        requestWindowFeature(Window.FEATURE_NO_TITLE);
+        setCancelable(false);
+        getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+    }
+
+    private int dp(int size) {
+        return Math.round(size * host.getResources().getDisplayMetrics().density);
+    }
+
+    private LinearLayout box(int direction) {
+        LinearLayout layout = new LinearLayout(host);
+        layout.setOrientation(direction);
+        return layout;
+    }
+
+    private TextView label(String name, boolean bold) {
+        TextView view = new TextView(host);
+        view.setText(name);
+        view.setTextSize(15);
+        view.setTextColor(Color.BLACK);
+        view.setGravity(Gravity.CENTER_VERTICAL);
+        view.setPadding(dp(9), dp(4), dp(9), dp(4));
+        if (bold) view.setTypeface(Typeface.DEFAULT_BOLD);
+        return view;
+    }
+
+    private void bevel(View view, boolean pressed) {
+        GradientDrawable edge = new GradientDrawable();
+        edge.setColor(pressed ? BLUE : SILVER);
+        edge.setStroke(dp(1), pressed ? BLUE : 0xff787878);
+        view.setBackground(edge);
+        if (view instanceof TextView)
+            ((TextView) view).setTextColor(pressed ? Color.WHITE : Color.BLACK);
+    }
+
+    private void action(View view, Runnable run) {
+        view.setFocusable(true);
+        view.setOnClickListener(v -> { if (!busy) run.run(); });
+        view.setOnFocusChangeListener((v, focused) -> bevel(v, focused));
+        view.setMinimumHeight(dp(43));
+        bevel(view, false);
+        rows.add(view);
+    }
+
+    TextView button(String name, Runnable run) {
+        TextView view = label(name, false);
+        action(view, run);
+        view.setPadding(dp(14), 0, dp(14), 0);
+        view.setOnHoverListener((v, event) -> {
+            if (v.isHovered() && v.isEnabled()) v.requestFocus();
+            return false;
+        });
+        body.addView(view, -1, -2);
+        return view;
+    }
+
+    CheckBox check(String name, boolean value) {
+        CheckBox view = new CheckBox(host);
+        view.setText(name);
+        view.setTextSize(15);
+        view.setChecked(value);
+        view.setButtonTintList(android.content.res.ColorStateList.valueOf(Color.BLACK));
+        action(view, () -> {});
+        body.addView(view, -1, -2);
+        return view;
+    }
+
+    private void option(String name, String key, String command) {
+        check(name, settings.getBoolean(key, true)).setOnCheckedChangeListener((v, checked) -> {
+            settings.edit().putBoolean(key, checked).apply();
+            host.send(command, "", checked);
+        });
+    }
+
+    void note(String text) {
+        TextView view = label(text, false);
+        view.setTextSize(14);
+        view.setTextColor(0xff303030);
+        view.setTextIsSelectable(false);
+        body.addView(view);
+    }
+
+    void heading(String text) {
+        TextView view = label(text, true);
+        view.setTextColor(BLUE);
+        view.setPadding(dp(9), dp(10), 0, dp(5));
+        body.addView(view);
+    }
+
+    private void fixed(LinearLayout line, String text, Runnable click, boolean selected) {
+        TextView view = label(text, selected);
+        view.setGravity(Gravity.CENTER);
+        view.setMinimumHeight(dp(40));
+        view.setPadding(0, 0, 0, 0);
+        view.setOnClickListener(v -> { if (!busy) click.run(); });
+        bevel(view, selected);
+        line.addView(view, new LinearLayout.LayoutParams(0, -2, 1));
+    }
+
+    @Override public void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::back);
+    }
+
+    private void display(boolean chip) {
+        if (isShowing()) dismiss();
+        Window window = getWindow();
+        window.setDimAmount(chip ? 0 : .45f);
+        if (chip) window.addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL);
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL);
+        window.setGravity(chip ? Gravity.TOP | Gravity.END : Gravity.CENTER);
+        frame = box(LinearLayout.VERTICAL);
+        frame.setBackgroundColor(SILVER);
+        frame.setPadding(dp(3), dp(3), dp(3), dp(3));
+        setContentView(frame);
+        show();
+        android.graphics.Rect bounds = host.getWindowManager().getCurrentWindowMetrics().getBounds();
+        window.setLayout(chip ? -2 : Math.min(dp(540), bounds.width() - dp(16)),
+                chip ? -2 : Math.min(dp(648), bounds.height() - dp(16)));
+        window.setDecorFitsSystemWindows(false);
+        WindowInsetsController bars = window.getInsetsController();
+        bars.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        bars.hide(WindowInsets.Type.systemBars());
+        if (chip) {
+            body = null;
+            TextView resume = label("Paused · Tap to resume", true);
+            resume.setMinHeight(dp(44));
+            resume.setBackgroundColor(BLUE);
+            resume.setTextColor(Color.WHITE);
+            resume.setOnClickListener(v -> finish("resume"));
+            frame.addView(resume);
+        } else {
+            tab = 0;
+            render();
+        }
+    }
+
+    private void render() {
+        frame.removeAllViews();
+        LinearLayout title = box(LinearLayout.HORIZONTAL);
+        title.setBackgroundColor(BLUE);
+        TextView name = label("Neo98", true);
+        name.setTextColor(Color.WHITE);
+        title.addView(name, new LinearLayout.LayoutParams(0, -1, 1));
+        TextView close = label("×", true);
+        close.setContentDescription("Close menu");
+        close.setTextSize(21);
+        close.setGravity(Gravity.CENTER);
+        bevel(close, false);
+        close.setOnClickListener(v -> back());
+        title.addView(close, dp(42), dp(36));
+        frame.addView(title);
+        LinearLayout tabs = box(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < TABS.length; i++) {
+            int index = i;
+            fixed(tabs, TABS[i], () -> select(index), tab == index);
+        }
+        frame.addView(tabs);
+        ScrollView scroll = new ScrollView(host);
+        body = box(LinearLayout.VERTICAL);
+        body.setPadding(dp(5), dp(5), dp(5), dp(5));
+        scroll.addView(body);
+        frame.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        rows.clear();
+        if (tab == 0) {
+            if (!message.isEmpty()) note(message);
+            machine();
+        } else {
+            heading("Coming soon");
+        }
+        LinearLayout footer = box(LinearLayout.HORIZONTAL);
+        footer.setGravity(Gravity.END);
+        TextView done = label("Close", false);
+        done.setGravity(Gravity.CENTER);
+        done.setMinHeight(dp(42));
+        bevel(done, false);
+        done.setOnClickListener(v -> back());
+        footer.addView(done, dp(108), -2);
+        frame.addView(footer);
+    }
+
+    private void machine() {
+        button("Restart…", () -> confirm(false));
+        button("Restart in safe mode…", () -> confirm(true));
+        button("Write crash report", () -> request("report", "", false));
+        button(paused ? "Resume" : "Pause", () -> finish(paused ? "resume" : "pause"));
+        option("Pause when Neo98 loses focus", "focus", "auto");
+        option("Open menu with Ctrl+Alt+M", "shortcut", "shortcut");
+        heading("Input");
+        button("Release mouse", () -> finish("release")).setEnabled(exclusive);
+        if (!exclusive) rows.remove(rows.size() - 1);
+        button("Send Ctrl+Alt+Delete", () -> finish("delete"));
+        button("Send Alt+F4", () -> finish("closeApp"));
+        heading("CD-ROM E:");
+        String disc = settings.getString("disc", "");
+        note(missingE ? "Unavailable · " + disc : disc.isEmpty() ? "Empty" : disc + " · Read-only");
+        button(missingE ? "Locate CD-ROM…" : "Mount image or folder…", () -> browse(false));
+        if (!disc.isEmpty()) button("Eject CD-ROM", () -> request("disc", "", true));
+        heading("Drive D:");
+        String drive = settings.getString("drive", "");
+        note(missingD ? "Using Internal D: · Unavailable folder " + drive :
+                drive.isEmpty() ? "Internal D: · Documents/Neo98/D" :
+                        drive + (settings.getBoolean("readonly", false) ? " · Read-only" : " · Read/write"));
+        button(missingD ? "Locate folder…" : "Choose folder…", () -> browse(true));
+        if (!drive.isEmpty()) button("Return to Internal D:", () -> request("drive", "", false));
+        heading("Power");
+        button("Shut down Windows…", () -> finish("shutdown"));
+    }
+
+    private void select(int index) {
+        tab = index;
+        message = "";
+        render();
+    }
+
+    void cancelPicker() { render(); }
+    LinearLayout content() { return body; }
+
+    private void clearBody() {
+        ScrollView scroll = (ScrollView)body.getParent();
+        scroll.removeAllViews();
+        body = box(LinearLayout.VERTICAL);
+        scroll.addView(body);
+        rows.clear();
+        scroll.scrollTo(0, 0);
+    }
+
+    private void confirm(boolean safe) {
+        clearBody();
+        heading(safe ? "Restart in safe mode?" : "Restart Windows?");
+        note("Unsaved work will be lost. Windows will start at the desktop.");
+        button("Cancel", this::render).requestFocusFromTouch();
+        button("Restart", () -> request("boot", "", safe));
+    }
+
+    private void browse(boolean drive) {
+        new MediaPicker(this, drive).roots();
+    }
+
+    void folder(String name) {
+        clearBody();
+        heading(name);
+    }
+
+    void request(String action, String path, boolean flag) {
+        busy = true;
+        host.send(action, path, flag);
+    }
+
+    void update(String event, String text, boolean value) {
+        if (event.equals("open")) {
+            message = "";
+            busy = false;
+            paused = value;
+            exclusive = text.equals("captured");
+            display(false);
+            return;
+        }
+        if (event.equals("missingD") || event.equals("missingE")) {
+            if (event.equals("missingD")) missingD = true;
+            else missingE = true;
+            android.widget.Toast.makeText(host, event.equals("missingD") ? "D: unavailable. Using Internal D:" :
+                    "E: unavailable. Locate the disc in Machine.", android.widget.Toast.LENGTH_LONG).show();
+            return;
+        }
+        busy = false;
+        if (event.equals("drive") || event.equals("disc")) {
+            boolean drive = event.equals("drive");
+            if (drive) missingD = false;
+            else missingE = false;
+            SharedPreferences.Editor edit = settings.edit().putString(event, text);
+            if (drive) edit.putBoolean("readonly", value);
+            edit.apply();
+            message = drive ? "Drive D: updated." : text.isEmpty() ? "CD-ROM ejected." : "CD-ROM mounted on E:.";
+        } else if (event.equals("report")) {
+            message = "Report saved in " + text;
+        } else message = text;
+        render();
+    }
+
+    void close() {
+        if (isShowing()) dismiss();
+        rows.clear();
+        body = null;
+    }
+
+    private void finish(String action) {
+        close();
+        host.send(action);
+        paused = action.equals("pause") || (action.equals("close") && paused);
+        if (paused) display(true);
+    }
+
+    private void back() {
+        if (busy) return;
+        if (paused && body == null) host.send("open");
+        else finish("close");
+    }
+
+    @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        int key = event.getKeyCode();
+        if (key == KeyEvent.KEYCODE_BACK) return super.dispatchKeyEvent(event);
+        if (event.getAction() != KeyEvent.ACTION_DOWN || busy) return true;
+        if (event.getRepeatCount() > 0 && key != KeyEvent.KEYCODE_DPAD_DOWN &&
+                key != KeyEvent.KEYCODE_DPAD_UP) return true;
+        if (key == KeyEvent.KEYCODE_ESCAPE) back();
+        else if (body == null) {
+            if (key == KeyEvent.KEYCODE_ENTER) finish("resume");
+            else if (key == KeyEvent.KEYCODE_M && event.isCtrlPressed() && event.isAltPressed()
+                    && settings.getBoolean("shortcut", true)) host.send("open");
+        } else if (key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_DPAD_RIGHT) {
+            select((tab + (key == KeyEvent.KEYCODE_DPAD_LEFT ? 3 : 1)) % TABS.length);
+        } else if (!rows.isEmpty()) {
+            int current = rows.indexOf(getCurrentFocus());
+            if (key == KeyEvent.KEYCODE_DPAD_UP || key == KeyEvent.KEYCODE_DPAD_DOWN) {
+                int next = current < 0 ? 0 : current + (key == KeyEvent.KEYCODE_DPAD_UP ? -1 : 1);
+                rows.get(Math.floorMod(next, rows.size())).requestFocusFromTouch();
+            } else if (key == KeyEvent.KEYCODE_ENTER || key == KeyEvent.KEYCODE_DPAD_CENTER ||
+                    key == KeyEvent.KEYCODE_SPACE) {
+                if (current < 0) rows.get(0).requestFocusFromTouch();
+                else rows.get(current).performClick();
+            }
+        }
+        return true;
+    }
+}

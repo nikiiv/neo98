@@ -6,6 +6,12 @@ The first target is Android 16 on ARM64. Use the current `$HOME/Neo98` installat
 A **direct launch** starts a specific program in a prepared installation.
 A **desktop launch** opens the guest desktop so the user can choose a program.
 
+## Machine menu
+
+[Controls, keyboard and drives](../platform/android/README.md#machine-menu)
+cover this iteration. See [ADR 12](research/ADAPTERS.md#adr-12--android-machine-controls-and-guest-lifetime)
+and the [device runs](execution/TRACKER.md#android-machine-overlay).
+
 ## Verification order
 
 1. Build on Apple Silicon. Run the first ARM64 Android 16 emulator tests on Apple Silicon.

@@ -312,6 +312,17 @@ bool Store::Ready(char letter) const
     const U i = Fold((unsigned char)letter) - 'A';
     return i < 26 && volumes[i].root != Invalid && volumes[i].present;
 }
+bool Store::DriveInUse(char letter) const
+{
+    const U index = Fold((unsigned char)letter) - 'A';
+    if (index >= 26) return false;
+    for (const auto &file : handles)
+        if (file.owner && DriveOf(file.node) == index) return true;
+    if (image_held)
+        for (U node = 1; node < capacity; ++node)
+            if (nodes[node].used && DriveOf(node) == index && image_held(*this, node)) return true;
+    return false;
+}
 U Store::ChangeMedium(char letter)
 {
     const U i = Fold((unsigned char)letter) - 'A';

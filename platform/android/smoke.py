@@ -16,7 +16,7 @@ def adb(*args):
 
 
 def start():
-    print(adb("shell", "am", "start", "-W", "-n", PACKAGE + "/android.app.NativeActivity").decode())
+    print(adb("shell", "am", "start", "-W", "-n", PACKAGE + "/.MachineActivity").decode())
     return adb("shell", "pidof", PACKAGE).decode().strip()
 
 

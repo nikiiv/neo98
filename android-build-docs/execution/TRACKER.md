@@ -1011,3 +1011,5 @@ The 2960 × 1848 panel displayed the 5:4 picture with side margins. Left
 Display Properties open for the owner. See 15102.log, 15728.log,
 s9-res-video.png, s9-resolution-1280.png and s9-display-verified.png.
 Game-specific timing at this size is recorded in the earlier flight runs.
+**PASSED** The owner confirmed that the 1280 × 1024 desktop option works
+well on the S9 with the build from `34d1311`.

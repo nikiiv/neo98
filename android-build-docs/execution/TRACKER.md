@@ -775,3 +775,15 @@ The current APK SHA-256 is `3d8cdc06828b084c690b9acbce483ed63cb28939989445af8bfd
   the saved shared folder, opened Explorer, retained the Notepad marker
   and exited cleanly via the Windows shutdown dialog. Restored the AVD
   display defaults and stopped it. See zip-clean-emu.png and 3628.log.
+## Android Machine overlay
+
+2026-12-28 · **IN PROGRESS** The owner approved the four tabs and Machine
+controls. Reserve D for a writable installation-local folder or selected
+replacement. Reserve E for the CD-ROM. Validate upgrades before changing
+the tablet and test clean installs on the dedicated API 36 AVD.
+**PASSED** Internal D. MacMachineTest on JDK 17 verified D/Saves in an
+enclosed Mac ZIP, an empty new D when absent and idempotent creation for an
+old installation retaining a sentinel. Debug install -r on the idle Tab S9
+preserved the registry SHA and launch file. Setup created Documents/Neo98/D
+and Explorer PID 9847 showed C: and D: as fixed volumes. Evidence under
+build/android/menu/d-first.png and d-guest.png.

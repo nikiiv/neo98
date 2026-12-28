@@ -9,7 +9,7 @@ import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
-// Import the Mac machine as a pair. The native volume uses the hidden
+// Import one Mac installation with its optional second drive. The native volume uses the hidden
 // directory indexes and the registry uses a journal next to the drive.
 final class MacMachine {
     interface Progress {
@@ -22,6 +22,12 @@ final class MacMachine {
 
     static boolean installed(File home) {
         return new File(home, "C").isDirectory() && new File(home, "C.registry").isFile();
+    }
+
+    static void internalDrive(File home) throws IOException {
+        File drive = new File(home, "D");
+        if (!drive.isDirectory() && !drive.mkdir() && !drive.isDirectory())
+            throw new IOException("Cannot open Internal D. Check Documents/Neo98/D and storage access.");
     }
 
     static void validate(File home) throws IOException {
@@ -144,7 +150,7 @@ final class MacMachine {
                     String name = entry.getName();
                     if (!name.startsWith(root) || metadata(name)) continue;
                     String path = name.substring(root.length());
-                    if (!path.equals("C.registry") && !path.startsWith("C/")) continue;
+                    if (!path.equals("C.registry") && !path.startsWith("C/") && !path.startsWith("D/")) continue;
                     String key = entry.isDirectory() ? path.substring(0, path.length() - 1) : path;
                     if (!names.add(key.toLowerCase(Locale.ROOT)))
                         throw new IOException("The ZIP contains duplicate filenames.");
@@ -189,6 +195,7 @@ final class MacMachine {
             writer.extract(source);
             if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException();
             validate(stage);
+            internalDrive(stage);
             if (home.exists()) throw new IOException("The destination appeared during import. Check Documents.");
             Files.move(stage.toPath(), home.toPath());
         } catch (IOException | RuntimeException e) {

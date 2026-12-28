@@ -77,8 +77,16 @@ public final class SetupActivity extends Activity {
     }
 
     private void startWindows() {
-        startActivity(new Intent(this, NativeActivity.class));
-        finish();
+        try {
+            MacMachine.internalDrive(home);
+            startActivity(new Intent(this, NativeActivity.class));
+            finish();
+        } catch (IOException e) {
+            importing = false;
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            existing();
+            warning(e.getMessage());
+        }
     }
 
     private void permission(String message) {

@@ -73,6 +73,7 @@ path is `/storage/emulated/0/Documents/Neo98/`.
 | --- | --- |
 | `C/` | Live Windows drive, including programs and saves |
 | `C/My Documents/` | Documents saved inside Windows |
+| `D/` | Internal D drive, imported when supplied or created on first use |
 | `C.registry` | Matching guest registry change journal |
 
 Close Windows before editing, moving or backing up these files. Back up
@@ -86,7 +87,9 @@ use on the setup screen. Storage permission may need to be granted again.
 ### Check a ZIP before publishing
 
 The importer accepts C and C.registry at the archive root or inside
-one enclosing path. Keep hidden index files. It ignores Finder metadata,
+an enclosing path. A sibling D folder is optional. Imports preserve
+its contents. Launching an older installation creates an empty D only if
+the folder is missing. Keep hidden index files. It ignores Finder metadata,
 limits the archive to 200000 entries, checks free space with 128 MiB
 reserved, and verifies expanded lengths and CRCs. It checks the registry
 signature and version, drive index, EXPLORER.EXE, SYSTEM.DAT and USER.DAT.

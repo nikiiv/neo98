@@ -558,7 +558,9 @@ struct Guest
     {
         std::string drive = machine + "/C";
         char binary[] = "android", option[] = "--drive-c";
-        char *args[] = {binary, option, drive.data(), nullptr};
+        std::string internal = machine + "/D", mapping = "D=" + internal;
+        char mount[] = "--drive";
+        char *args[] = {binary, option, drive.data(), mount, mapping.data(), nullptr};
         LinuxHost::Options options;
         if (!desktop.empty())
         {
@@ -585,7 +587,7 @@ struct Guest
         options.printer = folder + "/printer";
         options.reports = folder + "/reports";
         AndroidAudio audio;
-        LinuxHost::Session session(3, args, options);
+        LinuxHost::Session session(5, args, options);
         auto *gpu = HostVulkan::Install();
         X86::Application::SetGpuBackend(gpu);
         X86::Application::SetRefreshRate(refresh);
@@ -794,6 +796,15 @@ bool StartGuest(ANativeActivity *activity)
         stat((machine + "/C.registry").c_str(), &status) || !S_ISREG(status.st_mode))
     {
         __android_log_print(ANDROID_LOG_ERROR, "Neo98", "Missing drive or registry journal");
+        ANativeActivity_finish(activity);
+        return true;
+    }
+    // Debug fixtures can start the native component without SetupActivity.
+    const std::string internal = machine + "/D";
+    if ((mkdir(internal.c_str(), 0755) && errno != EEXIST) ||
+        stat(internal.c_str(), &status) || !S_ISDIR(status.st_mode))
+    {
+        __android_log_print(ANDROID_LOG_ERROR, "Neo98", "Cannot prepare internal D drive");
         ANativeActivity_finish(activity);
         return true;
     }

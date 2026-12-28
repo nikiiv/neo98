@@ -56,6 +56,13 @@ public final class MacMachineTest {
             reject(zip("", entry, ""), home);
         check(!new File(folder, "outside").exists());
 
+        File fromMac = new File(folder, "WithD");
+        MacMachine.install(zip("Folder/", "Folder/D/Saves/Game.dat", ""), fromMac, (done, total) -> {});
+        check(new File(fromMac, "D/Saves/Game.dat").length() == 5);
+        File old = new File(folder, "Old");
+        check(old.mkdir());
+        MacMachine.internalDrive(old);
+        check(new File(old, "D").isDirectory());
         File archive = zip("My Mac/", null, "");
         try {
             MacMachine.install(archive, home, (done, total) -> {
@@ -69,6 +76,11 @@ public final class MacMachineTest {
             File dest = Files.createTempDirectory(folder.toPath(), "case-").resolve("Neo98").toFile();
             MacMachine.install(zip(prefix, null, ""), dest, (done, total) -> check(done <= total));
             check(MacMachine.installed(dest));
+            check(new File(dest, "D").isDirectory());
+            File keep = new File(dest, "D/Installed.txt");
+            check(keep.createNewFile());
+            MacMachine.internalDrive(dest);
+            check(keep.exists());
             check(new File(dest, "C/My Documents/Empty").isDirectory());
             check(new File(dest, "C/My Documents/Long name.txt").length() == 8);
             check(new File(dest, "C/.neo98-index").isFile());

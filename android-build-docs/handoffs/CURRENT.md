@@ -206,3 +206,9 @@ Tablet at Windows desktop PID 28565. The owner is testing physical
 accessories. Check the [input evidence](../execution/TRACKER.md#secondary-clicks)
 before another restart. Use the existing install, keep the desktop selector
 and preferences. The emulator has stopped after clean guest shutdown.
+## Video · FPS overlay
+
+Tab S9 at the desktop PID 31001 when last checked. FPS is off. Open
+Machine with three fingers or Back, choose Video and check Show FPS counter.
+Close and wait one second. See [rate checks](../execution/TRACKER.md#video-tab-and-live-fps-controls).
+The selector is still desktop. The emulator has shut down cleanly.

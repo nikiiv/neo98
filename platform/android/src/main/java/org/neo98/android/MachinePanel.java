@@ -24,7 +24,7 @@ import java.util.ArrayList;
 
 final class MachinePanel extends Dialog {
     private static final int SILVER = 0xffc0c0c0, BLUE = 0xff000080;
-    private static final String[] TABS = {"Machine", "DOS", "Network", "View"};
+    private static final String[] TABS = {"Machine", "DOS", "Network", "View", "Video"};
     final MachineActivity host;
     private final SharedPreferences settings;
     private final ArrayList<View> rows = new ArrayList<>();
@@ -104,8 +104,8 @@ final class MachinePanel extends Dialog {
         return view;
     }
 
-    private void option(String name, String key, String command) {
-        check(name, settings.getBoolean(key, true)).setOnCheckedChangeListener((v, checked) -> {
+    private void option(String name, String key, String command, boolean fallback) {
+        check(name, settings.getBoolean(key, fallback)).setOnCheckedChangeListener((v, checked) -> {
             settings.edit().putBoolean(key, checked).apply();
             host.send(command, "", checked);
         });
@@ -205,6 +205,8 @@ final class MachinePanel extends Dialog {
         if (tab == 0) {
             if (!message.isEmpty()) note(message);
             machine();
+        } else if (tab == 4) {
+            option("Show FPS counter", "fps", "fps", host.launchFps);
         } else {
             heading("Coming soon");
         }
@@ -224,8 +226,8 @@ final class MachinePanel extends Dialog {
         button("Restart in safe mode…", () -> confirm(true));
         button("Write crash report", () -> request("report", "", false));
         button(paused ? "Resume" : "Pause", () -> finish(paused ? "resume" : "pause"));
-        option("Pause when Neo98 loses focus", "focus", "auto");
-        option("Open menu with Ctrl+Alt+M", "shortcut", "shortcut");
+        option("Pause when Neo98 loses focus", "focus", "auto", true);
+        option("Open menu with Ctrl+Alt+M", "shortcut", "shortcut", true);
         heading("Input");
         button("Release mouse", () -> finish("release")).setEnabled(exclusive);
         if (!exclusive) rows.remove(rows.size() - 1);
@@ -349,7 +351,7 @@ final class MachinePanel extends Dialog {
             else if (key == KeyEvent.KEYCODE_M && event.isCtrlPressed() && event.isAltPressed()
                     && settings.getBoolean("shortcut", true)) host.send("open");
         } else if (key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_DPAD_RIGHT) {
-            select((tab + (key == KeyEvent.KEYCODE_DPAD_LEFT ? 3 : 1)) % TABS.length);
+            select(Math.floorMod(tab + (key == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1), TABS.length));
         } else if (!rows.isEmpty()) {
             int current = rows.indexOf(getCurrentFocus());
             if (key == KeyEvent.KEYCODE_DPAD_UP || key == KeyEvent.KEYCODE_DPAD_DOWN) {

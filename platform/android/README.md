@@ -93,6 +93,10 @@ Use the arrow keys to switch tabs or move between rows, Enter to activate,
 and Esc, Back or Close to dismiss. Scroll to reach the drives and power
 controls. DOS, Network and View show **Coming soon**.
 
+Open **Video → Show FPS counter** to turn the frame-rate display on or
+off. Close the menu to resume Windows. The app remembers your choice.
+See [how FPS and DX are measured](#on-screen-fps-counter).
+
 Windows and audio pause while the panel is visible. Pause leaves a small
 **Paused · Tap to resume** button. Reopen Machine to see Resume. The focus
 checkbox controls pausing when a visible guest loses focus. Home and lock
@@ -349,11 +353,14 @@ build/android/test-android-pointer
 
 ### On-screen FPS counter
 
-Add `--fps` to a guest launch to show the last complete sample in the
-upper left of the Android picture. It updates roughly once per second
-during active rendering. To hide it, exit normally and launch again
-without the flag. The debug selector stores the choice for subsequent
-icon launches. Older selectors default to off.
+Open the menu with three fingers or Back. Select **Video** and check
+**Show FPS counter**, then close the menu. The first reading appears at
+the upper left after about a second of running time. Clear the checkbox
+and close to remove it immediately. This works from the Windows desktop
+and during a game. The choice is saved on the Android device.
+
+For debug launches, `--fps` supplies the initial default until the user
+sets the checkbox. A saved menu preference takes priority.
 
 ```sh
 python3 -B platform/android/launch.py 'C:\Program Files\Microsoft Games\StarLancer\Lancer.exe' --fps

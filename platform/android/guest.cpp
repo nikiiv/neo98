@@ -286,7 +286,7 @@ struct Guest
     std::string folder, machine, program;
     std::string arguments, desktop;
     unsigned refresh = HostRefresh::Usual;
-    bool measure = false, show_fps = false;
+    bool measure = false;
     std::mutex guard;
     ANativeWindow *window = nullptr;
     std::unique_ptr<Presenter> presenter;
@@ -769,6 +769,13 @@ struct Guest
             controls.menu = false;
         }
         else if (!controls.menu) return;
+        else if (action == "fps")
+        {
+            controls.fps = event.value;
+            // Publish a clean picture on resume even on a static desktop.
+            // The common resume path resets the sample and overlay.
+            redraw = true;
+        }
         else if (action == "report")
         {
             auto path = WriteReport(session);
@@ -929,14 +936,18 @@ struct Guest
         unsigned frames = 0;
         unsigned previous_presents = app.HalPresents();
         std::optional<AndroidFrames::Rates> rates;
+        bool first_sample = false;
         auto sample = std::chrono::steady_clock::now();
         auto report = [&] {
             const auto now = std::chrono::steady_clock::now();
             const long elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - sample).count();
             const unsigned presents = app.HalPresents();
-            if (show_fps)
+            if (controls.fps)
+            {
+                first_sample = !rates;
                 rates = AndroidFrames::Rates{AndroidFrames::PerSecond(frames, elapsed),
                                              AndroidFrames::PerSecond(presents - previous_presents, elapsed)};
+            }
             previous_presents = presents;
             sample = now;
             const unsigned posted = frames;
@@ -1012,6 +1023,7 @@ struct Guest
                         previous_presents = app.HalPresents();
                         frames = 0;
                         rates.reset();
+                        first_sample = false;
                         presenter->displayed = 0;
                     }
                     int width, height;
@@ -1034,12 +1046,12 @@ struct Guest
                         bool dirty = User::Render();
                         User::PixelsSize(width, height);
                         frames += presenter->displayed.exchange(0);
-                        if (dirty || redraw || presenter->retry.exchange(false) || serial != User::FrameSerial())
+                        if (dirty || redraw || first_sample || presenter->retry.exchange(false) || serial != User::FrameSerial())
                         {
                             serial = User::FrameSerial();
                             const bool desktop_mode = !User::ScreenModeActive() && !User::ExclusiveMode();
                             presenter->Publish(User::Pixels(), width, height, desktop_mode, rates);
-                            redraw = false;
+                            redraw = first_sample = false;
                         }
                     }
                 }
@@ -1056,7 +1068,7 @@ struct Guest
             {
                 MenuKey(app);
                 app.Pump(8);
-                if ((measure || show_fps) && std::chrono::steady_clock::now() - sample >= std::chrono::seconds(1))
+                if ((measure || controls.fps) && std::chrono::steady_clock::now() - sample >= std::chrono::seconds(1))
                     report();
                 if (app.WaitingForInput())
                     std::this_thread::sleep_for(std::chrono::milliseconds(2));
@@ -1140,8 +1152,7 @@ bool StartGuest(ANativeActivity *activity)
     guest->desktop = desktop;
     guest->refresh = refresh;
     guest->measure = trace == "measure";
-    guest->show_fps = overlay == "fps";
-    if (!guest->controls.Bind(activity))
+    if (!guest->controls.Bind(activity, overlay == "fps"))
     {
         __android_log_print(ANDROID_LOG_ERROR, "Neo98", "Cannot bind machine controls");
         delete guest;

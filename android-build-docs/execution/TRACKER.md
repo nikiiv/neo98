@@ -912,3 +912,32 @@ and captured DirectInput testing.
 build/android/menu/android-pointer. Covers swapped contact indices, duplicate
 lift, movement rejection, contact replacement, long hold and existing
 relative motion checks.
+
+## Video tab and live FPS controls
+
+**PASSED** Built assembleDebug offline with JDK 17. Added a fifth tab,
+Video, with a Show FPS counter checkbox. Saved choice overrides the initial
+debug selector default. The native worker reuses the existing FPS and DX
+sample. A first sample requests a post so a static desktop can show it.
+Measurement logs remain independent. Tested with the existing AVD and S9
+installations.
+
+**PASSED** API 36 arm64 emulator, desktop with measure. Default off PID
+2184, zero glyph pixels. Keyboard Left wrapped from Machine to Video. Tap
+enabled FPS. Closing showed the readout in the same process, 612 glyph
+pixels. Machine restart PID 2602 retained it, 720 pixels. Switched off with
+the keyboard using Space. Zero overlay pixels on close, after another
+sample, and after cold reboot PID 2873. Matched Android RGB (204,255,138)
+against the visible picture crop. The initial checker expected the
+opposite red and blue byte order. Verified the screenshot and reran the
+check with the Android capture format. Shutdown flags=1 code=0 status=0.
+Stopped AVD. See build/android/menu/fps-{default,enabled,reopened,removed,
+still-off,cold-off}.png and 2184.log, 2602.log, 2873.log.
+
+**PASSED** Tablet PID 28565 Windows shutdown with status 0. Debug replacement
+kept the registry SHA, shared controls and desktop selector. Desktop PID
+31001 opened Video. Tapped the checkbox and Close. The FPS and DX labels
+were visible over the idle Windows desktop after the first sample, 3332
+glyph pixels. Tapped Video, unchecked the option and closed. Zero pixels,
+preference false, same PID. See s9-fps-tab.png, s9-video-checked.png,
+s9-fps-live.png and s9-video-off.png. Left Windows running on the tablet.

@@ -22,6 +22,7 @@ struct Controls
     std::mutex guard;
     std::deque<Message> pending;
     int boot = 0;
+    bool fps = false;
     bool auto_pause = true, shortcut = true, readonly = false;
     bool manual = false, menu = false, released = false;
     std::string drive, disc;
@@ -47,7 +48,7 @@ struct Controls
         state.pending.push_back({String(env, action), String(env, text), flag == JNI_TRUE});
     }
 
-    bool Bind(ANativeActivity *a)
+    bool Bind(ANativeActivity *a, bool launch_fps)
     {
         auto *env = a->env;
         auto cls = env->GetObjectClass(a->clazz);
@@ -55,12 +56,12 @@ struct Controls
             const_cast<char *>("(JLjava/lang/String;Ljava/lang/String;Z)V"), reinterpret_cast<void *>(Queue)};
         if (env->RegisterNatives(cls, &command, 1) != JNI_OK) return false;
         update = env->GetMethodID(cls, "update", "(Ljava/lang/String;Ljava/lang/String;Z)V");
-        auto config = env->GetMethodID(cls, "configuration", "()[Ljava/lang/String;");
+        auto config = env->GetMethodID(cls, "configuration", "(Z)[Ljava/lang/String;");
         auto peer = env->GetFieldID(cls, "peer", "J");
         if (!config || !update || !peer) return false;
         env->SetLongField(a->clazz, peer, reinterpret_cast<jlong>(this));
-        auto args = static_cast<jobjectArray>(env->CallObjectMethod(a->clazz, config));
-        if (!args || env->GetArrayLength(args) != 6) return false;
+        auto args = static_cast<jobjectArray>(env->CallObjectMethod(a->clazz, config, jboolean(launch_fps)));
+        if (!args || env->GetArrayLength(args) != 7) return false;
         auto value = [&](int i) {
             return String(env, static_cast<jstring>(env->GetObjectArrayElement(args, i)));
         };
@@ -70,6 +71,7 @@ struct Controls
         readonly = value(3) == "true";
         auto_pause = value(4) == "true";
         shortcut = value(5) == "true";
+        fps = value(6) == "true";
         return !env->ExceptionCheck();
     }
 

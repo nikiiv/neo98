@@ -13,6 +13,7 @@ import android.widget.Toast;
 // The native worker owns guest state. Android owns the input settings,
 // the mounted-path preferences and all the views.
 public final class MachineActivity extends NativeActivity {
+    boolean launchFps;
     private long peer;
     private final Binder lifetime = new Binder();
     private SharedPreferences settings;
@@ -30,13 +31,15 @@ public final class MachineActivity extends NativeActivity {
     }
 
     // Read once from ANativeActivity_onCreate. Restart overrides only this boot.
-    private String[] configuration() {
+    private String[] configuration(boolean defaultFps) {
+        launchFps = defaultFps;
         int boot = getIntent().getIntExtra("boot", 0);
         getIntent().removeExtra("boot");
         return new String[]{Integer.toString(boot), settings.getString("drive", ""),
                 settings.getString("disc", ""), Boolean.toString(settings.getBoolean("readonly", false)),
                 Boolean.toString(settings.getBoolean("focus", true)),
-                Boolean.toString(settings.getBoolean("shortcut", true))};
+                Boolean.toString(settings.getBoolean("shortcut", true)),
+                Boolean.toString(settings.getBoolean("fps", launchFps))};
     }
 
     void send(String action) { send(action, "", false); }

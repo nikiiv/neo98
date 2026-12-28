@@ -170,7 +170,7 @@ struct Guest
 {
     ANativeActivity *activity;
     std::string folder, program;
-    std::string arguments;
+    std::string arguments, desktop;
     unsigned refresh = HostRefresh::Usual;
     bool measure = false;
     std::mutex guard;
@@ -297,6 +297,18 @@ struct Guest
         char binary[] = "android", option[] = "--drive-c";
         char *args[] = {binary, option, drive.data(), nullptr};
         LinuxHost::Options options;
+        if (!desktop.empty())
+        {
+            // Use the shared host's session-only desktop and display mode list.
+            char size[] = "--desktop";
+            char *display[] = {binary, size, desktop.data(), nullptr};
+            if (!LinuxHost::Parse(3, display, options))
+            {
+                __android_log_print(ANDROID_LOG_ERROR, "Neo98", "Invalid guest desktop size");
+                ANativeActivity_finish(activity);
+                return;
+            }
+        }
         if (program != "desktop")
         {
             options.exe = program;
@@ -345,6 +357,9 @@ struct Guest
         auto &app = *session.app;
         if (measure)
         {
+            int width, height, depth;
+            User::DesktopMode(width, height, depth);
+            __android_log_print(ANDROID_LOG_INFO, "Neo98", "desktop=%dx%dx%d", width, height, depth);
             __android_log_print(ANDROID_LOG_INFO, "Neo98", "gpu=%s refresh=%u",
                                 gpu ? gpu->Name() : "none", refresh);
         }
@@ -361,12 +376,14 @@ struct Guest
                 __android_log_print(ANDROID_LOG_INFO, "Neo98", "DOSBox Pure interpreter sessions=%u queued=%u",
                                     boxes, queued);
             auto stats = HostVulkan::Counters();
+            int width, height, depth;
+            User::ScreenMode(width, height, depth);
             auto now = std::chrono::steady_clock::now();
             long elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - sample).count();
             __android_log_print(ANDROID_LOG_INFO, "Neo98",
-                                "sample ms=%ld displayed=%u frames=%u draws=%llu submits=%llu readbacks=%llu jit=%llu",
+                                "sample ms=%ld displayed=%u frames=%u draws=%llu submits=%llu readbacks=%llu jit=%llu mode=%dx%dx%d",
                                 elapsed, frames, app.HalPresents(), stats.draws, stats.submissions, stats.readbacks,
-                                GuestTranslations() - blocks);
+                                GuestTranslations() - blocks, width, height, depth);
             frames = 0;
             sample = now;
         };
@@ -466,11 +483,12 @@ bool StartGuest(ANativeActivity *activity)
     std::string folder = activity->internalDataPath;
     std::ifstream file(folder + "/launch");
     if (!file) return false;
-    std::string path, arguments, rate, trace;
+    std::string path, arguments, rate, trace, desktop;
     std::getline(file, path);
     std::getline(file, arguments);
     std::getline(file, rate);
     std::getline(file, trace);
+    std::getline(file, desktop);
     unsigned refresh = HostRefresh::Usual;
     if ((!trace.empty() && trace != "measure") || path.size() >= 260 || (path != "desktop" && path.rfind("C:\\", 0)) ||
         arguments.size() > 1024 || (!rate.empty() && (!HostRefresh::Parse(rate.c_str(), refresh) || !refresh)))
@@ -492,6 +510,7 @@ bool StartGuest(ANativeActivity *activity)
     guest->folder = folder;
     guest->program = path;
     guest->arguments = arguments;
+    guest->desktop = desktop;
     guest->refresh = refresh;
     guest->measure = trace == "measure";
     activity->instance = guest;

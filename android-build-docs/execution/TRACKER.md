@@ -391,3 +391,76 @@ that subset. Reproduce from the checkout root with private evidence.
 ```sh
 python3 -B platform/android/frame_summary.py build/android/tab-s9/23138.log 12:48:35 --seconds 110 --presents build/android/tab-s9/combat-23138/combat.ns
 ```
+
+## Galaxy Tab S9 Ultra · Flight resolutions
+
+2026-12-28 · **PASSED** timed rounds on the same Adreno 740 tablet.
+Source base `9e8d4e9`. The first run used the Stage 8 APK with the
+original Windows resolution already verified at 1024×768×32. For the
+second, installed a signed update in place. SHA256 `4e539bf52100a426233df5848551891b4dee05ada425e227a323b9a67f2810d2`.
+Verified identical guest INI, launch selector and registry digest across
+the update. The APK adds optional startup desktop sizing (A39) and logs
+the Windows desktop and per-sample display mode. Both runs used direct
+launch, FEX, Vulkan, 60 Hz and the same Instant Action input pattern.
+The matching Windows size matters for modes outside the fixed driver list.
+
+On the private C drive change Xres and Yres in starlancer.ini, [Device],
+with Windowed=0. Keep Device=1. Use 1024×768 then 1280×1024. The launch
+selector's optional fifth line sets the latter desktop for that session.
+See [launch settings](../../platform/android/README.md#fullscreen-games).
+Test the title and mission separately. The title uses 640×480 in both.
+In the first mission, four in-flight pointer measurements reported mode
+and canvas 1024×768. In the second, startup logged desktop=1280x1024x32.
+All 99 combat samples showed mode=1280x1024x16. Four timed pointer probes
+confirmed the 1280×1024 canvas. The tablet stayed at 2960×1848 landscape.
+
+| Measurement | 1024×768 | 1280×1024 |
+| --- | --- | --- |
+| PID | 32492 | 8815 |
+| Touch selection | 13:02:04.575 | 13:08:10.871 |
+| Combat sample start | 13:03:13 | 13:09:19 |
+| Active window | 100 s | 100 s |
+| Window posts/s | 54.71 | 45.64 |
+| Actual presentations/s | 54.71 | 45.61 |
+| Median interval | 16.67 ms | 25.00 ms |
+| p95 interval | 25.00 ms | 25.00 ms |
+| p99 interval | 41.67 ms | 33.33 ms |
+| Longest interval | 50.00 ms | 50.00 ms |
+| Input combinations in sample | 107 | 109 |
+| Guest exit status | 2 | 2 |
+
+The 061.png high-resolution capture still shows the flyby. Use the same
+100 s interval in the cockpit in both runs, starting about 68 s after
+selection. Combat HUD visible by +62 s at 1024 and +66 s at 1280.
+SurfaceFlinger recorded 5470 and 4560 intervals over 99.97 and 99.98 s
+respectively. Actual presentations per second count Android layer timestamps,
+including repeated content. Different combat encounters and build instrumentation
+make this a single-run comparison. The 5:4 canvas has wider side bars.
+
+Touch probes 30 s apart recorded the actual display mode. Auto input used
+Space, steering, targeting and weapon key commands for the same elapsed
+segment. Both runs showed moving ships, weapons, damage, HUD updates and
+continuous rendering through timeout. No crash, lost controls, visible
+persistent graphics corruption or display gap over 100 ms in the measured
+windows. Both returned to the menu. The first capture loop stopped on a
+foreground check after input finished. Verified its menu separately.
+The second round lasted longer. See 229.png and 231.png. Both exited from
+the confirmation dialog. PID 14571 cold-launched at the high desktop size,
+reached the title and exited normally again. Restored the original tablet
+INI and launch file byte for byte. Windows still has 1024×768 stored.
+The original host installation was only used for the earlier import.
+
+Private evidence in build/android/tab-s9 contains the three PID logs,
+round1024end-preview.png, quit1024-preview.png, initial14571-preview.png
+and combat-<pid> folders with timed shots, input.log and presents.txt.
+Android debug build PASSED with Gradle 8.11.1. Eight mocked CLI cases
+covered defaults, both requested sizes and invalid syntax and bounds.
+SurfaceFlinger samples cover the test activity layer identified by PID.
+Align monotonic and wall-clock measurements using identical app counters
+and trim deduplicated actual present timestamps to the selected interval.
+See A40 for the layer name. Recheck each window with the commands below.
+
+```sh
+python3 -B platform/android/frame_summary.py build/android/tab-s9/32492.log 13:03:13 --seconds 100 --presents build/android/tab-s9/combat-32492/combat.ns
+python3 -B platform/android/frame_summary.py build/android/tab-s9/8815.log 13:09:19 --seconds 100 --presents build/android/tab-s9/combat-8815/combat.ns
+```

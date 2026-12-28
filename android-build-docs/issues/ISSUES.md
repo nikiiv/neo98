@@ -374,3 +374,27 @@ the title, confirmed quit and exited with status 2. Suspected guest menu
 state or pending input after timeout. Root cause unconfirmed. See local
 build/android/tablet logs 31179 and 18756. The S9 test stopped injected keys
 before timeout, then reached confirmation and exited normally.
+
+### A39 · Android guest cannot select a 1280×1024 desktop · Medium · PASSED
+
+Launch a Windows guest requiring a 1280×1024 display on Android. The common
+driver enumerates its fixed modes up to 1024×768 and the size offered by
+the host. The Android launch selector originally passed no host size.
+The stored desktop was 1024×768 on the Tab S9 Ultra. Screen size in the
+game INI alone cannot register the additional driver mode.
+
+Exposed the shared host desktop option at Android startup. With 1280×1024
+selected, the guest logged a 32-bit desktop at that size, a 640×480 menu
+and a 1280×1024 16-bit mission. Android logs in build/android/tab-s9 show
+PID 8815 switching to the requested mode with live Vulkan draws. The host
+overrides the session size without editing Windows registry records.
+
+### A40 · Layer name filter on Samsung · Low · PASSED
+
+Collect Android presentation times during Instant Action on the tablet.
+The test helper initially required the VRI prefix. The tablet exposes
+a NativeActivity layer containing the package and process ID without that
+prefix. The first collector stopped before the timing window. Selecting
+the active layer by package and PID recovered raw timestamps before
+combat in the first test. The next run used the corrected filter directly.
+See combat-32492/presents.txt and combat-8815/presents.txt in build/android/tab-s9.

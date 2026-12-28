@@ -192,6 +192,26 @@ guest its normal program exit before restarting the debug process.
 python3 -B platform/android/launch.py 'C:\Program Files\Microsoft Games\StarLancer\Lancer.exe' --measure
 ```
 
+Use `--desktop WIDTHxHEIGHT` to set the starting Windows desktop and
+advertise that display size to the guest through the shared host. The
+setting applies at each launch until you select a target without the
+option. The existing Windows resolution in the registry stays available.
+Use a width from 320 to 4096 and a height from 200 to 4096. Supported
+game modes also depend on the guest driver and game.
+
+For a fullscreen resolution test, exit the game and save its private
+`starlancer.ini` first. In the game's installed folder, change only
+`Xres` and `Yres` under `[Device]`. For example, use `Xres=1280` and
+`Yres=1024` with `Windowed=0` and launch with a matching desktop.
+
+```sh
+python3 -B platform/android/launch.py 'C:\Program Files\Microsoft Games\StarLancer\Lancer.exe' --desktop 1280x1024 --measure
+```
+
+With `--measure`, the startup `desktop` field reports the Windows
+desktop and the per-second `mode` field reports the active guest screen
+in width, height and bits per pixel. Verify the mode during the mission.
+The game's title screen uses 640×480 even at higher flight resolutions.
 The desktop canvas can be 1024×768 even when a game switches to 640×480.
 The view centers the canvas and uses the active guest mode to map touch
 points. A short contact moves the pointer before posting the left button.

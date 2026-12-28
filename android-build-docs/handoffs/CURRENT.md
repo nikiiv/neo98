@@ -18,6 +18,16 @@ measurement enabled. Check process state before staging or switching targets.
 Timed flight posts averaged 59.63/s over 110 seconds. A31 still applies.
 The owner ended the previous Mali tablet work. See A37 and A38.
 
+## Tab S9 Ultra · Desktop size test
+
+[Resolution tests](../execution/TRACKER.md#galaxy-tab-s9-ultra--flight-resolutions)
+PASSED on Adreno 740. The tablet now runs the debug APK supporting the
+optional fifth launch line for a Windows desktop size. Both timed rounds
+ended normally. Device INI and launch files were restored and compared
+byte for byte. Use the private backups under build/android/tab-s9/resolutions
+only for the corresponding tablet. The desktop dimension override ends
+when the selector is replaced. See [the launch instructions](../../platform/android/README.md#fullscreen-games).
+
 ## Local state
 
 Work only on the sibling Android branch. The private import verified 4224

@@ -515,3 +515,30 @@ sometimes stayed closed even though both button edges arrived at 30,755.
 The guest also received a desktop drag from the swipe. Opening and closing
 My Computer restored Start. Investigate guest shell state after a drag.
 Android delivered the expected coordinates in both cases.
+
+### A49 · Installation hidden from file managers · High · PASSED
+
+The existing Android debug path requires run-as and a host import script.
+An owner should be able to supply a closed Mac ZIP and maintain the live C
+drive with an Android file manager. The native port hardcodes files/machine.
+Test shared Documents access, a clean launch, recovery and an in-place
+upgrade with the Mac snapshot on the isolated API 36 emulator.
+
+The setup shell uses a user-approved storage grant, built-in ZIP browser
+and a verified temporary folder. Both emulator and tablet booted from the
+shared folder. The clean S9 install entered the ZIP browser after the owner
+granted access. Samsung My Files opened the live C drive. No private copy
+option in the published setup. See [the ZIP test](../execution/TRACKER.md#mac-zip-import-and-shared-storage).
+
+### A50 · Shared storage lacks flock · High · PASSED
+
+The API 36 emulator extracted a Mac machine into Documents but PID 2190
+failed before mounting. Expect an exclusive drive and a booting session.
+C.host-lock was zero bytes and flock -xn on its descriptor returned
+Function not implemented. Android's FUSE volume lacks advisory locks.
+Use a private per-profile lock base for the user's shared machine and
+verify the native registry and file backend against the shared folder.
+AVD PID 2730 owned the private lock while Explorer ran from Documents.
+Notepad wrote a file in C/My Documents and the journal changed on exit.
+PID 3171 booted again. Both shut down with status 0. See the [storage
+run](../execution/TRACKER.md#mac-zip-import-and-shared-storage).

@@ -43,6 +43,9 @@ struct Options
     // --directory PATH: the guest directory the program starts in, as on
     // macOS; without it a program starts in its own folder.
     std::string directory;
+    // A host whose drive filesystem lacks flock can supply a stable,
+    // lockable base for the same machine. The drive and journal stay paired.
+    std::string lock_base;
     // --state-save FILE and --state-load FILE, the test switches of a saved
     // machine (tools/host_state.h), as on macOS; only the graphical host
     // takes them.
@@ -293,7 +296,8 @@ class Session
                          : drives.drive_c ? drives.drive_c : HostVolume::DefaultDriveC();
         if (!drives.ram)
         {
-            const char *drive = drives.drive_c ? drives.drive_c : root;
+            const char *drive = options.lock_base.empty() ? (drives.drive_c ? drives.drive_c : root)
+                                                          : options.lock_base.c_str();
             long owner = 0;
             const auto lock = HostSingle::Acquire(drive, owner);
             if (lock != HostSingle::Result::Owner)

@@ -42,9 +42,18 @@ def main():
     if target == 'probes':
         subprocess.run(private + ['rm', '-f', 'files/launch'], check=True)
     else:
-        for path in ('files/machine/C', 'files/machine/C.registry'):
-            if subprocess.run(private + ['test', '-e', path]).returncode:
-                raise SystemExit(f"Missing {path}. Run stage_machine.py first.")
+        location = subprocess.run(private + ['cat', 'files/machine.path'], capture_output=True)
+        if location.returncode == 0:
+            home = '/storage/emulated/0/Documents/Neo98'
+            if location.stdout.decode().strip() != home:
+                raise SystemExit("Check the installation folder in Windows setup.")
+            probe = [*device, 'shell']
+        else:
+            home = 'files/machine'
+            probe = private
+        for path in (home + '/C', home + '/C.registry'):
+            if subprocess.run(probe + ['test', '-e', path]).returncode:
+                raise SystemExit("Missing drive or journal. Complete the import in Windows setup.")
         trace = "measure" if args.measure else ""
         overlay = "fps" if args.fps else ""
         selector = '\n'.join((target, args.args, str(args.guest_hz), trace, args.desktop, overlay)).encode()

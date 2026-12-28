@@ -41,36 +41,75 @@ CPU brand and topology via translated CPUID instructions. The Android
 backend registers one MIDR. Use guest APIC ID zero on every physical core
 so that FEX can look up that MIDR even after a worker migration. See lifecycle.log.
 
-## Private installation
+## Install from a Mac ZIP
 
-The APK contains the Neo98 runtime and DOSBox Pure. To run Windows, import
-the prepared installation separately. The app uses a writable copy of
-`$HOME/Neo98/C` and its matching registry journal, `$HOME/Neo98/C.registry`.
-This copy includes Windows, installed programs, games and saves.
+The APK contains the runtime and DOS core. Supply your own closed Mac
+installation. Windows starts at the desktop after import.
 
-On the phone's main Android profile (user 0, unmarked icon), the private
-machine folder is **`/data/user/0/org.neo98.android/files/machine/`**.
+1. Choose Start, Shut Down in Windows on the Mac. Wait for Neo98 to exit.
+2. In Finder press Command-Shift-G, enter `~/Neo98` and go up one level.
+   Control-click the Neo98 folder and choose Compress. Compressing the
+   folder in one operation includes the hidden drive indexes. A ZIP of
+   just C omits the matching registry.
+3. Transfer the resulting ZIP to **Internal storage → Download** on your
+   Android phone, tablet or emulator. Keep enough free space for both the
+   ZIP and the expanded machine, with room for saves.
+4. Open Neo98 and choose **Open storage settings**. Enable **Allow access
+   to manage all files** for Neo98 and press Back. Android grants broad
+   access to shared storage, including files outside the installation.
+   The native drive needs regular files it can rename and update in place.
+5. The built-in browser starts in Download. Choose a ZIP, verify its name
+   and destination, then select **Import and start Windows**. Wait for
+   the desktop. Later launches open Windows directly.
 
-| Contents | Path relative to the machine folder |
+### Find the live drive
+
+Open My Files, Files or your preferred file manager. Select
+**Internal storage → Documents → Neo98**. The app uses that installation
+in place on primary shared storage. On Android's main profile the usual
+path is `/storage/emulated/0/Documents/Neo98/`.
+
+| File or directory | Purpose |
 | --- | --- |
-| Guest C drive | `C/` |
-| Windows directory | `C/WINDOWS/` |
-| Registry journal | `C.registry` |
+| `C/` | Live Windows drive, including programs and saves |
+| `C/My Documents/` | Documents saved inside Windows |
+| `C.registry` | Matching guest registry change journal |
 
-The launch selector lives alongside the machine folder at
-`/data/user/0/org.neo98.android/files/launch`. It contains `desktop` for
-desktop launch or a guest executable path for direct launch. Without a
-selector the debug app runs the native probes. Each Android profile has
-separate storage. On the test phone the blue-dot clone uses user 95.
+Close Windows before editing, moving or backing up these files. Back up
+the entire folder with hidden files enabled. Other apps with broad storage
+access can see and edit it. Use only a trusted archive. Keep the ZIP
+private. To replace the installation, move the whole old folder to a
+safe location first. The importer refuses to merge with an existing
+folder. When a complete folder is present after reinstall, confirm its
+use on the setup screen. Storage permission may need to be granted again.
 
-With the debug APK installed, verify the main profile over USB. The
-`-d` flag selects the phone when an emulator is also running.
+### Check a ZIP before publishing
+
+The importer accepts C and C.registry at the archive root or inside
+one enclosing path. Keep hidden index files. It ignores Finder metadata,
+limits the archive to 200000 entries, checks free space with 128 MiB
+reserved, and verifies expanded lengths and CRCs. It checks the registry
+signature and version, drive index, EXPLORER.EXE, SYSTEM.DAT and USER.DAT.
+It cannot verify authorship, a complete guest boot or matching journal
+history from the archive alone. Import only trusted snapshots.
+
+Run the standalone synthetic tests from the checkout root with JDK 17.
 
 ```sh
-adb -d shell run-as org.neo98.android --user 0 realpath files/machine
-adb -d shell run-as org.neo98.android --user 0 ls -d files/machine/C/WINDOWS files/machine/C.registry
-adb -d shell run-as org.neo98.android --user 0 cat files/launch
+work=$(mktemp -d)
+javac -encoding UTF-8 -d "$work" platform/android/src/main/java/org/neo98/android/MacMachine.java tools/MacMachineTest.java
+java -cp "$work" org.neo98.android.MacMachineTest "$work"
 ```
+
+### Developer tools
+
+The launcher keeps a small path file and startup selector in app storage.
+Neither contains the public C drive. `files/launch` contains `desktop` for
+normal launch, or a full guest executable path for direct launch. The
+debug-only native entry point also supports the original isolated emulator
+fixture at `files/machine` when `files/machine.path` is absent. Removing
+the selector is reserved for debug probes. Do not mix the two installation
+workflows on a test device. Private debug fixtures disappear with app data.
 
 ### Import on the dedicated emulator
 
@@ -95,12 +134,12 @@ adb shell am force-stop org.neo98.android
 python3 -B platform/android/launch.py desktop
 ```
 
-The staging tool holds the existing machine lock through the snapshot.
+The debug staging tool holds the existing machine lock through the snapshot.
 It streams an anonymous local archive into a fresh private directory and
 checks the journal digest before publishing the machine. It refuses to
 replace an existing import. An in-place update with `adb install -r` and
 the same signing key preserves the copy. Clearing app storage or uninstalling
-deletes the local drive and journal. Keep the emulator and its backups
+deletes that private debug drive and journal. Keep the emulator and its backups
 private. Use `python3 -B platform/android/launch.py probes` to return to the native tests.
 
 ## Installed guest acceptance on the Mac emulator

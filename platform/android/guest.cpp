@@ -273,7 +273,7 @@ struct Guest
     explicit Guest(ANativeActivity *a) : capture(a), activity(a) {}
 
     ANativeActivity *activity;
-    std::string folder, program;
+    std::string folder, machine, program;
     std::string arguments, desktop;
     unsigned refresh = HostRefresh::Usual;
     bool measure = false, show_fps = false;
@@ -556,7 +556,7 @@ struct Guest
 
     void Run()
     {
-        std::string drive = folder + "/machine/C";
+        std::string drive = machine + "/C";
         char binary[] = "android", option[] = "--drive-c";
         char *args[] = {binary, option, drive.data(), nullptr};
         LinuxHost::Options options;
@@ -578,6 +578,9 @@ struct Guest
             if (!arguments.empty()) options.command = "\"" + program + "\" " + arguments;
             options.directory = program.substr(0, program.find_last_of('\\') + 1);
         }
+        // Android's shared Documents volume can return ENOSYS for flock.
+        // Each profile owns one public installation and one private lock.
+        if (machine != folder + "/machine") options.lock_base = folder + "/documents-C";
         options.offline = true;
         options.printer = folder + "/printer";
         options.reports = folder + "/reports";
@@ -781,16 +784,22 @@ bool StartGuest(ANativeActivity *activity)
         ANativeActivity_finish(activity);
         return true;
     }
+    // Only the setup activity writes this private location after validating
+    // both parts of the installation. Legacy debug probes retain their drive.
+    std::string machine = folder + "/machine";
+    std::ifstream location(folder + "/machine.path");
+    if (location) std::getline(location, machine);
     struct stat status{};
-    if (stat((folder + "/machine/C").c_str(), &status) || !S_ISDIR(status.st_mode) ||
-        stat((folder + "/machine/C.registry").c_str(), &status) || !S_ISREG(status.st_mode))
+    if (machine.empty() || stat((machine + "/C").c_str(), &status) || !S_ISDIR(status.st_mode) ||
+        stat((machine + "/C.registry").c_str(), &status) || !S_ISREG(status.st_mode))
     {
-        __android_log_print(ANDROID_LOG_ERROR, "Neo98", "Missing private drive or registry journal");
+        __android_log_print(ANDROID_LOG_ERROR, "Neo98", "Missing drive or registry journal");
         ANativeActivity_finish(activity);
         return true;
     }
     auto *guest = new Guest(activity);
     guest->folder = folder;
+    guest->machine = machine;
     guest->program = path;
     guest->arguments = arguments;
     guest->desktop = desktop;

@@ -12,6 +12,13 @@ A **desktop launch** opens the guest desktop so the user can choose a program.
 2. Build on Linux and drive the Apple Silicon ARM64 emulator over ADB. Evaluate a GitHub runner or a user-supplied Linux box at this stage. Use an authenticated private connection and keep machine data on the Mac.
 3. Repeat on a physical ARM64 Android 16 device before sign-off.
 
+## Install from a Mac ZIP
+
+See the [first-launch and file manager instructions](../platform/android/README.md#install-from-a-mac-zip).
+The live C drive and journal are in **Internal storage → Documents → Neo98**.
+[Tablet and emulator verification](execution/TRACKER.md#mac-zip-import-and-shared-storage)
+and [shared storage decision](research/ADAPTERS.md#adr-11--mac-zip-import-and-a-file-manager-visible-machine).
+
 ## Local baseline
 
 The source machine has `$HOME/Neo98/C` (about 1.5 GiB), its sibling `C.registry` journal, and `C/Program Files/Microsoft Games/StarLancer/Lancer.exe`. Take a consistent copy while the machine is closed, excluding host locks. Keep the original untouched and all machine data outside Git. Use separate writable copies for reproducible runs.

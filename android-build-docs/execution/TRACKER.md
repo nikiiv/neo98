@@ -704,3 +704,74 @@ repeated with KEYCODE_ALT_RIGHT. Desktop survived and Start opened in PID
 and imm-after-close.png in build/android/pointer-avd. The Samsung tablet
 registered a reserved close gesture and removed both host tasks during
 the reported shortcut tests. See [A25](../issues/ISSUES.md#a25--host-takes-altf4-before-guest-dispatch--high--deferred).
+
+## Mac ZIP import and shared storage
+
+2026-12-28 · **PASSED** A49. The owner wants an internal ZIP browser,
+permission request and an installation accessible from Android file managers.
+Use Documents/Neo98 on primary shared storage. See the current machine
+under build/android/mac-machine for the closed source snapshot. Work on
+the dedicated emulator before updating the owner's installation.
+
+A49 · **PASSED** Settings navigation and extraction. AVD owner 0 denied
+and retried the app-specific storage setting, enabled it, selected the
+built-in browser and rejected the broken journal. No public target or
+staging residue from that run. Finder-style wrapper containing 4456 ZIP
+entries including metadata extracted 4232 regular files below C and the
+matching journal. Native startup **FAILED** A50 on PID 2190. Retain the
+published machine for the corrected adapter.
+
+A50 · **PASSED** The updated native session uses the common lock protocol
+under files/documents-C. API 36 ARM64 AVD PID 2730 verified the lock owner,
+started Windows via FEX, ran Notepad, and saved a 19-byte marker under
+C/My Documents. Read the file through Android shared storage. Start, Shut
+Down exited with flags 1 and status 0. C.registry changed from 1518497 to
+1537677 bytes. Cold PID 3171 returned straight to Explorer with the marker
+present. Guest shutdown again reported 0. See first-external-start.png,
+shared-saved.png, external-start2.png, 2730.log and 3171.log under
+build/android/mac-import.
+
+The owner clarified that the old private debug machine was a temporary test
+fixture and requested a clean ZIP installation on the S9. Removed private
+drive detection and copying from the user flow. The owner requested a
+clean reinstall, so the prior test run is excluded from ZIP acceptance.
+The old debug adapter remains for dedicated native probes.
+
+A49 · **PASSED** Clean S9 install from the owner's Mac ZIP. Shut down the
+prior Windows session through Start and verified status 0. Read back both
+prior Android test copies before the owner-requested reset. Closed source
+`$HOME/Neo98` locked during archive creation. The read-only snapshot included
+C, all hidden indexes and C.registry under a single parent. Source file
+sizes, modification times and journal digest were stable. The ZIP contained
+4529 entries, 1435178268 bytes. Verified the transferred ZIP with SHA-256.
+The S9 owner granted All files access in Settings after the clean install.
+The current APK SHA-256 is `3d8cdc06828b084c690b9acbce483ed63cb28939989445af8bfd19037c3c9e3d`.
+
+* API 36 Tab S9 Ultra, owner 0. Uninstalled just this app for user 0 and
+  removed its verified prior test drive. Checked no selector, no setup
+  permission and no destination. Opened the internal browser and selected
+  Download/Neo98.zip. Confirmed the review page. Checked the progress view,
+  staging and publication. PID 12930 logged desktop FEX at 16:14:16. ADB
+  verified the initial C.registry SHA-256 against the Mac source and the
+  private selector contained desktop. No files/machine. 4298 archive files
+  under C minus three metadata records gave exactly 4295 live files under C.
+  Compared the path sets after case folding and Unicode normalization.
+  Rechecked after cold boot. All 4295 paths remained and Windows added
+  one more file. The launcher resolved to SetupActivity.
+* Opened Samsung My Files and navigated Internal storage, Documents, Neo98.
+  Verified C and C.registry in the listing. Entered C and found My Documents.
+  Returning to Neo98 retained the same running guest. Windows Shut Down
+  produced flags=1 code=0 and status=0. The public journal grew from
+  2547986 to 2580107 bytes. Cold PID 15896 started Explorer without another
+  extraction. No staging directory remained.
+* Local evidence under build/android/tab-s9/mac-import includes s9-fresh.png,
+  s9-zip-browser.png, s9-zip-confirm.png, s9-zip-progress.png,
+  boot-clean-windows.png, s9-resume-shared.png, s9-cold-zip.png and 12930.log.
+  Sensitive archives stay under ignored build/android. Never stage them.
+* Host test tools/MacMachineTest.java **PASSED** on JDK 17. Covers a flat
+  root and wrappers, hidden indexes, missing files, duplicate names, path
+  traversal, unsupported names, simulated interruption and existing data.
+* **PASSED** AVD debug update to the same signed APK. PID 3628 resolved
+  the saved shared folder, opened Explorer, retained the Notepad marker
+  and exited cleanly via the Windows shutdown dialog. Restored the AVD
+  display defaults and stopped it. See zip-clean-emu.png and 3628.log.

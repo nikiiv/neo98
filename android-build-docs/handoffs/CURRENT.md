@@ -86,6 +86,18 @@ same desktop session. [A25 details](../execution/TRACKER.md#guest-altf4).
 Do not treat activity destruction as a Windows exit shortcut. It can also
 be caused by a configuration change. The owner deferred further changes. Use the guest window close button.
 
+## Current S9 Ultra state · Shared Windows drive
+
+[A49 and A50 PASSED](../execution/TRACKER.md#mac-zip-import-and-shared-storage).
+The owner asked for a fresh install from a Mac ZIP. Windows runs from
+Documents/Neo98 on primary shared storage. Verified the live drive in My
+Files and cold boot PID 15896. The tablet is available to the owner.
+Keep session writes and the ZIP off Git. The machine is user-maintained.
+The app has the owner-granted Android all-files permission. No private
+installation migration path in the launcher. See [setup](../../platform/android/README.md#install-from-a-mac-zip).
+The isolated emulator has its own test import. Check files/machine.path
+before choosing between public and old debug fixtures.
+
 ## Local state
 
 Work only on the sibling Android branch. The private import verified 4224

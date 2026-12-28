@@ -145,3 +145,30 @@ exact. Preserve point sampling in exclusive DirectDraw and alternate modes
 to avoid filtering the guest's own scaled images. Select the policy on
 the guest thread with the posted frame. Keep overlay, input, GDI, fonts
 and surface readback independent of presentation. See A46.
+
+## ADR 11 · Mac ZIP import and a file-manager-visible machine
+
+Use the primary profile's Documents/Neo98 folder for the live C tree and
+its matching C.registry. These are native paths. The shared filesystem,
+registry and DirectDraw code can open, seek, rename and enumerate the same
+objects the user sees. A document-tree URI would require a document backend
+for the existing POSIX runtime. Keeping a private master copy would risk
+divergent saves. The owner selected an internal ZIP browser and Android's
+All files access setting. This grant applies broadly to shared storage.
+The normal launcher checks it before use. The APK requests no network
+access. Assess store distribution separately against the
+[Android storage rules](https://developer.android.com/training/data-storage/manage-all-files).
+
+Use framework Java for Settings, file listing, ZIP parsing and progress.
+Keep the NDK NativeActivity, ABI and host volume providers. The app extracts
+regular files into a new sibling of the public folder. Check the names,
+sizes, checksums, journal signature and Windows payload before publishing.
+Skip AppleDouble metadata but include the hidden guest indexes. A retry
+cannot merge with an existing machine. The ZIP remains a separate backup.
+
+Android's emulated shared volume rejected flock with ENOSYS. Give the
+common session a lock base on the app's local filesystem. Each Android
+profile has one installation under this package. The lock coordinates
+sessions of this host. Back up or edit the drive only while the machine
+is shut down. The Linux default remains the lock next to the drive.
+See A49 and A50.

@@ -91,7 +91,7 @@ finger touches the screen. Lift at your own pace. Android Back and **Ctrl+Alt+M*
 the menu. Clear the shortcut checkbox to give that combination to Windows.
 Use the arrow keys to switch tabs or move between rows, Enter to activate,
 and Esc, Back or Close to dismiss. Scroll to reach the drives and power
-controls. DOS, Network and View show **Coming soon**.
+controls. DOS and View show **Coming soon**.
 
 Open **Video → Show FPS counter** to turn the frame-rate display on or
 off. Close the menu to resume Windows. The app remembers your choice.
@@ -184,6 +184,46 @@ replace an existing import. An in-place update with `adb install -r` and
 the same signing key preserves the copy. Clearing app storage or uninstalling
 deletes that private debug drive and journal. Keep the emulator and its backups
 private. Use `python3 -B platform/android/launch.py probes` to return to the native tests.
+
+## Network menu
+
+Open the overlay with three fingers or Back, then choose **Network**.
+Each switch is saved on the Android device and takes effect during the
+session. Device Manager shows the same virtual Ethernet adapter as on
+the Mac. The address at the bottom of the tab is the host IPv4 address
+the Windows adapter uses.
+
+* **Internet connected** defaults to on. Windows uses Android's network
+  connection through the shared Winsock provider. Clear this to pull the
+  virtual cable. The guest keeps its card and local sockets. This is the
+  same cable simulation as on Mac. Network access also works over wired
+  Ethernet or a mobile connection.
+* **Allow LAN connections** defaults to off. Windows programs listening
+  on a wildcard IPv4 address bind to loopback by default. Turn it on before
+  starting a server to bind those ports on all interfaces. Restart any
+  server that already opened a port. Use the adapter address on the LAN.
+* **Wi-Fi in Windows** defaults to off. Enable to show Android's visible
+  networks, the current connection and signal strength in the Windows
+  taskbar. Open the wireless icon by the clock and choose **Refresh
+  Network List**. Android requires precise location permission and the
+  device Location switch for Wi-Fi scans. Select **While using the app**
+  or **Only this time**. The system throttles scans and may return cached
+  results. Turning the option off removes the icon and the list. Internet
+  and LAN work independently of scan access.
+
+Use **Android Wi-Fi settings** in Network to select an access point and
+enter its password on the device. Windows radio and connection requests
+open the system panel for user confirmation. Avoid entering keys in older
+Windows tray utilities that show their own prompt. Android manages the
+device connection and credentials. Neo98 passes the network names,
+connection flags, signal, link speed and Wi-Fi IPv4 address to the guest
+while enabled. It keeps the scan list in memory.
+
+The tray uses the existing Mac installation's Windows hardware manager at
+`C:\WINDOWS\NEO98HW.EXE`. Enable the option in a Windows desktop session.
+The icon appears once Explorer starts. If the file is absent, update the
+installation on the Mac and transfer a fresh, closed backup. Standalone
+guest programs can still use Winsock without Explorer.
 
 ## Installed guest acceptance on the Mac emulator
 

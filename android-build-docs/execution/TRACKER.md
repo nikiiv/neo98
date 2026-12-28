@@ -941,3 +941,47 @@ were visible over the idle Windows desktop after the first sample, 3332
 glyph pixels. Tapped Video, unchecked the option and closed. Zero pixels,
 preference false, same PID. See s9-fps-tab.png, s9-video-checked.png,
 s9-fps-live.png and s9-video-off.png. Left Windows running on the tablet.
+## Android Network menu
+
+**PASSED** API 36 ARM64 AVD, NDK debug build, existing Mac guest in public
+storage. The Network tab showed adapter 10.0.2.16. Internet started checked.
+Incoming LAN sockets and Wi-Fi in Windows started unchecked. Tested persisted
+settings using the same profile at each cold launch.
+
+* **PASSED** Built tools/network_listen_fixture.c using the existing
+  tools/test_network_listen.py toolchain. With LAN enabled PID 3261 bound
+  0.0.0.0:24612. Android toybox nc exchanged TCP ping and UDP pong against
+  10.0.2.16. With LAN disabled PID 3700 bound 127.0.0.1:24618. A TCP probe
+  on the LAN address was refused. Loopback echoed both probes. Both logged
+  LISTEN PASS and exited status 2 (direct ExitProcess without error).
+* **PASSED** Built a Win32 client using the fixture's WSOCK32 and kernel
+  imports. It targeted emulator host alias 10.0.2.2 and a loopback-only Mac
+  listener on an ephemeral port. With the virtual cable out PID 3614 timed
+  out after 21 s. With cable in PID 4012 sent test and received okay,
+  NETCHECK PASS. All test traffic stayed local. PID 3164 was a **FAILED**
+  probe with an empty payload because adb exec-out discarded stdin. Repeated
+  with echo -n piped into nc on the emulator. Removed NETDEMO and both
+  programs after comparing their contents and restored the original
+  selector. See build/android/menu/{3164,3261,3614,3700,4012}.log and nettest.
+* **PASSED** Tray fixes A55 and A56 after the initial failures. Denial left
+  the cable, LAN and IP controls usable. Android one-time foreground permission
+  exposed the emulator's AndroidWifi entry. PID 4130 displayed Connected,
+  the network name and signal bars. Opening and three manual refreshes sent
+  four scan requests. Disconnect issued action 3, opened the Android Wi-Fi
+  panel and returned to the same PID. Opt-out removed the tray icon without
+  changing radio power. Re-enabling showed the row immediately. Device
+  Manager showed an Ethernet card and the dial-up adapter with the wireless
+  list enabled. Set Internet on, LAN and Wi-Fi off. Shutdown flags=1 code=0
+  stop status=0. Emulator stopped. See 4130.log, wifi-ask.png, wifi-denied.png,
+  wireless-guest-final.png, wifi-toggle-list.png and android-ethernet.png.
+* **PASSED** Offline Gradle assembleDebug with target 36. Compiled
+  tools/test_android_network.cpp using clang++ -std=c++20 -Wall -Wextra
+  -Werror and ran build/android/menu/test-network. Checked disabled state,
+  action handoff, generation changes across removal, stale callback
+  rejection and nonwireless action handling.
+* **PASSED** S9 guest PID 31001 shutdown status 0. install -r kept
+  registry SHA-256, desktop selector and controls. PID 5516 showed Network,
+  a LAN IPv4 address, Internet connected, both optional switches off.
+  See s9-net-tab.png and 5516.log. **TODO** physical multi-SSID scan after
+  owner grants precise location and a peer game across a physical LAN.
+  Android owns joining networks and key entry.

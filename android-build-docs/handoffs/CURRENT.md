@@ -212,3 +212,13 @@ Tab S9 at the desktop PID 31001 when last checked. FPS is off. Open
 Machine with three fingers or Back, choose Video and check Show FPS counter.
 Close and wait one second. See [rate checks](../execution/TRACKER.md#video-tab-and-live-fps-controls).
 The selector is still desktop. The emulator has shut down cleanly.
+## Android Network
+
+At verification the S9 is on Network in PID 5516. Internet on, LAN
+listeners and wireless sharing off. Let the owner handle location
+permission and network selection. Android Settings handles protected
+access points. The existing macOS image has the hardware tray utility.
+See [ADR 13](../research/ADAPTERS.md#adr-13--ethernet-transport-and-windows-wireless-visibility)
+and [device evidence](../execution/TRACKER.md#android-network-menu).
+AVD stopped after status 0 with the fixture removed. Test a real LAN
+peer and multi-network scan when supplied. No changes to the Mac image.

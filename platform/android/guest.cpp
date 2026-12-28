@@ -755,10 +755,37 @@ struct Guest
         if (modifier) app.KeyboardModifiers(0);
     }
 
+    void Adapter(LinuxHost::Session &session)
+    {
+        auto &net = session.network;
+        if (controls.boot == 2 || !net.Online())
+        {
+            controls.Notify(activity, "adapter", controls.boot == 2 ? "Safe mode" : "Disconnected");
+            return;
+        }
+        NetHost::Interface list[16];
+        const unsigned count = net.Interfaces(list, 16);
+        unsigned address = 0;
+        for (unsigned i = 0; i < count; ++i)
+        {
+            if (list[i].loopback || !list[i].address) continue;
+            if (!address || list[i].gateway) address = list[i].address;
+            if (list[i].gateway) break;
+        }
+        char label[32];
+        snprintf(label, sizeof label, "%u.%u.%u.%u", address >> 24, (address >> 16) & 255,
+                 (address >> 8) & 255, address & 255);
+        controls.Notify(activity, "adapter", address ? label : "No IPv4 address");
+    }
+
     void Command(LinuxHost::Session &session, AndroidMachine::Media &media, const AndroidMachine::Message &event)
     {
         const auto &action = event.action;
-        if (action == "open") OpenMenu(*session.app);
+        if (action == "open")
+        {
+            OpenMenu(*session.app);
+            Adapter(session);
+        }
         else if (action == "focus") focused = event.value;
         else if (action == "auto") controls.auto_pause = event.value;
         else if (action == "shortcut") controls.shortcut = event.value;
@@ -769,6 +796,19 @@ struct Guest
             controls.menu = false;
         }
         else if (!controls.menu) return;
+        else if (action == "online")
+        {
+            session.network.SetOnline(event.value);
+            Adapter(session);
+        }
+        else if (action == "wifi")
+        {
+            controls.wifi = event.value;
+            controls.wireless.Enable(event.value);
+            if (event.value) controls.Notify(activity, "wifiScan");
+        }
+        else if (action == "lan")
+            session.network.SetListen(event.value ? "any" : "127.0.0.1");
         else if (action == "fps")
         {
             controls.fps = event.value;
@@ -870,10 +910,13 @@ struct Guest
         // Each profile owns one public installation and one private lock.
         if (machine != folder + "/machine") options.lock_base = folder + "/documents-C";
         options.safe_mode = controls.boot == 2;
-        options.offline = true;
+        options.offline = !controls.online;
+        options.net_listen = controls.lan ? "any" : "127.0.0.1";
         options.printer = folder + "/printer";
         options.reports = folder + "/reports";
         AndroidAudio audio;
+        auto &wireless = controls.wireless;
+        if (!options.safe_mode) HostDevices::current = &wireless;
         LinuxHost::Session session(5, args, options);
         auto *gpu = HostVulkan::Install();
         X86::Application::SetGpuBackend(gpu);
@@ -1067,7 +1110,38 @@ struct Guest
             if (active)
             {
                 MenuKey(app);
+                // As on the Mac, wait for Explorer's taskbar before starting
+                // the installed hardware utility. A plain game has no tray.
+                if (controls.wifi && !options.safe_mode && !wireless.started && !wireless.missing &&
+                    int(X86::Application::TickCount() - wireless.next_check) >= 0)
+                {
+                    wireless.next_check = X86::Application::TickCount() + 1000;
+                    if (User::FindWindowEx(0, 0, "Shell_TrayWnd", nullptr))
+                    {
+                        constexpr const char *path = "C:\\WINDOWS\\NEO98HW.EXE";
+                        unsigned node;
+                        if (!Files::System().Lookup(path, node))
+                        {
+                            if (!User::FindWindowEx(0, 0, "NEO98Hardware", nullptr))
+                                X86::Application::RequestOpen(path);
+                            if (measure) __android_log_print(ANDROID_LOG_INFO, "Neo98", "wireless tray requested");
+                            wireless.started = true;
+                        }
+                        else
+                        {
+                            wireless.missing = true;
+                            controls.Notify(activity, "notice", "Wi-Fi needs the Windows hardware utility. Update your Mac installation.");
+                        }
+                    }
+                }
                 app.Pump(8);
+                // DeviceIoControl can run on a translated Windows thread.
+                // Only enter the Java VM once back on the Android host stack.
+                if (auto request = wireless.requested.exchange(0); request && controls.wifi)
+                {
+                    if (measure) __android_log_print(ANDROID_LOG_INFO, "Neo98", "wireless request=%u", request);
+                    controls.Notify(activity, request == AH_SCAN ? "wifiScan" : "wifiSettings");
+                }
                 if ((measure || controls.fps) && std::chrono::steady_clock::now() - sample >= std::chrono::seconds(1))
                     report();
                 if (app.WaitingForInput())

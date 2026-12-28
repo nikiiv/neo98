@@ -608,3 +608,39 @@ A third finger cancels the tap. API 36 emulator PID 3072 and S9 PID 28565
 both displayed Explorer context menus with injected events. See the
 [button traces](../execution/TRACKER.md#secondary-clicks). Physical
 cover and Bluetooth verification is still open.
+### A55 · Guest Wi-Fi tray click exits Android · High · PASSED
+
+API 36 debug desktop, grant storage, enable Wi-Fi in Windows, deny
+precise location, let Explorer start the tray utility. Tap the wireless
+icon. Expected the Windows list and permission guidance. PID 2178 and
+cold PID 2469 both died after mouse up. Android exit-info lists signal
+11 with no tombstone. Last guest log only shows the click. Separate the
+guest action from Java callbacks and isolate the failing host path.
+Evidence under build/android/menu/{2178,2469}.log, wifi-tray-denied.png.
+**PASSED** The device action called Java from inside the translated
+DeviceIoControl path. Deferred the handoff using an atomic action ID
+that the native worker drains after app.Pump returns. No guest buffers or
+passwords cross the boundary. PID 2589 opened the list, refreshed and
+invoked the Android system panel. PID 4130 repeated the tray open, three
+manual scans, system panel, disable, re-enable and reopen, then exited
+normally. See [Network checks](../execution/TRACKER.md#android-network-menu).
+
+### A56 · Stale network list after re-enabling Wi-Fi · Medium · PASSED
+
+Open the guest list without location access. Disable the guest adapter,
+enable it again, grant foreground location and return to the same window.
+Expected the current access point. PID 2589 displayed connected status
+with an empty list until Refresh, see wifi-results.png and wifi-refreshed.png.
+Disabling reset generation to zero. Explorer reused the old generation
+number and skipped the first list update. Advance the counter on removal
+and publication. API 36 PID 4130 removed the icon, re-enabled it and showed
+the active SSID on the first open. See no-tray-final.png and wifi-toggle-list.png.
+test_android_network covers the generation transition and late scan delivery.
+### A57 · Guest listener probe lost its test data · Low · PASSED
+
+Start the LISTEN fixture and pipe ping into adb exec-out from the host.
+Expected four echo bytes. PID 3164 received an empty stream, LISTEN FAIL.
+The harness incorrectly sent the payload via exec-out stdin. Sent it in
+a pipeline inside the emulator. PID 3261 echoed TCP and UDP over the LAN
+interface and PID 3700 echoed both on loopback. See the [LAN
+run](../execution/TRACKER.md#android-network-menu).

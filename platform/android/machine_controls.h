@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
+#include "machine_network.h"
 #include <android/native_activity.h>
 #include <android/log.h>
 #include <cstdlib>
@@ -21,8 +22,10 @@ struct Controls
 {
     std::mutex guard;
     std::deque<Message> pending;
+    Wireless wireless;
     int boot = 0;
     bool fps = false;
+    bool online = true, lan = false, wifi = false;
     bool auto_pause = true, shortcut = true, readonly = false;
     bool manual = false, menu = false, released = false;
     std::string drive, disc;
@@ -48,20 +51,60 @@ struct Controls
         state.pending.push_back({String(env, action), String(env, text), flag == JNI_TRUE});
     }
 
+    static void Publish(JNIEnv *env, jclass, jlong address, jboolean power, jint ip, jint speed,
+                        jstring message, jobjectArray names, jintArray signals, jintArray flags)
+    {
+        const auto count = env->GetArrayLength(names);
+        if (count > AH_MAX_NETWORKS || env->GetArrayLength(flags) != count ||
+            env->GetArrayLength(signals) != count) return;
+        auto &state = *reinterpret_cast<Controls *>(address);
+        AH_Status status{};
+        status.wifi_on = power;
+        status.wifi_address = ip;
+        status.wifi_bitrate = speed;
+        HostDeviceService::Text(status.message, String(env, message));
+        jint levels[AH_MAX_NETWORKS], security[AH_MAX_NETWORKS];
+        env->GetIntArrayRegion(signals, 0, count, levels);
+        env->GetIntArrayRegion(flags, 0, count, security);
+        for (int i = 0; i < count; ++i)
+        {
+            if (env->PushLocalFrame(6) < 0) return;
+            auto name = String(env, static_cast<jstring>(env->GetObjectArrayElement(names, i)));
+            env->PopLocalFrame(nullptr);
+            if (name.empty() || name.size() > 32) continue;
+            auto &entry = status.network[status.networks++];
+            entry.id = HostDeviceService::Id("wifi:" + name);
+            entry.signal = std::clamp(levels[i], 0, 100);
+            entry.flags = security[i];
+            entry.ssid_bytes = name.size();
+            memcpy(entry.ssid, name.data(), name.size());
+            HostDeviceService::Text(entry.name, name);
+            if (entry.flags & AH_NET_ACTIVE)
+            {
+                status.wifi_connected = 1;
+                HostDeviceService::Text(status.wifi_name, name);
+            }
+        }
+        state.wireless.Publish(status);
+    }
+
     bool Bind(ANativeActivity *a, bool launch_fps)
     {
         auto *env = a->env;
         auto cls = env->GetObjectClass(a->clazz);
         const JNINativeMethod command{const_cast<char *>("command"),
             const_cast<char *>("(JLjava/lang/String;Ljava/lang/String;Z)V"), reinterpret_cast<void *>(Queue)};
-        if (env->RegisterNatives(cls, &command, 1) != JNI_OK) return false;
+        const JNINativeMethod methods[]{command,
+            {const_cast<char *>("publishWifi"), const_cast<char *>("(JZIILjava/lang/String;[Ljava/lang/String;[I[I)V"),
+             reinterpret_cast<void *>(Publish)}};
+        if (env->RegisterNatives(cls, methods, 2) != JNI_OK) return false;
         update = env->GetMethodID(cls, "update", "(Ljava/lang/String;Ljava/lang/String;Z)V");
         auto config = env->GetMethodID(cls, "configuration", "(Z)[Ljava/lang/String;");
         auto peer = env->GetFieldID(cls, "peer", "J");
         if (!config || !update || !peer) return false;
         env->SetLongField(a->clazz, peer, reinterpret_cast<jlong>(this));
         auto args = static_cast<jobjectArray>(env->CallObjectMethod(a->clazz, config, jboolean(launch_fps)));
-        if (!args || env->GetArrayLength(args) != 7) return false;
+        if (!args || env->GetArrayLength(args) != 10) return false;
         auto value = [&](int i) {
             return String(env, static_cast<jstring>(env->GetObjectArrayElement(args, i)));
         };
@@ -72,6 +115,10 @@ struct Controls
         auto_pause = value(4) == "true";
         shortcut = value(5) == "true";
         fps = value(6) == "true";
+        online = value(7) == "true";
+        lan = value(8) == "true";
+        wifi = value(9) == "true";
+        wireless.Enable(wifi);
         return !env->ExceptionCheck();
     }
 

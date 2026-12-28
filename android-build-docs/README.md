@@ -6,6 +6,12 @@ The first target is Android 16 on ARM64. Use the current `$HOME/Neo98` installat
 A **direct launch** starts a specific program in a prepared installation.
 A **desktop launch** opens the guest desktop so the user can choose a program.
 
+## Network
+
+[Internet, LAN and Windows Wi-Fi](../platform/android/README.md#network-menu)
+describe the switches and Android permissions. See [ADR 13](research/ADAPTERS.md#adr-13--ethernet-transport-and-windows-wireless-visibility)
+and the [socket and tray tests](execution/TRACKER.md#android-network-menu).
+
 ## Machine menu
 
 [Controls, keyboard and drives](../platform/android/README.md#machine-menu)

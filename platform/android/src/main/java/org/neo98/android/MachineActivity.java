@@ -18,6 +18,18 @@ public final class MachineActivity extends NativeActivity {
     private final Binder lifetime = new Binder();
     private SharedPreferences settings;
     private MachinePanel panel;
+    WirelessNetworks wireless;
+
+    private static native void publishWifi(long peer, boolean power, int ip, int speed,
+            String message, String[] names, int[] signals, int[] flags);
+
+    void publish(boolean power, int ip, int speed, String message, String[] names, int[] signals, int[] flags) {
+        if (peer != 0) publishWifi(peer, power, ip, speed, message, names, signals, flags);
+    }
+
+    void networkChanged() {
+        if (panel != null) panel.networkChanged();
+    }
 
     private static native void command(long peer, String action, String path, boolean flag);
 
@@ -25,6 +37,7 @@ public final class MachineActivity extends NativeActivity {
         settings = getSharedPreferences("controls", MODE_PRIVATE);
         super.onCreate(state);
         if (peer == 0) return; // Native smoke probes.
+        wireless = new WirelessNetworks(this);
         panel = new MachinePanel(this, settings);
         getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                 OnBackInvokedDispatcher.PRIORITY_DEFAULT, () -> send("open"));
@@ -39,7 +52,10 @@ public final class MachineActivity extends NativeActivity {
                 settings.getString("disc", ""), Boolean.toString(settings.getBoolean("readonly", false)),
                 Boolean.toString(settings.getBoolean("focus", true)),
                 Boolean.toString(settings.getBoolean("shortcut", true)),
-                Boolean.toString(settings.getBoolean("fps", launchFps))};
+                Boolean.toString(settings.getBoolean("fps", launchFps)),
+                Boolean.toString(settings.getBoolean("online", true)),
+                Boolean.toString(settings.getBoolean("lan", false)),
+                Boolean.toString(settings.getBoolean("wifi", false))};
     }
 
     void send(String action) { send(action, "", false); }
@@ -57,12 +73,31 @@ public final class MachineActivity extends NativeActivity {
                 extras.putInt("boot", value ? 2 : 1);
                 startActivity(new Intent(this, RestartActivity.class).putExtras(extras));
                 finish();
+            } else if (event.equals("wifiScan")) {
+                wireless.refresh(true);
+            } else if (event.equals("wifiSettings")) {
+                if (hasWindowFocus()) wireless.settings();
             } else if (event.equals("notice")) {
                 Toast.makeText(this, text, Toast.LENGTH_LONG).show();
             } else {
                 panel.update(event, text, value);
             }
         });
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (wireless != null) wireless.resume(settings.getBoolean("wifi", false));
+    }
+
+    @Override protected void onPause() {
+        if (wireless != null) wireless.pause();
+        super.onPause();
+    }
+
+    @Override public void onRequestPermissionsResult(int code, String[] names, int[] results) {
+        super.onRequestPermissionsResult(code, names, results);
+        if (wireless != null && code == WirelessNetworks.LOCATION) wireless.refresh(true);
     }
 
     @Override public void onWindowFocusChanged(boolean focused) {
@@ -74,6 +109,7 @@ public final class MachineActivity extends NativeActivity {
         boolean guest = peer != 0;
         peer = 0;
         if (panel != null) panel.close();
+        if (wireless != null) wireless.pause();
         super.onDestroy(); // NativeActivity has now joined the guest worker.
         // The guest runtime caches volumes and USER state for process life.
         if (guest && isFinishing()) Process.killProcess(Process.myPid());

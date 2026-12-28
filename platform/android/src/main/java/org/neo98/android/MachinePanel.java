@@ -31,6 +31,7 @@ final class MachinePanel extends Dialog {
     private boolean paused, exclusive, missingD, missingE, busy;
     private int tab;
     private LinearLayout frame, body;
+    private String adapter = "Checking…";
     private String message = "";
 
     MachinePanel(MachineActivity host, SharedPreferences settings) {
@@ -205,6 +206,8 @@ final class MachinePanel extends Dialog {
         if (tab == 0) {
             if (!message.isEmpty()) note(message);
             machine();
+        } else if (tab == 2) {
+            network();
         } else if (tab == 4) {
             option("Show FPS counter", "fps", "fps", host.launchFps);
         } else {
@@ -219,6 +222,31 @@ final class MachinePanel extends Dialog {
         done.setOnClickListener(v -> back());
         footer.addView(done, dp(108), -2);
         frame.addView(footer);
+    }
+
+    private TextView wirelessNote;
+
+    void networkChanged() {
+        if (tab == 2 && isShowing() && wirelessNote != null)
+            wirelessNote.setText(host.wireless.summary());
+    }
+
+    private void network() {
+        option("Internet connected", "online", "online", true);
+        option("Allow LAN connections", "lan", "lan", false);
+        note("LAN applies to new listening ports. Restart any running game server.");
+        CheckBox wifi = check("Wi-Fi in Windows", settings.getBoolean("wifi", false));
+        wifi.setOnCheckedChangeListener((v, enabled) -> {
+            settings.edit().putBoolean("wifi", enabled).apply();
+            host.send("wifi", "", enabled);
+            host.wireless.enable(enabled);
+        });
+        wirelessNote = label(host.wireless.summary(), false);
+        wirelessNote.setTextSize(14);
+        body.addView(wirelessNote);
+        note("Join or change networks in Android. Nearby Wi-Fi names require precise location access.");
+        button("Android Wi-Fi settings…", host.wireless::settings);
+        note("Network adapter: " + adapter);
     }
 
     private void machine() {
@@ -290,6 +318,11 @@ final class MachinePanel extends Dialog {
     }
 
     void update(String event, String text, boolean value) {
+        if (event.equals("adapter")) {
+            adapter = text;
+            if (isShowing() && tab == 2 && body != null) render();
+            return;
+        }
         if (event.equals("open")) {
             message = "";
             busy = false;

@@ -191,3 +191,28 @@ for the old activity process to exit via a binder death callback. Native
 teardown joins the worker before process exit. The relay passes a one-shot
 desktop boot selection. This costs a cold launch and avoids a runtime-wide
 reset contract across all hosts. See [the emulator and tablet results](../execution/TRACKER.md#android-machine-overlay).
+## ADR 13 · Ethernet transport and Windows wireless visibility
+
+The Network menu reuses LinuxHost's POSIX provider and the Mac's live
+SetOnline and SetListen policy. The Windows Ethernet device and Winsock
+use Android routing even when the Wi-Fi tray is absent. Safe Mode skips
+the network drivers. Use the Mac defaults. The IPv4 label follows the
+Mac's selection, preferring a gateway over another non-loopback interface.
+LAN opt-in affects future wildcard binds. Existing sockets keep their
+addresses and explicit binds follow the shared host rules.
+
+Expose the shared AH_WIFI device protocol through an Android-only
+HostDevices provider. Wait for Explorer before requesting the imported
+Windows utility. It draws the tray icon, sorted selection, strength,
+connection status and refresh command. Read scans only in the foreground
+when opted in. The Android activity publishes a bounded wireless snapshot.
+The provider retains a generation counter across removal. DeviceIoControl
+queues only an action number. The Android worker invokes Java after it
+returns from the translated guest pump. See A55 and A56.
+
+Android's [scan rules](https://developer.android.com/develop/connectivity/wifi/wifi-scan)
+require precise foreground location and enabled Location services. The
+[system Wi-Fi panel](https://developer.android.com/reference/android/provider/Settings.Panel#ACTION_WIFI)
+handles radio and association requests. The guest cannot change the whole
+tablet's configuration silently. Applications do not get saved wireless
+secrets. Check [the API 36 runs](../execution/TRACKER.md#android-network-menu).

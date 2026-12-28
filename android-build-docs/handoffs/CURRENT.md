@@ -194,3 +194,9 @@ confirmed that the three-finger tap works much better. Check foreground before i
 third fingertip. Both overlay checkboxes were off on the tablet before
 upgrade. The owner can also use Back. See the [touch regression](../execution/TRACKER.md#android-machine-overlay).
 The emulator is off with the normal selector restored.
+## Optical media · AVD
+
+[Read and remount](../execution/TRACKER.md#optical-media--bincue) passed
+for a data BIN/CUE. Windows read the file in Notepad. E is empty, the
+desktop selector is restored and the emulator is off. Audio tracks remain
+untested.

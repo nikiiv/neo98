@@ -837,7 +837,7 @@ touchscreen contacts opened the menu. Touch Pause, chip resume and Esc
 returned to Windows in PID 16903. See s9keys.png, s9pause.png, s9-three.png,
 s9ready.png and the PID logs. Test helper removed. **TODO** physical
 finger test, game capture release/reacquire with cover, physical SD/USB,
-CUE playback, live open-file refusal in Windows and busy DOS refusal.
+CD audio playback, live open-file refusal in Windows and busy DOS refusal.
 
 A53 **FAILED** on the initial build. The previous APK missed an injected 184 ms placement
 and an 800 ms hold. A fast 33 ms placement opened it. The first debug
@@ -858,3 +858,22 @@ preserved the registry SHA, launch selector and menu preferences. PID
 24433 opened Machine with a 183 ms placement and two-second hold injected
 as touchscreen fingers. See s9-held.png, s9-slow-touch.png, s9-after-chord.png
 and 24433.log. Removed the test helper. **PASSED** Owner confirmed the physical gesture feels much better.
+## Optical media · BIN/CUE
+
+**PASSED** API 36 ARM64 AVD on the gesture-fix APK. Open Machine,
+choose Mount image or folder and select Sample.cue in a shared test
+directory. Its FILE entry names "Sample Data.bin" BINARY, with TRACK 01
+MODE1/2352 and INDEX 01 00:00:00. Used a synthetic ISO 9660 directory,
+23 raw data sectors, test data at offset 16 and padding in place of
+physical-disc parity. No audio tracks. The fixture directory CUE98
+distinguishes this test from the earlier plain ISO.
+
+PID 2164 mounted the sheet at E. Explorer opened E:\CUE98 and Notepad
+read "Machine overlay" from PROOF.TXT (15 bytes). Closed Notepad and
+Explorer and confirmed Machine → Restart. PID 2659 automatically mounted
+the same sheet. E:\ contained Cue98. Eject reported CD-ROM ejected, E
+showed Empty and the saved disc path was empty. Guest shutdown flags=1
+code=0, stop status 0. Removed the two fixture files, restored the desktop
+selector and stopped the AVD. See build/android/menu/2164.log, 2659.log,
+cue-folder.png, cue-mounted.png, cue-text.png, cue-restored.png and
+cue-ejected.png. Mixed-mode audio playback is **TODO**.

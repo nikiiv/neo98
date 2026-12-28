@@ -572,3 +572,36 @@ screen edge, fractional movement and a new contact at another position.
 **IN PROGRESS** · Physical cover feel, tapping and held fire after capture.
 The tablet reports the attached cover's capture state. The motion replay
 used Android shell touchpad events. Await hands-on results.
+
+## Captured touchpad orientation
+
+2026-12-28 · **FAILED** A44. Owner reproduced swapped axes with the
+physical cover after A43. The injected swipes verified confinement and
+distance only. Tablet dumpsys input reports 1071 by 1763 for the cover,
+both axes 15 units/mm. The display is 2960 by 1848 with rotation 1.
+**PASSED** · The signed host regression covers all four directions after
+rotation. PID 11843 on the S9 recorded touchpad device 14 range 1071x1763.
+The owner then reported upward movement on an upward swipe. Two real
+upward strokes grouped with 170 ms idle separation gave +23,-268 and
++33,-238. API 36 ARM64 emulator PID 2172 acquired capture for the same
+axis build. A virtual touchpad swipe +54,+27 produced +31,+15 guest pixels
+at 640x480 on a 1080-wide picture. Its virtual device ID -1 has no pad
+ranges. Touchscreen gestures navigated to Quit and Yes. Exit status 2
+released capture. Restored the emulator selector and closed the AVD.
+
+## Captured touchpad gain
+
+2026-12-28 · **PASSED** A45. Doubled pad travel in exclusive games.
+The sanitized host test passed. 900 one-unit steps towards the top gave
+488 guest pixels on a 640x480 canvas stretched to 2360x1770. Each step
+produced zero or one pixel. In-place installation and cold start on S9 PID
+12628 passed. Android reported the activity as capture owner, ABSOLUTE
+mode and pointer alpha 0. Selector verified. APK SHA-256
+`c87c88f15300da56897b249f98371fbc70f36d99f9dd340c841b8963c0fb814e`.
+Physical cover PID 12628 reported the same 1071x1763 ranges. At 640x480,
+27 groups of motion separated by at least 170 ms included +701,+479 over
+82 packets and -455,-429 over 72. The relative path continued at the edge.
+Button down and up arrived at 508,236 with the same position, 101 ms apart.
+Flight switched to 1024x768x16 and displayed 55/s at 14:40:40. The owner
+had control throughout. Check subjective aiming and sustained fire with
+the owner. No additional automated tablet input after the restart.

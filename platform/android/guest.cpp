@@ -255,6 +255,8 @@ struct Guest
     int x = 0, y = 0;
     AndroidPointer::Motion pointer;
     AndroidPointer::Relative relative;
+    int pad_device = -1;
+    bool portrait_pad = false;
     bool steering = false;
     bool press_pending = false, release_pending = false;
     std::chrono::steady_clock::time_point next_button;
@@ -309,6 +311,41 @@ struct Guest
         }
     }
 
+    // Captured touchpads expose their sensor axes, unlike a screen-space
+    // mouse. Query the pad ranges once per device on the native worker.
+    bool PortraitPad(int id)
+    {
+        auto *vm = activity->vm;
+        JNIEnv *env = nullptr;
+        bool attach = vm->GetEnv(reinterpret_cast<void **>(&env), JNI_VERSION_1_6) == JNI_EDETACHED;
+        if (attach && vm->AttachCurrentThread(&env, nullptr) != JNI_OK) return false;
+        if (!env) return false;
+        float width = 0, height = 0;
+        if (env->PushLocalFrame(8) == JNI_OK)
+        {
+            auto deviceClass = env->FindClass("android/view/InputDevice");
+            auto getDevice = env->GetStaticMethodID(deviceClass, "getDevice", "(I)Landroid/view/InputDevice;");
+            auto device = env->CallStaticObjectMethod(deviceClass, getDevice, id);
+            if (device)
+            {
+                auto range = env->GetMethodID(deviceClass, "getMotionRange", "(II)Landroid/view/InputDevice$MotionRange;");
+                auto length = [&](int axis) {
+                    auto r = env->CallObjectMethod(device, range, axis, AINPUT_SOURCE_TOUCHPAD);
+                    if (!r) return 0.f;
+                    auto size = env->GetMethodID(env->GetObjectClass(r), "getRange", "()F");
+                    return env->CallFloatMethod(r, size);
+                };
+                width = length(AMOTION_EVENT_AXIS_X);
+                height = length(AMOTION_EVENT_AXIS_Y);
+            }
+            env->PopLocalFrame(nullptr);
+        }
+        if (attach) vm->DetachCurrentThread();
+        if (measure)
+            __android_log_print(ANDROID_LOG_INFO, "Neo98", "touchpad device=%d range=%gx%g", id, width, height);
+        return width > 0 && height > width;
+    }
+
     bool Captured(X86::Application &app, AInputEvent *event, int action, bool pad, const View &view)
     {
         if (!X86::Application::DinputMouseExclusive()) return true;
@@ -338,6 +375,12 @@ struct Guest
         // Track the first contact until lift. Extra fingers cancel a tap.
         if (pad)
         {
+            if (pad_device != id)
+            {
+                pad_device = id;
+                portrait_pad = PortraitPad(id);
+            }
+            relative.portrait_pad = portrait_pad;
             float px = AMotionEvent_getX(event, 0), py = AMotionEvent_getY(event, 0);
             if (action == AMOTION_EVENT_ACTION_DOWN)
                 relative.StartPad(px, py);

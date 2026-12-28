@@ -446,3 +446,22 @@ provided contact coordinates for the pad, so re-anchor every stroke.
 The S9 reported a capture owner in StarLancer, none at Home or on the
 Windows desktop, and the same owner after resume. The host edge regression
 passed. See [capture evidence](../execution/TRACKER.md#exclusive-game-pointer-capture).
+
+### A44 · Cover rotates exclusive motion · High · PASSED
+
+The owner moved right in the StarLancer menu on S9 PID 10207 and saw down.
+Moving up went right. Expect right and up respectively. Android reports
+portrait pad ranges on the landscape cover. The adapter assumed the
+reported device axes align with the screen. Read the device's pad ranges.
+Map vertical travel to X and negative horizontal travel to Y for portrait
+sensors in landscape. The signed regression passed. The S9 identified its
+cover and the owner could move up by swiping up. See the [axis test](../execution/TRACKER.md#captured-touchpad-orientation).
+
+### A45 · Short travel on the captured cover · Medium · PASSED
+
+Swipe the full height of the S9 cover from the bottom of the StarLancer
+menu. Expect to reach the top. The owner reached roughly the middle.
+The captured sensor reports shorter distances than the host view. Apply
+2× travel to captured pad deltas. Real cover motion in PID 12628 reached
+479 guest pixels on a 480-line screen. Verified fractional movement and
+button edges in [A45 verification](../execution/TRACKER.md#captured-touchpad-gain).

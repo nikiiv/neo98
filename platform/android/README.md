@@ -223,7 +223,9 @@ it directly, or hold and move to drag.
 When a game acquires the mouse exclusively through DirectInput, Neo98
 captures the pointer inside the focused game window. Android hides its
 arrow. The game draws its own cursor. Slide on the keyboard cover to steer,
-lift to reposition and tap briefly to click. Relative mouse movement keeps
+lift to reposition and tap briefly to click. The adapter rotates portrait
+pad axes for a landscape cover and doubles captured pad travel before
+scaling to the guest mode. Relative mouse movement keeps
 working at the edges. Home releases capture and returning to the game
 requests it again. The Windows desktop uses the normal Android arrow.
 

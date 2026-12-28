@@ -49,11 +49,12 @@ A41 and A42 include the original reproductions.
 ## Exclusive pointer capture on the Tab S9 Ultra
 
 [A43 capture and release PASSED](../execution/TRACKER.md#exclusive-game-pointer-capture).
-Desktop uses normal absolute mouse input. Game PID 10207 at handoff with
+Desktop uses normal absolute mouse input. Game PID 12628 at handoff with
 the original tablet selector restored. The owner is testing the cover.
-Leave tablet input to the owner. Physical feel and button behavior are
-IN PROGRESS. The last two swipes during automated testing were injected.
-Check the current Android capture owner with dumpsys input.
+Leave tablet input to the owner. The cover has a portrait sensor (A44).
+The new build rotates the pad and doubles its travel. See [A45 verification](../execution/TRACKER.md#captured-touchpad-gain).
+Physical stroke and click packets PASSED. Subjective tuning is IN PROGRESS. Check the current
+Android capture owner with dumpsys input.
 
 ## Local state
 

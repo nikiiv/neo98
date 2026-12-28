@@ -11,6 +11,7 @@ struct Relative
 {
     double remainder_x = 0, remainder_y = 0;
     double pad_x = 0, pad_y = 0;
+    bool portrait_pad = false;
     bool pad_contact = false;
     bool pad_tap = false;
 
@@ -42,7 +43,14 @@ struct Relative
     Step MovePad(double px, double py, int w, int h, int vw, int vh, int &x, int &y)
     {
         if (!pad_contact) return {};
-        auto delta = Move(px - pad_x, py - pad_y, w, h, vw, vh, x, y);
+        // A full cover stroke on the Tab S9 traverses about half the
+        // StarLancer menu at unit gain. Scale only raw pad travel.
+        constexpr double gain = 2.0;
+        const double dx = (px - pad_x) * gain, dy = (py - pad_y) * gain;
+        // A portrait digitizer mounted in a landscape cover reports right
+        // as +Y and down as -X. Rotate before scaling to the game picture.
+        auto delta = portrait_pad && vw > vh ? Move(dy, -dx, w, h, vw, vh, x, y)
+                                             : Move(dx, dy, w, h, vw, vh, x, y);
         pad_x = px;
         pad_y = py;
         if (delta.x || delta.y) pad_tap = false;

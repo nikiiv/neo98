@@ -92,11 +92,35 @@ int main()
     assert(delta.x == 4 && delta.y == -4 && x == 639 && y == 0);
     capture.StartPad(100, 100);
     delta = capture.MovePad(161, 84, 640, 480, 2560, 1920, x, y);
-    assert(delta.x == 15 && delta.y == -4 && !capture.EndPad());
+    assert(delta.x == 30 && delta.y == -8 && !capture.EndPad());
     capture.StartPad(800, 500);
     delta = capture.MovePad(800, 500, 640, 480, 2560, 1920, x, y);
     assert(!delta.x && !delta.y && capture.EndPad());
     capture.StartPad(5, 800);
     delta = capture.MovePad(8, 804, 640, 480, 2560, 1920, x, y);
-    assert(delta.x == 1 && delta.y == 1 && !capture.EndPad());
+    assert(delta.x == 2 && delta.y == 2 && !capture.EndPad());
+
+    // Tab S9 cover. Right increased raw Y and up increased raw X.
+    capture = {};
+    capture.portrait_pad = true;
+    capture.StartPad(420, 1030);
+    delta = capture.MovePad(420, 1070, 640, 480, 2560, 1920, x, y);
+    assert(delta.x == 20 && delta.y == 0);
+    delta = capture.MovePad(460, 1070, 640, 480, 2560, 1920, x, y);
+    assert(delta.x == 0 && delta.y == -20);
+    delta = capture.MovePad(420, 1030, 640, 480, 2560, 1920, x, y);
+    assert(delta.x == -20 && delta.y == 20);
+    assert(!capture.EndPad());
+
+    // A series of one-unit pad samples should cross the full title screen
+    // without jumps. A lift between contacts adds no extra movement.
+    capture.StartPad(100, 900);
+    int vertical = 0;
+    for (int raw = 101; raw <= 1000; ++raw)
+    {
+        delta = capture.MovePad(raw, 900, 640, 480, 2360, 1770, x, y);
+        assert(delta.x == 0 && (delta.y == 0 || delta.y == -1));
+        vertical += delta.y;
+    }
+    assert(vertical == -488 && !capture.EndPad());
 }

@@ -279,6 +279,11 @@ final class MachinePanel extends Dialog {
         rows.add(slider);
     }
 
+    private String hatLabel(GamepadState state) {
+        return "Use D-pad as buttons " + (state.baseButtons() + 1) + "–" + (state.baseButtons() + 4)
+                + " instead of the POV hat";
+    }
+
     private void gamepad() {
         Gamepad pad = host.pad;
         GamepadState s = pad.state;
@@ -301,8 +306,13 @@ final class MachinePanel extends Dialog {
         });
         note(s.flight ? "Left stick rolls and pitches. Right stick steers the rudder and adjusts throttle."
                 : "Left stick controls X/Y. Right stick controls Z/R.");
-        check("Also use LT and RT as buttons 11 and 12", s.triggerButtons)
-                .setOnCheckedChangeListener((v, on) -> pad.configure(pad.enabled, s.flight, on));
+        CheckBox triggers = check("Also use LT and RT as buttons 11 and 12", s.triggerButtons);
+        CheckBox hat = s.flight ? check(hatLabel(s), s.hatButtons) : null;
+        triggers.setOnCheckedChangeListener((v, on) -> {
+            pad.configure(pad.enabled, s.flight, on);
+            if (hat != null) hat.setText(hatLabel(s));
+        });
+        if (hat != null) hat.setOnCheckedChangeListener((v, on) -> pad.setHatButtons(on));
         button("Test input…", () -> {
             clearBody();
             pad.test(true);
@@ -317,7 +327,9 @@ final class MachinePanel extends Dialog {
         slider("Right dead zone", 0, 40, s.rightZone, value -> s.rightZone = value);
         slider("Trigger threshold", 10, 100, s.threshold, value -> s.threshold = value);
         note("Hold View + Menu for ½ second to open. LB/RB change tabs. D-pad moves or adjusts. A selects. B goes back.");
-        note("A/B/X/Y = 1–4, LB/RB = 5–6, View/Menu = 7–8, stick clicks = 9–10. D-pad controls the hat.");
+        note("A/B/X/Y = 1–4, LB/RB = 5–6, View/Menu = 7–8, stick clicks = 9–10.");
+        note(s.flight ? "Button order: Up, Right, Down, Left. Diagonals press two buttons together."
+                : "The D-pad controls the eight-way POV hat.");
         note("Reopen the game if it saved the previous layout.");
     }
 
@@ -329,11 +341,15 @@ final class MachinePanel extends Dialog {
                 new String[]{"Left X", "Left Y", "Right X", "Right Y", "LT", "RT"};
         for (int i = 0; i < 6; i++)
             text.append(String.format(java.util.Locale.US, "%-9s %5d\n", names[i], s.axes[i]));
-        text.append("\nPOV   ").append(s.pov == 65535 ? "Centered" : s.pov / 100 + "°").append("\n");
+        if (s.useHatButtons()) text.append("\nD-pad buttons\n");
+        else text.append("\nPOV   ").append(s.pov == 65535 ? "Centered" : s.pov / 100 + "°").append("\n");
         String[] buttons = {"A","B","X","Y","LB","RB","View","Menu","LS","RS","LT","RT"};
-        for (int i = 0; i < (s.triggerButtons ? 12 : 10); i++) {
+        String[] hat = {"Up", "Right", "Down", "Left"};
+        for (int i = 0; i < s.buttonCount(); i++) {
             if (i % 3 == 0) text.append('\n');
-            text.append(String.format(java.util.Locale.US, "%2d %-4s ", i+1, (s.buttons & (1<<i)) != 0 ? buttons[i] : "·"));
+            String name = i < s.baseButtons() ? buttons[i] : hat[i - s.baseButtons()];
+            text.append(String.format(java.util.Locale.US, "%2d %-5s ", i + 1,
+                    (s.buttons & (1 << i)) != 0 ? name : "·"));
         }
         monitor.setText(text);
     }

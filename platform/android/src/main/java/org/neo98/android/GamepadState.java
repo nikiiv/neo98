@@ -3,7 +3,7 @@ package org.neo98.android;
 
 // UI-thread mapping. The six WinMM axes are X, Y, Z, R, U, V.
 final class GamepadState {
-    boolean flight, triggerButtons;
+    boolean flight, triggerButtons, hatButtons;
     int leftZone = 12, rightZone = 12, threshold = 50;
     int buttons, pov = 65535;
     final int[] axes = new int[6];
@@ -15,6 +15,7 @@ final class GamepadState {
     void copySettings(GamepadState source) {
         flight = source.flight;
         triggerButtons = source.triggerButtons;
+        hatButtons = source.hatButtons;
         leftZone = source.leftZone;
         rightZone = source.rightZone;
         threshold = source.threshold;
@@ -30,6 +31,18 @@ final class GamepadState {
 
     private static int axis(double value) {
         return (int)Math.round(65535 * Math.max(0, Math.min(1, value)));
+    }
+
+    boolean useHatButtons() {
+        return flight && hatButtons;
+    }
+
+    int baseButtons() {
+        return triggerButtons ? 12 : 10;
+    }
+
+    int buttonCount() {
+        return baseButtons() + (useHatButtons() ? 4 : 0);
     }
 
     static int hat(int x, int y) {
@@ -50,7 +63,7 @@ final class GamepadState {
     }
 
     void map(long now, double x, double y, double rx, double ry,
-             double lt, double rt, int pressed, int direction) {
+             double lt, double rt, int pressed, int horizontal, int vertical) {
         advance(now);
         double left = scale(x, y, leftZone), right = scale(rx, ry, rightZone);
         rate = flight ? -ry * right : 0;
@@ -62,10 +75,16 @@ final class GamepadState {
         axes[5] = axis(rt);
         triggers = triggerButtons ? trigger(1024, lt) | trigger(2048, rt) : 0;
         buttons = pressed | triggers;
-        pov = direction;
+        if (useHatButtons()) {
+            // The shared driver reserves -1 for no POV, 65535 for a centered hat.
+            pov = -1;
+            int mask = (vertical < 0 ? 1 : vertical > 0 ? 4 : 0)
+                    | (horizontal > 0 ? 2 : horizontal < 0 ? 8 : 0);
+            buttons |= mask << baseButtons();
+        } else pov = hat(horizontal, vertical);
     }
 
     void release(long now) {
-        map(now, 0, 0, 0, 0, 0, 0, 0, 65535);
+        map(now, 0, 0, 0, 0, 0, 0, 0, 0, 0);
     }
 }

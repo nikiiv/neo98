@@ -214,10 +214,18 @@ Windows 98 installation. Use **Gamepad → Test input…** for all controls.
 | Z | Right stick horizontal | Throttle, right stick up increases it |
 | R | Right stick vertical | Rudder, right stick horizontal |
 | U / V | LT / RT | LT / RT |
-| Hat | Eight-way D-pad | Eight-way D-pad |
+| Hat | Eight-way D-pad | Eight-way D-pad or four extra buttons |
 | 1–4, 5–6 | A, B, X, Y, LB, RB | Same |
 | 7–8, 9–10 | View, Menu, left and right stick clicks | Same |
 | 11–12 | Optional LT and RT, off by default | Optional LT and RT, on by default |
+
+For a joystick game that only takes buttons, switch to **Flight Stick**
+and check **Use D-pad as buttons**. Windows then reports zero POV hats.
+With LT and RT as buttons, Up, Right, Down and Left are **13, 14, 15, 16**.
+Clear the trigger checkbox and they become **11, 12, 13, 14**. The D-pad
+label updates to match. Diagonals press two buttons together. **Test input…**
+shows the numbers. The setting is saved for Flight Stick and starts off.
+Gamepad always uses its eight-way hat. Menu navigation works in both layouts.
 
 The profile button switches immediately for the whole machine. Throttle
 starts at idle each boot. Full deflection takes two seconds from idle to

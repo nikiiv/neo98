@@ -44,6 +44,7 @@ final class Gamepad implements InputManager.InputDeviceListener {
         state.leftZone = settings.getInt("padLeft", 12);
         state.rightZone = settings.getInt("padRight", 12);
         state.threshold = settings.getInt("padThreshold", 50);
+        state.hatButtons = settings.getBoolean("stickHatButtons", false);
         state.triggerButtons = settings.getBoolean(triggerKey(), state.flight);
         reconnect();
     }
@@ -60,6 +61,12 @@ final class Gamepad implements InputManager.InputDeviceListener {
         } else state.triggerButtons = triggers;
         settings.edit().putBoolean("padEnabled", show).putBoolean("padFlight", flight)
                 .putBoolean(triggerKey(), state.triggerButtons).apply();
+        release();
+    }
+
+    void setHatButtons(boolean on) {
+        state.hatButtons = on;
+        settings.edit().putBoolean("stickHatButtons", on).apply();
         release();
     }
 
@@ -187,7 +194,7 @@ final class Gamepad implements InputManager.InputDeviceListener {
         GamepadState target = display();
         long now = SystemClock.uptimeMillis();
         target.map(now, x, y, rx, ry, digitalLeft ? 1 : lt,
-                digitalRight ? 1 : rt, keys, GamepadState.hat(horizontal(), vertical()));
+                digitalRight ? 1 : rt, keys, horizontal(), vertical());
         if (target.flight && target.advance(now))
             schedule();
         output();

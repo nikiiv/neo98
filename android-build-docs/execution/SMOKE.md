@@ -92,3 +92,15 @@ guest PID and whether the events were physical or injected.
    sweep the throttle. Record controls, responsiveness, FPS, disconnect
    behavior and screenshots during combat. Leave Mission, quit to Windows
    and perform a normal shutdown. Retain the guest stop line.
+
+### Flight Stick D-pad buttons
+
+Open the Gamepad tab. Flight Stick starts with the eight-way hat. Check
+**Use D-pad as buttons** and verify Up, Right, Down, Left report 13–16 in
+Test input. Hold up-left and both triggers. Expect 11, 12, 13 and 16
+simultaneously. Return with B. Clear the LT/RT button option and check the
+range becomes 11–14. Up-right now means 11+12. Check D-pad navigation
+outside Test input and confirm zero additional presses reach Windows when
+leaving the panel. Reopen a guest probe after each layout change. Verify
+six axes, zero POVs and the expected 14 or 16 buttons in DirectInput. Switch
+to Gamepad and verify a single POV again.

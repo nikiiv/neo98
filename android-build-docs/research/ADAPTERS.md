@@ -242,3 +242,10 @@ See A58. A single Android OEM identifier lets the guest remove the slot
 on explicit disable without deleting an existing custom joystick. The ABI
 layout is unchanged. Android pairs devices and supplies normalized inputs.
 Each profile keeps its own trigger-button preference.
+
+Flight Stick optionally converts the D-pad to four buttons, clockwise
+from Up. The virtual device reports no POV in that layout. Diagonal
+input holds two buttons, so a four-way binding works at diagonals too.
+Append the controls after the active buttons, giving the guest 14 or 16
+contiguous buttons. The trigger checkbox updates the displayed range.
+The D-pad continues to navigate the dialog from the Android event.

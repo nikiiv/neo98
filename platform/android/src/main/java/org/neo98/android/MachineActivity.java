@@ -24,7 +24,7 @@ public final class MachineActivity extends NativeActivity {
             int buttons, int pov, int pressed, int[] axes);
 
     void publish(GamepadState state, boolean enabled) {
-        if (peer != 0) publishPad(peer, enabled, state.flight, state.triggerButtons ? 12 : 10,
+        if (peer != 0) publishPad(peer, enabled, state.flight, state.buttonCount(),
                 state.pov, state.buttons, state.axes);
     }
 

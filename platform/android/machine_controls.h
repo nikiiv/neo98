@@ -95,7 +95,8 @@ struct Controls
         AH_Joystick pad{};
         if (enabled)
         {
-            if (env->GetArrayLength(axes) != 6 || (buttons != 10 && buttons != 12)) return;
+            const bool hat_buttons = flight && (buttons == 14 || buttons == 16);
+            if (env->GetArrayLength(axes) != 6 || (!hat_buttons && buttons != 10 && buttons != 12)) return;
             jint values[6];
             env->GetIntArrayRegion(axes, 0, 6, values);
             pad.id = 1;

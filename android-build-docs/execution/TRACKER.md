@@ -1105,3 +1105,41 @@ host-device claim cases passed. Linux execution remains **DEFERRED**.
     java -ea -cp build/android/menu org.neo98.android.TestAndroidGamepad
     clang++ -std=c++20 -Wall -Wextra tools/test_android_network.cpp -o build/android/menu/network-pad
     build/android/menu/network-pad
+
+## Flight Stick D-pad buttons
+
+**PASSED** The optional layout is off by default. Windows and Android
+verification are below. The physical button check is pending.
+See the [layout](../../platform/android/README.md#gamepad-menu) and
+[repeatable checks](SMOKE.md#flight-stick-d-pad-buttons).
+
+**PASSED** Offline ARM64 debug build and host state/provider assertions
+after A61. AVD Windows PID 7139 entered Test input using a virtual Xbox
+pad. A + LT + RT + up-left lit 1, 11, 12, 13 and 16. B returned to settings.
+PID 7330 cold launched. DirectInput type 0x304, six axes, sixteen buttons,
+zero hat objects. Up-right + A + LT + RT returned mask 15361. Down-left
+gave 49152, Down alone 16384, release zero. WinMM capability flags 15,
+neutral POV 65535. See hat-preview.png, hat-check.png and 7330.log.
+
+**PASSED** Cleared digital triggers and the label changed to 11–14
+(hat-14.png). The initial harness sent inputs after the guest
+exited and checked the previous log, A62. PID 7667 repeated the input
+after a cold launch. DirectInput 6/14/0. Up-right + A returned 3073. Releasing A
+left 3072. Down-left returned 12288, Down 4096 and release zero. LT/RT
+still produced 56540 on both analog axes. See 7667.log.
+
+**PASSED** Tablet in-place install after the owner released the S9.
+The closed guest registry, settings and desktop selector matched across
+installation. PID 17699 showed the paired Xbox Wireless Controller, Flight
+Stick and digital triggers active. Enabled D-pad buttons 13–16, verified
+all three preferences and opened Test input at rest (s9-hat-preview.png).
+Owner reported the earlier build seemed to work. A physical button press
+with the new setting remains **IN PROGRESS**.
+
+**PASSED** PID 7758 opened the menu with View+Menu, used LB, switched
+to Gamepad and closed it with B. No hat checkbox appeared there. The saved
+Flight Stick choice remained enabled. PID 7958 cold started with DirectInput
+0x404, six axes, ten buttons, one POV. A + up-right gave mask 1 and POV
+4500, down-left gave 22500 and release 65535. See hat-pad-back.png and
+7958.log. The dedicated emulator is idle. Restored its original launcher,
+removed the disposable fixture and cleared only the test pad preferences.

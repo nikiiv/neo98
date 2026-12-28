@@ -246,3 +246,15 @@ the game and switch back to Gamepad. See the [guest and device runs](../executio
 and open A60 in the [issue log](../issues/ISSUES.md). The Windows Test
 property page shows only X/Y on the AVD. DirectInput polling and WinMM
 returned all controls. The physical Bluetooth check is BLOCKED on pairing.
+
+## Flight Stick D-pad buttons
+
+S9 owner released the tablet for the update. The new APK opened the existing
+desktop in PID 17699 with the paired Xbox Wireless Controller selected.
+Flight Stick, LT/RT buttons and D-pad buttons are on. Left the tablet in
+Test input for the owner. Check the current guest state before any work.
+The latest [controller evidence](../execution/TRACKER.md#flight-stick-d-pad-buttons)
+supersedes the previous S9 state. The remaining check is physical presses
+and diagonals on the paired controller. Use Gamepad → Test input. Up-right
+should light 13 and 14 and releasing should clear both. B returns to the
+settings. Reopen games after changing the Windows button count.

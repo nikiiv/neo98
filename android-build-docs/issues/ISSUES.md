@@ -693,3 +693,21 @@ Acquiring in a guest window and polling returned X/Y/Z/R/U/V of
 in-game controls were usable. Investigate the controls created by the
 Windows property sheet and their painting. Recheck both profiles before
 closing. Android Test input provides a live view of all mapped controls.
+
+### A61 · Joystick regression test used the old direction argument · Low · PASSED
+
+After switching the mapper to horizontal and vertical values, compile
+tools/TestAndroidGamepad.java. Expected every call to use the new signature.
+One trigger hysteresis test still passed the old POV value 0. javac rejected
+the missing argument. Pass X=0 and Y=−1 for North. Java compilation and
+execution with assertions enabled passed, including all eight directions
+in both button layouts, release, simultaneous controls and profile changes.
+
+### A62 · Layout test checked the preceding process · Low · PASSED
+
+Run the 16 → 14 or 14 → Gamepad layout check. The guest probe enumerates
+once. Expect the new caps and live input in a new process. A harness
+omission sent events after exit and read the earlier PID (7407 and 7758).
+Cold-launch the probe first and bind the log assertions to the new PID.
+PID 7667 reported 6/14/0 with mask 3073. PID 7958 reported 6/10/1, mask
+1 and POV 4500. See the Flight Stick D-pad entry in the tracker.

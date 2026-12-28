@@ -605,3 +605,21 @@ Button down and up arrived at 508,236 with the same position, 101 ms apart.
 Flight switched to 1024x768x16 and displayed 55/s at 14:40:40. The owner
 had control throughout. Check subjective aiming and sustained fire with
 the owner. No additional automated tablet input after the restart.
+## Tablet desktop startup
+
+2026-12-28 · **PASSED** Owner confirmed natural cover movement in the
+A45 build. The direct game session PID 12628 ended at 14:42:36 with
+status 2 and empty error. Replaced only the user 0 private launch selector
+with desktop, blank arguments, 60, measure, blank display override and fps.
+Cold launch PID 13642 logged desktop mode and FEX. Explorer displayed
+StarLancer at 1024x768x32 and Android reported no capture owner. See
+desktop-default.png and 13642.log in build/android/tab-s9.
+**PASSED** · Same-session exit on the API 36 ARM64 AVD. The AVD still
+reported a direct selector after cold boot. Restored its saved desktop
+file again with sync before testing. PID 2160 opened the desktop. Two
+taps on the shortcut launched the title. Android reported the activity
+as pointer capture owner. Quit and Yes returned to the desktop under PID
+2160. Capture released. Start opened on the same desktop. Local evidence
+in build/android/pointer-avd includes 2160.log, desktop-cycle-start.png,
+desktop-cycle-launched.png, cycle-confirm-7.png and cycle-back-desktop.png.
+The S9 owner was using Control Panel during this separate regression.

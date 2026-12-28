@@ -13,7 +13,7 @@ and [decisions](../research/ADAPTERS.md). A29 and A30 PASSED.
 
 [Timed combat PASSED](../execution/TRACKER.md#galaxy-tab-s9-ultra) on Adreno 740
 with FEX and Vulkan. PID 23138 exited from the guest. PID 30207 cold
-started and reached the menu. The tablet selector is direct launch with
+started and reached the menu. This run used direct launch with
 measurement enabled. Check process state before staging or switching targets.
 Timed flight posts averaged 59.63/s over 110 seconds. A31 still applies.
 The owner ended the previous Mali tablet work. See A37 and A38.
@@ -38,7 +38,7 @@ verification](../execution/TRACKER.md#android-on-screen-frame-rates).
 ## Tab S9 Ultra · DirectInput and idle display
 
 [Input and display PASSED](../execution/TRACKER.md#relative-input-and-foreground-display)
-on the attached tablet. The debug installation still uses direct game
+on the attached tablet. This test used direct game
 launch with measurement and FPS enabled. Check focus and guest status
 before input or changing launch modes. In an exclusive title swipe to steer,
 lift and tap to click at the game cursor. Mouse motion remains absolute for
@@ -49,12 +49,18 @@ A41 and A42 include the original reproductions.
 ## Exclusive pointer capture on the Tab S9 Ultra
 
 [A43 capture and release PASSED](../execution/TRACKER.md#exclusive-game-pointer-capture).
-Desktop uses normal absolute mouse input. Game PID 12628 at handoff with
-the original tablet selector restored. The owner is testing the cover.
+Desktop uses normal absolute mouse input. Game PID 12628 used the direct selector. The owner confirmed natural travel.
 Leave tablet input to the owner. The cover has a portrait sensor (A44).
 The new build rotates the pad and doubles its travel. See [A45 verification](../execution/TRACKER.md#captured-touchpad-gain).
-Physical stroke and click packets PASSED. Subjective tuning is IN PROGRESS. Check the current
+Physical stroke and click packets PASSED. Owner feedback PASSED. Check the current
 Android capture owner with dumpsys input.
+
+## Tab S9 Ultra · Boot to Windows
+
+The owner selected desktop startup. PID 13642 reached Explorer at 1024×768
+with pointer capture released. Launch the game from the StarLancer shortcut.
+Keep the tablet in desktop mode. FPS, measurement and refresh settings stay
+enabled. [The AVD verified normal game exit to the same desktop](../execution/TRACKER.md#tablet-desktop-startup). The owner is using the tablet. Check focus before assuming control.
 
 ## Local state
 

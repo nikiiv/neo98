@@ -184,8 +184,9 @@ Repeat after a cold launch to check that the DOS box starts cleanly.
 
 ## Fullscreen games
 
-A direct launch resolves the working directory on private C. The installed
-desktop shortcut launches the same program in a child process. Give the
+A direct launch resolves the working directory on private C. To keep Windows running after quitting a game, select
+`desktop` and double-click the installed shortcut. Explorer starts the
+game as a child. Direct launch makes the game the session's main process. Give the
 guest its normal program exit before restarting the debug process.
 
 ```sh

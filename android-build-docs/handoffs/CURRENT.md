@@ -78,13 +78,13 @@ The desktop starts fullscreen with both edges available for taps. Swipe
 from an edge to reveal Android controls. See A48 for the separate AVD
 override test. The test emulator has been shut down.
 
-## Samsung Alt+F4 · A25 IN PROGRESS
+## Samsung Alt+F4 · A25 DEFERRED
 
 The tablet reserves Alt+F4, including with a focused immersive window.
 On the stock emulator left and right Alt+F4 closed My Computer in the
 same desktop session. [A25 details](../execution/TRACKER.md#guest-altf4).
 Do not treat activity destruction as a Windows exit shortcut. It can also
-be caused by a configuration change. The tablet user reported the issue.
+be caused by a configuration change. The owner deferred further changes. Use the guest window close button.
 
 ## Local state
 

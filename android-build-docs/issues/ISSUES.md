@@ -222,7 +222,7 @@ value 7. Moving the store after unmap then failed on PID 6900. The probe now
 preserves the brand in ESI without a scratch page after teardown. PID 6949
 reported both results, read-only fault, alias checks and native probes PASS.
 
-### A25 · Host takes Alt+F4 before guest dispatch · High · IN PROGRESS
+### A25 · Host takes Alt+F4 before guest dispatch · High · DEFERRED
 
 Send Alt+F4 via adb keycombination after triangle launch. PID 20007 stopped
 with status 1 and two windows. Expected exited status 2. Two title-bar taps
@@ -237,6 +237,8 @@ The tablet dumpsys input registers KEYCODE_F4 plus modifier 2 as gesture
 1106, allowCaptureByFocusedWindow=false. The focused NativeActivity
 cannot process a shortcut consumed before its queue. Hardware scope and
 platform support for earlier key filtering require investigation.
+The owner deferred further work. Use the Windows title-bar close button
+or the program's Exit command on the tablet.
 
 ### A26 · External Glide test00 imports · Medium · PASSED
 

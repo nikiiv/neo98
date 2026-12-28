@@ -78,6 +78,14 @@ The desktop starts fullscreen with both edges available for taps. Swipe
 from an edge to reveal Android controls. See A48 for the separate AVD
 override test. The test emulator has been shut down.
 
+## Samsung Alt+F4 · A25 IN PROGRESS
+
+The tablet reserves Alt+F4, including with a focused immersive window.
+On the stock emulator left and right Alt+F4 closed My Computer in the
+same desktop session. [A25 details](../execution/TRACKER.md#guest-altf4).
+Do not treat activity destruction as a Windows exit shortcut. It can also
+be caused by a configuration change. The tablet user reported the issue.
+
 ## Local state
 
 Work only on the sibling Android branch. The private import verified 4224
@@ -105,7 +113,7 @@ Build and validation instructions live in platform/android/README.md.
    the same revision. Repeat against the ARM64 Mac AVD over private ADB.
    Keep the installation on the devices. BLOCKED A22 needs a desktop
    graphics device visible to the test process for the scene comparisons.
-3. DEFERRED hardware five minutes A31, USB shortcut A25, 16 KiB page
+3. DEFERRED hardware five minutes A31, 16 KiB page
    validation, save-state support A16 and concurrent DOS slots. Timed
    combat without extending the round met the owner's functional goal.
    Preserve focus and process checks when sending input. ADB simulated

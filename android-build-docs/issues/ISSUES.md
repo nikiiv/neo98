@@ -222,12 +222,21 @@ value 7. Moving the store after unmap then failed on PID 6900. The probe now
 preserves the brand in ESI without a scratch page after teardown. PID 6949
 reported both results, read-only fault, alias checks and native probes PASS.
 
-### A25 · External window exit on phone · Medium · DEFERRED
+### A25 · Host takes Alt+F4 before guest dispatch · High · IN PROGRESS
 
 Send Alt+F4 via adb keycombination after triangle launch. PID 20007 stopped
 with status 1 and two windows. Expected exited status 2. Two title-bar taps
 on separate reruns produced normal process exits. Check modifier dispatch,
 focus and surface teardown before relying on that shortcut.
+
+2026-12-28 · Owner reproduced on Tab S9 Ultra. Open Explorer, use the
+cover Alt+F4. Expected the active guest window to close. Android removed the
+whole task (wm_finish_activity remove-by-pid at 15:16:24 and 15:16:50,
+tasks 88 and 90). PID 20905 logged guest stop status 1 with 83 windows.
+The tablet dumpsys input registers KEYCODE_F4 plus modifier 2 as gesture
+1106, allowCaptureByFocusedWindow=false. The focused NativeActivity
+cannot process a shortcut consumed before its queue. Hardware scope and
+platform support for earlier key filtering require investigation.
 
 ### A26 · External Glide test00 imports · Medium · PASSED
 

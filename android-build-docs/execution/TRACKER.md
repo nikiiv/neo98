@@ -693,3 +693,14 @@ The swipe also generated a left drag from 751,0 to 751,120. Opening and
 closing My Computer restored Start (imm-after-close.png). Windows shutdown
 returned status 0. Restored the saved selector, size and free rotation and
 closed the emulator.
+
+## Guest Alt+F4
+
+2026-12-28 · **IN PROGRESS** A25. API 36 AVD desktop PID 2135. Open My
+Computer, run adb shell input keycombination -t 200 KEYCODE_ALT_LEFT
+KEYCODE_F4. Explorer desktop remained in front. Reopened My Computer and
+repeated with KEYCODE_ALT_RIGHT. Desktop survived and Start opened in PID
+2135. See altf4-baseline.png, alt-zero.png, alt2-window.png, altf4-right.png
+and imm-after-close.png in build/android/pointer-avd. The Samsung tablet
+registered a reserved close gesture and removed both host tasks during
+the reported shortcut tests. See [A25](../issues/ISSUES.md#a25--host-takes-altf4-before-guest-dispatch--high--in-progress).

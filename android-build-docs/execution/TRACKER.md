@@ -982,6 +982,8 @@ settings using the same profile at each cold launch.
 * **PASSED** S9 guest PID 31001 shutdown status 0. install -r kept
   registry SHA-256, desktop selector and controls. PID 5516 showed Network,
   a LAN IPv4 address, Internet connected, both optional switches off.
-  See s9-net-tab.png and 5516.log. **TODO** physical multi-SSID scan after
-  owner grants precise location and a peer game across a physical LAN.
-  Android owns joining networks and key entry.
+  See s9-net-tab.png and 5516.log. Android handles joining networks
+  and entering credentials.
+* **PASSED** Owner-reported S9 Wi-Fi smoke test. The owner granted the
+  requested permission and reported that Wi-Fi in Windows appeared to work.
+  **TODO** Verify multiple distinct SSIDs and a game with a physical LAN peer.

@@ -838,3 +838,23 @@ returned to Windows in PID 16903. See s9keys.png, s9pause.png, s9-three.png,
 s9ready.png and the PID logs. Test helper removed. **TODO** physical
 finger test, game capture release/reacquire with cover, physical SD/USB,
 CUE playback, live open-file refusal in Windows and busy DOS refusal.
+
+A53 **FAILED** on the initial build. The previous APK missed an injected 184 ms placement
+and an 800 ms hold. A fast 33 ms placement opened it. The first debug
+fix opened at the third contact while the fingers were still down, with
+two extra guest click pairs on slow rolls. See slow-old.png, fast-old.png,
+stagger-new.png and 2447.log in build/android/menu.
+**PASSED** A53. API 36 PID 3307, desktop measurement mode, Android
+touchscreen events, 3 contacts, first finger up first. Recorded time to
+finger three was 32–404 ms. Held for 23–2000 ms. 11 openings and zero
+guest button transitions before the ordinary pointer test. Checked the
+paused flag 400 ms into the 2 s hold and again after lift. A two-finger
+hold left Windows running. A tap and a double tap sent exactly three
+button pairs and opened My Computer. See 3307.log and double-normal.png.
+Windows shut down with status 0. Restored desktop selector and stopped AVD.
+
+**PASSED** Tab upgrade after PID 16903 shutdown status 0. install -r
+preserved the registry SHA, launch selector and menu preferences. PID
+24433 opened Machine with a 183 ms placement and two-second hold injected
+as touchscreen fingers. See s9-held.png, s9-slow-touch.png, s9-after-chord.png
+and 24433.log. Removed the test helper. **PASSED** Owner confirmed the physical gesture feels much better.

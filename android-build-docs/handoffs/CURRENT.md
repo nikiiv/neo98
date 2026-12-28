@@ -187,3 +187,10 @@ restoring the desktop selector, display settings and Internal D, with E
 empty. Test fixture media removed. See [the overlay verification](../execution/TRACKER.md#android-machine-overlay)
 for pending manual checks and [ADR 12](../research/ADAPTERS.md#adr-12--android-machine-controls-and-guest-lifetime)
 before changing restart. Do not reuse session providers across boots.
+## Three-finger reliability · A53
+
+The updated S9 is on the desktop, PID 24433 at verification. The owner
+confirmed that the three-finger tap works much better. Check foreground before interacting. The menu opens on the
+third fingertip. Both overlay checkboxes were off on the tablet before
+upgrade. The owner can also use Back. See the [touch regression](../execution/TRACKER.md#android-machine-overlay).
+The emulator is off with the normal selector restored.

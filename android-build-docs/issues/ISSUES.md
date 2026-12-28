@@ -568,3 +568,25 @@ a remembered read-only test folder on D, 4815 → 4940 entered safe mode
 and 4940 → 5080 entered normal Explorer. See the PID logs, safe3.png,
 drives2.png, dfile3.png. Keeping the session globals confined to one boot
 also avoids changing safe-mode behavior for the other hosts.
+### A53 · Three-finger menu tap drops staggered contacts · High · PASSED
+
+The tablet owner got the menu only once per four to six attempts. Tap
+with three fingers and vary both the time between contacts and the time
+before lifting. Expected one menu and no click. Guest::Gesture required
+three contacts in 100 ms and the last lift by 450 ms. The latter also
+compared pointer index zero with the first contact after other fingers
+become index zero. Check staggered placement, held touches, release order,
+guest button events and ordinary taps on the dedicated Android 16 AVD.
+On the first fix, emulator PID 2447 opened Machine in 11/11 injected
+trials. Waiting 125 or 200 ms before placing finger two also sent a desktop
+button pair. TickButton committed a stationary desktop hold at 100 ms.
+Verify the same trace after extending only the stationary desktop threshold,
+including normal clicks, a double tap and a two-finger touch.
+**PASSED** Open on the third simultaneous touchscreen finger, release
+pending guest input on finger two and consume the rest of the gesture.
+The desktop commits a stationary single finger after 300 ms. Lifting or
+dragging still acts immediately. Retain the game's 150 ms steering delay.
+API 36 PID 3307 recorded 11 opens and no guest button transitions during
+those chords, including a 404 ms roll and a two-second hold. Single and
+double taps produced three click pairs. Tab PID 24433 showed Machine before
+lift with a staggered injected tap. The owner confirmed improved physical tap recognition on the S9.

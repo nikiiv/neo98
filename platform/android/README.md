@@ -86,8 +86,8 @@ use on the setup screen. Storage permission may need to be granted again.
 
 ### Machine menu
 
-Tap with **three fingers** anywhere in Windows. Put all three fingers down
-within 100 ms and lift promptly. Android Back and **Ctrl+Alt+M** also open
+Touch Windows with **three fingers**. The menu opens when the third
+finger touches the screen. Lift at your own pace. Android Back and **Ctrl+Alt+M** also open
 the menu. Clear the shortcut checkbox to give that combination to Windows.
 Use the arrow keys to switch tabs or move between rows, Enter to activate,
 and Esc, Back or Close to dismiss. Scroll to reach the drives and power

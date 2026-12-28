@@ -275,11 +275,7 @@ struct Guest
     AndroidMachine::Controls controls;
     bool focused = true, ignore_mouse = false;
     int reboot = 0;
-    int64_t first_touch = 0;
-    unsigned fingers = 0;
-    bool chord = false;
-    bool triple = false;
-    double contact_x = 0, contact_y = 0;
+    bool multi_touch = false;
     bool pending_position = false;
     int pending_x = 0, pending_y = 0;
     PointerCapture capture;
@@ -481,54 +477,26 @@ struct Guest
         controls.Notify(activity, "open", X86::Application::DinputMouseExclusive() && !controls.released ? "captured" : "", controls.manual);
     }
 
-    // Only the touchscreen can invoke this chord. Captured covers and
-    // external mice have their own multi-touch and button protocols.
+    // Android can reorder pointer indices when fingers lift. Recognize
+    // the chord on contact and consume the rest of the gesture until UP.
     bool Gesture(X86::Application &app, AInputEvent *event, int action)
     {
-        if ((AInputEvent_getSource(event) & AINPUT_SOURCE_TOUCHSCREEN) != AINPUT_SOURCE_TOUCHSCREEN ||
-            AMotionEvent_getToolType(event, 0) != AMOTION_EVENT_TOOL_TYPE_FINGER) return false;
-        int64_t time = AMotionEvent_getEventTime(event);
-        size_t count = AMotionEvent_getPointerCount(event);
-        if (action == AMOTION_EVENT_ACTION_DOWN)
-        {
-            first_touch = time;
-            contact_x = AMotionEvent_getX(event, 0);
-            contact_y = AMotionEvent_getY(event, 0);
-            fingers = 1;
-            chord = true;
-            triple = false;
+        if ((AInputEvent_getSource(event) & AINPUT_SOURCE_TOUCHSCREEN) != AINPUT_SOURCE_TOUCHSCREEN)
             return false;
-        }
-        if (action == AMOTION_EVENT_ACTION_CANCEL)
-        {
-            fingers = 0;
-            chord = triple = false;
-            ReleasePointer(app);
-            return true;
-        }
+        if (action == AMOTION_EVENT_ACTION_DOWN) multi_touch = false;
         if (action == AMOTION_EVENT_ACTION_POINTER_DOWN)
         {
-            fingers = count;
-            if (count == 2 && chord && time - first_touch <= 100000000)
-                ReleasePointer(app);
-            if (count == 3 && chord && time - first_touch <= 100000000) triple = true;
-            if (count > 3) triple = false;
+            const size_t count = AMotionEvent_getPointerCount(event);
+            for (size_t i = 0; i < count; ++i)
+                if (AMotionEvent_getToolType(event, i) != AMOTION_EVENT_TOOL_TYPE_FINGER)
+                    return multi_touch;
+            if (!multi_touch) ReleasePointer(app);
+            multi_touch = true;
+            if (count == 3) OpenMenu(app);
         }
-        if (fingers < 2)
-        {
-            if (action == AMOTION_EVENT_ACTION_UP) fingers = 0;
-            return false;
-        }
-        if (std::abs(AMotionEvent_getX(event, 0) - contact_x) > 48 ||
-            std::abs(AMotionEvent_getY(event, 0) - contact_y) > 48)
-            triple = chord = false;
-        if (action == AMOTION_EVENT_ACTION_UP)
-        {
-            if (triple && time - first_touch <= 450000000) OpenMenu(app);
-            ReleasePointer(app);
-            fingers = 0;
-            chord = triple = false;
-        }
+        if (!multi_touch) return false;
+        if (action == AMOTION_EVENT_ACTION_UP || action == AMOTION_EVENT_ACTION_CANCEL)
+            multi_touch = false;
         return true;
     }
 
@@ -564,7 +532,7 @@ struct Guest
         }
         if (AInputEvent_getType(event) != AINPUT_EVENT_TYPE_MOTION) return false;
         int action = AMotionEvent_getAction(event) & AMOTION_EVENT_ACTION_MASK;
-        if (AMotionEvent_getPointerCount(event) && Gesture(app, event, action)) return true;
+        if (Gesture(app, event, action)) return true;
         if (action == AMOTION_EVENT_ACTION_CANCEL)
         {
             ReleasePointer(app);
@@ -622,7 +590,10 @@ struct Guest
             press_pending = true;
             release_pending = false;
             steering = exclusive && !mouse;
-            next_button = std::chrono::steady_clock::now() + std::chrono::milliseconds(steering ? 150 : (mouse ? 40 : 100));
+            // Leave time for a second finger before a stationary desktop
+            // hold clicks. Taps still commit on lift and drags on movement.
+            const int hold_ms = mouse ? 40 : (steering ? 150 : 300);
+            next_button = std::chrono::steady_clock::now() + std::chrono::milliseconds(hold_ms);
         }
         else if (action == AMOTION_EVENT_ACTION_UP)
         {
@@ -935,12 +906,7 @@ struct Guest
                         }
                     ReleasePointer(app);
                     ignore_mouse = false;
-                    if (!controls.manual || controls.menu || !visible)
-                    {
-                        fingers = 0;
-                        chord = triple = false;
-                        first_touch = 0;
-                    }
+                    if (!controls.manual || controls.menu || !visible) multi_touch = false;
                 }
                 if (!accepts) capture.Set(false);
                 // Even a frozen session must drain Android's queue. In

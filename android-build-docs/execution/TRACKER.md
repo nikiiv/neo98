@@ -987,3 +987,27 @@ settings using the same profile at each cold launch.
 * **PASSED** Owner-reported S9 Wi-Fi smoke test. The owner granted the
   requested permission and reported that Wi-Fi in Windows appeared to work.
   **TODO** Verify multiple distinct SSIDs and a game with a physical LAN peer.
+## Video desktop resolution
+
+**PASSED** Offline Gradle assembleDebug with JDK 17. API 36 ARM64
+AVD, desktop launch with measurement and no explicit size. Confirmed
+the default is unchecked. PID 2157 logged 1024x768x32. Selected the
+option, cancelled the confirmation and verified the same PID. Confirmed
+on the second attempt. Cold PID 2453 reported 1280x1024x32 and kept the
+checkbox checked. A double tap at 35,795 reached 41,32 on 1280x1024 mode
+and canvas and opened My Computer. One keyboard probe selected FPS by
+mistake. Verified the log, cleared FPS, toggled the intended checkbox
+by touch and confirmed restart. PID 2971 returned to 1024x768x32. The
+launch selector matched the initial bytes. Shutdown status 0. Stopped the
+AVD. See ignored build/android/menu/{2157,2453,2971}.log, video-resolution-checkbox.png,
+high-mycomputer.png and avd-default-resolution.png.
+
+**PASSED** S9 tablet. Owner closed the previous session. In-place install
+kept the registry SHA-256, controls XML and desktop selector. Desktop PID
+15102 opened Video unchecked. Checked the box and used the Windows restart
+confirmation. PID 15728 booted with desktop selected. Right-click desktop,
+Properties → Settings showed 1280 by 1024 pixels at True Color (32 bit).
+The 2960 × 1848 panel displayed the 5:4 picture with side margins. Left
+Display Properties open for the owner. See 15102.log, 15728.log,
+s9-res-video.png, s9-resolution-1280.png and s9-display-verified.png.
+Game-specific timing at this size is recorded in the earlier flight runs.

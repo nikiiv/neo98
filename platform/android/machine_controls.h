@@ -24,7 +24,7 @@ struct Controls
     std::deque<Message> pending;
     Wireless wireless;
     int boot = 0;
-    bool fps = false;
+    bool fps = false, high_resolution = false;
     bool online = true, lan = false, wifi = false;
     bool auto_pause = true, shortcut = true, readonly = false;
     bool manual = false, menu = false, released = false;
@@ -104,7 +104,7 @@ struct Controls
         if (!config || !update || !peer) return false;
         env->SetLongField(a->clazz, peer, reinterpret_cast<jlong>(this));
         auto args = static_cast<jobjectArray>(env->CallObjectMethod(a->clazz, config, jboolean(launch_fps)));
-        if (!args || env->GetArrayLength(args) != 10) return false;
+        if (!args || env->GetArrayLength(args) != 11) return false;
         auto value = [&](int i) {
             return String(env, static_cast<jstring>(env->GetObjectArrayElement(args, i)));
         };
@@ -118,6 +118,7 @@ struct Controls
         online = value(7) == "true";
         lan = value(8) == "true";
         wifi = value(9) == "true";
+        high_resolution = value(10) == "true";
         wireless.Enable(wifi);
         return !env->ExceptionCheck();
     }

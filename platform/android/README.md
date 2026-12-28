@@ -93,6 +93,11 @@ Use the arrow keys to switch tabs or move between rows, Enter to activate,
 and Esc, Back or Close to dismiss. Scroll to reach the drives and power
 controls. DOS and View show **Coming soon**.
 
+Choose **Video → Use 1280 × 1024** for a larger Windows desktop. Close
+the menu to keep working and restart later, or select **Restart Windows…**
+and confirm after saving your work. Clear the checkbox and restart to
+return to the resolution saved in Windows. See [desktop resolution](#desktop-resolution).
+
 Open **Video → Show FPS counter** to turn the frame-rate display on or
 off. Close the menu to resume Windows. The app remembers your choice.
 See [how FPS and DX are measured](#on-screen-fps-counter).
@@ -390,6 +395,19 @@ Run the host movement regression from the checkout root.
 clang++ -std=c++20 tools/test_android_pointer_motion.cpp -o build/android/test-android-pointer
 build/android/test-android-pointer
 ```
+
+### Desktop resolution
+
+Android remembers **Use 1280 × 1024** for each normal launch. It starts
+unchecked. The shared display driver adds that mode to Windows for the
+session and starts at that size. The toggle is an Android preference.
+It leaves the Windows registry resolution and game configuration alone.
+Windows Display Properties can still save changes you make inside Windows.
+Safe mode skips the menu override. A developer launch with an explicit
+`--desktop` size takes precedence.
+
+1280 × 1024 uses a 5:4 picture. On a landscape tablet, this leaves wider
+side margins than a 4:3 desktop. Games can switch to their own modes.
 
 ### On-screen FPS counter
 

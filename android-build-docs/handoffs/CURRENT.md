@@ -221,3 +221,10 @@ See [ADR 13](../research/ADAPTERS.md#adr-13--ethernet-transport-and-windows-wire
 and [device evidence](../execution/TRACKER.md#android-network-menu).
 AVD stopped after status 0 with the fixture removed. Test a real LAN
 peer and multi-network scan when supplied. No changes to the Mac image.
+## Desktop resolution · Video
+
+At verification the S9 is running PID 15728 with Display Properties open.
+Video → Use 1280 × 1024 is checked. Close the dialog and clear the box in
+Video, then restart Windows to return to the registry setting. Check
+foreground before testing. The desktop selector is intact. The AVD is off
+after returning to 1024 × 768. See [display checks](../execution/TRACKER.md#video-desktop-resolution).

@@ -209,6 +209,18 @@ final class MachinePanel extends Dialog {
         } else if (tab == 2) {
             network();
         } else if (tab == 4) {
+            heading("Desktop resolution");
+            CheckBox high = check("Use 1280 × 1024", settings.getBoolean("desktop1280", false));
+            high.setOnCheckedChangeListener((v, checked) -> {
+                settings.edit().putBoolean("desktop1280", checked).apply();
+                render();
+            });
+            note("Clear to use the resolution saved in Windows. Games can still switch modes.");
+            if (high.isChecked() != host.launchHighResolution) {
+                note("The new resolution takes effect the next time Windows starts.");
+                button("Restart Windows…", () -> confirm(false));
+            }
+            heading("Performance");
             option("Show FPS counter", "fps", "fps", host.launchFps);
         } else {
             heading("Coming soon");

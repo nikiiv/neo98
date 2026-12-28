@@ -1223,7 +1223,6 @@ bool StartGuest(ANativeActivity *activity)
     guest->machine = machine;
     guest->program = path;
     guest->arguments = arguments;
-    guest->desktop = desktop;
     guest->refresh = refresh;
     guest->measure = trace == "measure";
     if (!guest->controls.Bind(activity, overlay == "fps"))
@@ -1233,6 +1232,11 @@ bool StartGuest(ANativeActivity *activity)
         ANativeActivity_finish(activity);
         return true;
     }
+    // An explicit developer launch takes precedence. Safe mode keeps
+    // its recovery display. The menu override lives outside the C drive.
+    if (desktop.empty() && guest->controls.high_resolution && guest->controls.boot != 2)
+        desktop = "1280x1024";
+    guest->desktop = desktop;
     if (guest->controls.boot) guest->program = "desktop";
     activity->instance = guest;
     auto callbacks = activity->callbacks;

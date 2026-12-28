@@ -489,3 +489,55 @@ surfaces, rounding and zero duration. Mocked launcher checks covered all
 eight combinations of measurement, overlay and desktop sizing, and probe
 rejection. **DEFERRED** · off/on retest on the same APK. The owner ended
 testing after confirming the readout was useful. See the [usage notes](../../platform/android/README.md#on-screen-fps-counter).
+
+## Relative input and foreground display
+
+2026-12-28 · **PASSED** A41 and A42. Android 16 arm64-v8a debug build on
+the Tab S9 Ultra, Samsung Book Cover Keyboard trackpad, Adreno 740
+Vulkan and FEX. APK SHA256
+`0f7cc97dcec4161fecb8b5f58fa15182475d75315c252cd078a27dba13f0c046`.
+Private Windows and game copy on the tablet. In-place APK update verified
+journal, selector and INI digests. Source installation untouched.
+
+**PASSED** · Resume and idle. Guest PID 28854 cold-launched to the title,
+640×480 on a 1024×768 canvas. The tablet reported stay-on disabled and
+screen timeout 120000 ms. Last input at uptime 3973444 ms. At uptime
+4098.50 s the activity was still foreground and the screen awake. Window
+Manager attributed its display hold to Neo98 for 133.246 s. No pointer
+events occurred. The game was still posting 60/s. Home removed the hold.
+Resume reported HOT, same PID, and the window reacquired its request.
+See awake-idle-28854.png and awake-return-28854.png under build/android/tab-s9.
+This checks Android power handling. The Windows guest retains its policy.
+
+**PASSED** · In-flight pointer and title. PID 32010, same device and APK.
+See --measure relative source and button rows in the PID log. The older
+host treated an event 45 px from the warped USER cursor as 45 px of new
+travel. A controlled 10-pixel mouse movement and reverse now sum to
++10 and −10. In flight, replayed from the same start with both Android
+mouse and finger swipe sources over 435 ms. Each produced +36,+6 then
+−36,−6, including a stationary anchor. Camera and HUD changed in the
+cockpit. Tested separate button presses far apart with the same game
+pointer. Each reported 0,0 and delivered one press and release. A
+−9,+245 swipe reached Instant Action without clicking. A single tap
+at 115,81 started the mission at the software cursor. After timeout a
++22,+248 swipe reached Quit. See touch-instant.png, play-at-cursor.png,
+actual-mouse1.png, actual-touchscreen-1.png and motion-quit-test.png.
+
+While the tablet was available to the owner, the session also recorded
+normal Android motion events from both sources. From 14:02:12 onwards
+145 nonzero mouse updates and 2336 screen steps followed the preceding
+scaled sample with zero mismatches. Maximum absolute component 12 and 11
+respectively. These are measurements of the packets sent to DirectInput.
+Games can still apply their own sensitivity. No gain adjustment in Neo98.
+
+**PASSED** · Windows desktop and native regression. A dedicated headless
+API 36 ARM64 AVD on port 5580 received the identical signed APK. PID 2167
+logged exclusive=0. A touch opened Start at 40,754. Mouse clicks at
+749,482, 35,753 and 88,715 dismissed and reopened Start and selected
+shutdown. Touch on OK at 450,398 ended the session flags=1 code=0 and
+guest status=0. Each was within one guest pixel of the requested location.
+Restored the original private launch file. Shut down the headless AVD.
+Local logs and captures in build/android/pointer-avd. The host regression
+tools/test_android_pointer_motion.cpp passed with AddressSanitizer and
+UndefinedBehaviorSanitizer. It covers device, gesture and resolution
+switches, subpixel steps across letterboxing, cancellation and hover.

@@ -10,8 +10,10 @@
 #include "../../src/gpu_backend.h"
 #include "audio.h"
 #include "frame_overlay.h"
+#include "pointer_motion.h"
 #include <android/log.h>
 #include <android/native_activity.h>
+#include <android/window.h>
 #include <android/keycodes.h>
 #include <algorithm>
 #include <atomic>
@@ -189,6 +191,8 @@ struct Guest
     AInputQueue *queue = nullptr;
     bool resumed = false, redraw = true, held = false;
     int x = 0, y = 0;
+    AndroidPointer::Motion pointer;
+    bool steering = false;
     bool press_pending = false, release_pending = false;
     std::chrono::steady_clock::time_point next_button;
     unsigned modifiers = 0;
@@ -208,6 +212,22 @@ struct Guest
         if (measure)
             __android_log_print(ANDROID_LOG_INFO, "Neo98", "button=%d guest=%d,%d exclusive=%d",
                                 down, x, y, X86::Application::DinputMouseExclusive());
+    }
+
+    void ReleasePointer(X86::Application &app)
+    {
+        pointer.Reset();
+        steering = press_pending = release_pending = false;
+        if (held) Button(app, false);
+    }
+
+    void Motion(X86::Application &app, int dx, int dy)
+    {
+        Gdi::POINT delta{dx, dy};
+        app.MouseButtons(x, y, held ? 1 : 0, &delta);
+        if (measure && pointer.exclusive)
+            __android_log_print(ANDROID_LOG_INFO, "Neo98", "relative source=%s at=%d,%d delta=%d,%d",
+                                pointer.mouse ? "mouse" : "touch", x, y, dx, dy);
     }
 
     void TickButton(X86::Application &app)
@@ -250,8 +270,12 @@ struct Guest
         int action = AMotionEvent_getAction(event) & AMOTION_EVENT_ACTION_MASK;
         if (action == AMOTION_EVENT_ACTION_CANCEL)
         {
-            press_pending = release_pending = false;
-            if (held) Button(app, false);
+            ReleasePointer(app);
+            return true;
+        }
+        if (action == AMOTION_EVENT_ACTION_HOVER_EXIT)
+        {
+            pointer.Reset();
             return true;
         }
         if (action != AMOTION_EVENT_ACTION_DOWN && action != AMOTION_EVENT_ACTION_MOVE &&
@@ -259,20 +283,36 @@ struct Guest
             return false;
         View view(ANativeWindow_getWidth(window), ANativeWindow_getHeight(window), width, height);
         if (view.width <= 0 || view.height <= 0 || width < 1 || height < 1) return false;
+        const int source = AInputEvent_getSource(event);
+        // Android reports indirect motion from a keyboard cover as a mouse.
+        const bool mouse = (source & AINPUT_SOURCE_MOUSE) == AINPUT_SOURCE_MOUSE ||
+                           (source & AINPUT_SOURCE_TOUCHPAD) == AINPUT_SOURCE_TOUCHPAD ||
+                           AMotionEvent_getToolType(event, 0) == AMOTION_EVENT_TOOL_TYPE_MOUSE;
+        const bool exclusive = X86::Application::DinputMouseExclusive();
         int px = int(AMotionEvent_getX(event, 0)) - view.x;
         int py = int(AMotionEvent_getY(event, 0)) - view.y;
         if (action == AMOTION_EVENT_ACTION_DOWN)
         {
-            if (px < 0 || py < 0 || px >= view.width || py >= view.height) return true;
+            if (px < 0 || py < 0 || px >= view.width || py >= view.height)
+            {
+                pointer.Reset();
+                return true;
+            }
             if (press_pending) Button(app, true);
             if (held) Button(app, false);
             press_pending = true;
             release_pending = false;
-            next_button = std::chrono::steady_clock::now() + std::chrono::milliseconds(40);
+            steering = exclusive && !mouse;
+            next_button = std::chrono::steady_clock::now() + std::chrono::milliseconds(steering ? 150 : 40);
         }
         else if (action == AMOTION_EVENT_ACTION_UP)
+        {
             release_pending = held || press_pending;
-        else if (action != AMOTION_EVENT_ACTION_HOVER_MOVE && !held && !press_pending)
+            // A quick tap clicks the game's existing software pointer.
+            if (steering && press_pending)
+                next_button = std::chrono::steady_clock::now();
+        }
+        else if (!mouse && action != AMOTION_EVENT_ACTION_HOVER_MOVE && !held && !press_pending && !steering)
             return true;
         // PixelsSize describes the stretched host canvas. Games can set
         // another display resolution, as in the other window adapters.
@@ -280,24 +320,31 @@ struct Guest
         int sw, sh, depth;
         User::ScreenMode(sw, sh, depth);
         GuestScreenScale::CanvasToGuest(gx, gy, sw, sh, width, height);
-        if (press_pending && action == AMOTION_EVENT_ACTION_MOVE &&
-            (std::abs(gx - x) > 2 || std::abs(gy - y) > 2))
+        Gdi::POINT at{};
+        User::CursorPosition(&at);
+        auto delta = pointer.Move(AInputEvent_getDeviceId(event), mouse, exclusive,
+                                  action == AMOTION_EVENT_ACTION_DOWN, sw, sh, gx, gy, at.x, at.y);
+        if (press_pending && pointer.Dragged() &&
+            (action == AMOTION_EVENT_ACTION_MOVE || action == AMOTION_EVENT_ACTION_UP))
         {
             press_pending = false;
-            Button(app, true);
+            // Swipe to steer without firing. A stationary hold before
+            // movement still supports a left-button drag.
+            if (steering)
+                release_pending = false;
+            else
+                Button(app, true);
         }
         if (gx != x || gy != y || action == AMOTION_EVENT_ACTION_DOWN)
         {
-            Gdi::POINT at{};
-            User::CursorPosition(&at);
-            Gdi::POINT delta{gx - at.x, gy - at.y};
             x = gx;
             y = gy;
-            app.MouseButtons(x, y, held ? 1 : 0, &delta);
+            Motion(app, delta.x, delta.y);
             if (measure && action == AMOTION_EVENT_ACTION_DOWN)
                 __android_log_print(ANDROID_LOG_INFO, "Neo98", "pointer from=%d,%d to=%d,%d mode=%dx%d canvas=%dx%d",
                                     at.x, at.y, x, y, sw, sh, width, height);
         }
+        if (action == AMOTION_EVENT_ACTION_UP) steering = false;
         return true;
     }
 
@@ -432,8 +479,7 @@ struct Guest
                 }
                 if (!active || !queue)
                 {
-                    press_pending = release_pending = false;
-                    if (held) Button(app, false);
+                    ReleasePointer(app);
                 }
                 if (active)
                 {
@@ -569,9 +615,11 @@ bool StartGuest(ANativeActivity *activity)
         Update(a, [](Guest &state) { state.queue = nullptr; });
     };
     callbacks->onResume = [](ANativeActivity *a) {
+        ANativeActivity_setWindowFlags(a, AWINDOW_FLAG_KEEP_SCREEN_ON, 0);
         Update(a, [](Guest &state) { state.resumed = true; state.redraw = true; });
     };
     callbacks->onPause = [](ANativeActivity *a) {
+        ANativeActivity_setWindowFlags(a, 0, AWINDOW_FLAG_KEEP_SCREEN_ON);
         Update(a, [](Guest &state) { state.resumed = false; });
     };
     callbacks->onDestroy = [](ANativeActivity *a) {

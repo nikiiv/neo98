@@ -398,3 +398,39 @@ prefix. The first collector stopped before the timing window. Selecting
 the active layer by package and PID recovered raw timestamps before
 combat in the first test. The next run used the corrected filter directly.
 See combat-32492/presents.txt and combat-8815/presents.txt in build/android/tab-s9.
+
+### A41 · Exclusive game motion jumps with the tablet cover · High · PASSED
+
+The Windows desktop tracks normally. In a game acquiring the mouse
+exclusively, move the S9 Ultra keyboard cover or swipe on screen. Expected
+a proportional step. A sample at 365,201 was interpreted as +45,+1 on
+contact before a ten-pixel move. USER stays at 320,200 during exclusive
+polls. The old adapter subtracted that position for every motion event,
+so later samples repeatedly included the accumulated offset. DinputPointer
+sums the host steps. The sensitivity therefore varied with event rate.
+
+Initial PID 21764 reproduced the old baseline, PID 25600 tracked movement
+from the Android packet instead. PID 26896 moved the actual guest cursor
+by the controlled swipe and exited with two guest clicks. The cover
+enumerates as MOUSE | TOUCHPAD. Android uses MOUSE on hover. See local
+tab-s9 device logs, preSmall.png, pointSteps.png and active-check26896.png.
+The first revision still emitted +205,+172 on an off-center stationary
+screen tap, even though no jump occurred when moving the cover. Removed
+the aiming step on release. The final activity treats a game tap as a
+stationary click. A swipe crossing two pixels cancels the delayed press.
+PID 32010 selected the title action using a swipe and a distant tap.
+Controlled steps and cover and touch traces are in [the input run](../execution/TRACKER.md#relative-input-and-foreground-display).
+Desktop PID 2167 used absolute pointing through normal shutdown.
+
+### A42 · Android screen timeout during play · Medium · PASSED
+
+Run an imported machine without further input on the tablet. Expected a
+visible session to keep presenting. Android could time out after two
+minutes even when the guest is busy. The NativeActivity had no request
+to keep the screen on. The game may already suppress idle behavior
+inside Windows. The test only measured Android's timeout. Use a foreground Android window flag. Verify
+the two-minute timeout in foreground and release upon backgrounding.
+The tablet's foreground window held the display for 133 seconds past
+launch and 125 seconds after the last physical input. The system timeout
+remained 120 seconds. Home released the request. A hot resume in the same
+PID reacquired it. No Windows policy change. See [the idle test](../execution/TRACKER.md#relative-input-and-foreground-display).

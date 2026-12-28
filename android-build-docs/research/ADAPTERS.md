@@ -90,12 +90,36 @@ devices. Separate coverage of general Win16 applications remains open.
 
 ## ADR 6 · Input during display mode switches
 
-Scale the Android contact into the letterboxed canvas first. Use the
-shared screen transform to get current guest coordinates. For exclusive
-mouse programs, calculate motion from the guest cursor, which can recenter
-between packets. Emit a stationary delta on button changes. Android can
-batch an entire tap between input polls. Allow 40 ms for motion and at
-least 48 ms for a sampled press on a simple tap. Start a drag as soon as
-movement passes the threshold. On cancellation or loss of activity,
-cancel pending edges and release held input. The added tap latency buys
-reliable menu selection for both launch modes. See A30.
+The letterbox and stretched canvas map the Android pointer into the
+active Windows mode. Absolute events drive USER on the desktop. Hold
+simple clicks across guest polls to preserve the edge even when Android
+delivers the whole tap at once. The initial solution used the guest
+pointer as a relative origin. ADR 7 supersedes that part for exclusive
+applications. See A30 and A41.
+
+## ADR 7 · Keep Android motion separate from guest cursor warps
+
+The cover reports motion in Android display coordinates, including the
+system pointer's speed setting. Convert absolute samples into guest pixels
+before differencing. This retains subpixel travel across samples. An exclusive
+DirectInput application can leave the Windows cursor stationary or warp it
+every poll. Resolve relative motion in the Android adapter and keep the
+existing raw motion interface shared across hosts. The current Android
+cursor is still bounded by the tablet display. Moving off an edge requires
+moving the cover pointer back. Full pointer capture would change touchpad
+gesture, tap and button behavior on older Android versions.
+
+Screen contact in exclusive mode behaves like a trackpad. A new swipe
+establishes an anchor. A short tap clicks at the current software cursor
+because the guest's hidden pointer cannot locate the game's own cursor.
+An earlier attempt to aim on release still produced 253-pixel jumps.
+A short drag moves without a press. Holding first allows dragging or fire.
+These rules leave desktop tapping and keyboard handling alone.
+
+## ADR 8 · Foreground display wake policy
+
+The Android native guest window adds KEEP_SCREEN_ON at resume and removes
+it at pause. The native probes use their own lifecycle. The OS owns lock
+and power transitions. The port leaves the guest's USER idle timer, display
+power states, registry and Windows screen saver handling in effect. See A42
+and the [Android guidance](https://developer.android.com/develop/background-work/background-tasks/awake/screen-on).

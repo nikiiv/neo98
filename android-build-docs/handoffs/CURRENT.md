@@ -35,6 +35,17 @@ Testing stopped by owner request. The game exited with status 2, the
 and fps. Launching the primary icon will show the counter. See [the HUD
 verification](../execution/TRACKER.md#android-on-screen-frame-rates).
 
+## Tab S9 Ultra · DirectInput and idle display
+
+[Input and display PASSED](../execution/TRACKER.md#relative-input-and-foreground-display)
+on the attached tablet. The debug installation still uses direct game
+launch with measurement and FPS enabled. Check focus and guest status
+before input or changing launch modes. In an exclusive title swipe to steer,
+lift and tap to click at the game cursor. Mouse motion remains absolute for
+desktop USER. Windows display idle settings are independent of Android.
+The temporary headless desktop emulator was shut down after guest exit.
+A41 and A42 include the original reproductions.
+
 ## Local state
 
 Work only on the sibling Android branch. The private import verified 4224

@@ -212,14 +212,36 @@ With `--measure`, the startup `desktop` field reports the Windows
 desktop and the per-second `mode` field reports the active guest screen
 in width, height and bits per pixel. Verify the mode during the mission.
 The game's title screen uses 640×480 even at higher flight resolutions.
-The desktop canvas can be 1024×768 even when a game switches to 640×480.
-The view centers the canvas and uses the active guest mode to map touch
-points. A short contact moves the pointer before posting the left button.
-The adapter separates the edges across guest polls. A program that repeatedly
-centers the mouse sees motion relative to the guest cursor. Use small drags
-to adjust after entering an exclusive menu. For a held key use an external
-keyboard or the Android input command's --duration option. Check package,
-process and focus before injecting any event.
+
+### Touchpad and touchscreen
+
+The adapter centers the Windows picture and maps Android coordinates into
+the current Windows mode. A game can switch to 640×480 on a 1024×768
+desktop. The Windows desktop uses absolute pointing. Tap an object to click
+it directly, or hold and move to drag.
+
+When a game takes exclusive control through DirectInput, the keyboard
+cover works as a relative mouse. Each movement uses the difference between
+consecutive Android samples. A mouse press sends a stationary button edge.
+The first position after a mode change, device switch or resume establishes
+an anchor. The guest can recenter the Windows cursor between samples.
+
+Use the screen like a trackpad in these games. Swipe to steer, lift to
+reposition the finger and tap anywhere inside the picture to click at the
+game cursor. Hold still for 150 ms before swiping to drag with the primary
+button held. A short click holds the button across guest polls. The
+`--measure` log reports each source and relative step in guest pixels.
+
+Android keeps the screen awake while the guest activity is resumed. Home
+and normal exit release the window request. System timeout and Windows
+power preferences stay under their usual controls.
+
+Run the host movement regression from the checkout root.
+
+```sh
+clang++ -std=c++20 tools/test_android_pointer_motion.cpp -o build/android/test-android-pointer
+build/android/test-android-pointer
+```
 
 ### On-screen FPS counter
 

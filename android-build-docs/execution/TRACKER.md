@@ -464,3 +464,28 @@ See A40 for the layer name. Recheck each window with the commands below.
 python3 -B platform/android/frame_summary.py build/android/tab-s9/32492.log 13:03:13 --seconds 100 --presents build/android/tab-s9/combat-32492/combat.ns
 python3 -B platform/android/frame_summary.py build/android/tab-s9/8815.log 13:09:19 --seconds 100 --presents build/android/tab-s9/combat-8815/combat.ns
 ```
+
+## Android on-screen frame rates
+
+2026-12-28 · **PASSED** opt-in overlay on the Galaxy Tab S9 Ultra, Adreno
+740. Android debug build installed in place after checking the guest was
+idle. INI, registry and launch selector digests matched across installation.
+Used direct launch with --fps and --measure at the original 640×480 setting.
+No changes to the runtime translation, graphics submission or readback paths.
+
+PID 17274 logged Vulkan and FEX, reached the title and flew a timed round.
+At 13:24:47.722 the sample reported 52 completed window posts over 1003 ms
+and the primary DirectDraw count rose from 5594 to 5650. The activity
+showed FPS 52 DX 56. Both values also reached 60 during flight. The overlay
+returned after Home and hot resume in the same process. Vulkan draws reached
+2803674 at the marked sample. Normal menu exit status 2 at 13:27:06.508.
+Private evidence in build/android/tab-s9 includes 17274.log, fps-now.png,
+fps-resume.png and the prior pre-overlay captures. The owner's separate
+observation at 640×480 was about 40–45 FPS with another ship on screen.
+Record that as observed performance, outside the resolution comparison.
+
+The host sanitizer check covered padded stride, clipping, tiny and large
+surfaces, rounding and zero duration. Mocked launcher checks covered all
+eight combinations of measurement, overlay and desktop sizing, and probe
+rejection. **DEFERRED** · off/on retest on the same APK. The owner ended
+testing after confirming the readout was useful. See the [usage notes](../../platform/android/README.md#on-screen-fps-counter).

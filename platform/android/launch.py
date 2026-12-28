@@ -13,10 +13,13 @@ def main():
     parser.add_argument("--args", default="", help="Guest command line after the executable")
     parser.add_argument("--guest-hz", type=int, default=60, choices=range(60, 241), metavar="60..240")
     parser.add_argument("--measure", action="store_true", help="Log render counters and guest debug strings locally")
+    parser.add_argument("--fps", action="store_true", help="Show window and DirectDraw rates on screen")
     parser.add_argument("--desktop", default="", metavar="WIDTHxHEIGHT",
                         help="Set the guest Windows desktop size for this session")
     args = parser.parse_args()
     target = args.target
+    if args.fps and target == 'probes':
+        parser.error("Choose a guest program or desktop for the FPS counter")
     if args.desktop:
         width, _, height = args.desktop.partition('x')
         if (target == 'probes' or not width.isdecimal() or not height.isdecimal() or
@@ -43,7 +46,8 @@ def main():
             if subprocess.run(private + ['test', '-e', path]).returncode:
                 raise SystemExit(f"Missing {path}. Run stage_machine.py first.")
         trace = "measure" if args.measure else ""
-        selector = '\n'.join((target, args.args, str(args.guest_hz), trace, args.desktop)).encode()
+        overlay = "fps" if args.fps else ""
+        selector = '\n'.join((target, args.args, str(args.guest_hz), trace, args.desktop, overlay)).encode()
         subprocess.run(private + ['tee', 'files/launch.tmp'], input=selector,
                        stdout=subprocess.DEVNULL, check=True)
         subprocess.run(private + ['mv', 'files/launch.tmp', 'files/launch'], check=True)

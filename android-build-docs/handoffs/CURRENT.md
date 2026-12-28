@@ -28,6 +28,13 @@ byte for byte. Use the private backups under build/android/tab-s9/resolutions
 only for the corresponding tablet. The desktop dimension override ends
 when the selector is replaced. See [the launch instructions](../../platform/android/README.md#fullscreen-games).
 
+## Tab S9 Ultra · On-screen rates
+
+Testing stopped by owner request. The game exited with status 2, the
+640×480 INI remains restored and the direct selector includes measurement
+and fps. Launching the primary icon will show the counter. See [the HUD
+verification](../execution/TRACKER.md#android-on-screen-frame-rates).
+
 ## Local state
 
 Work only on the sibling Android branch. The private import verified 4224

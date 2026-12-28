@@ -221,6 +221,31 @@ to adjust after entering an exclusive menu. For a held key use an external
 keyboard or the Android input command's --duration option. Check package,
 process and focus before injecting any event.
 
+### On-screen FPS counter
+
+Add `--fps` to a guest launch to show the last complete sample in the
+upper left of the Android picture. It updates roughly once per second
+during active rendering. To hide it, exit normally and launch again
+without the flag. The debug selector stores the choice for subsequent
+icon launches. Older selectors default to off.
+
+```sh
+python3 -B platform/android/launch.py 'C:\Program Files\Microsoft Games\StarLancer\Lancer.exe' --fps
+```
+
+**FPS** counts successful posts to the Android window. The presenter can
+skip queued images or post a repeated picture. **DX** counts DirectDraw
+updates by the launched process, including flips and primary surface blits.
+It can stay at zero when a child of the desktop is rendering. Launch the
+game directly for this reading. Both counts use elapsed time and reset
+after pause. Neither counts individual Vulkan commands.
+
+The presenter draws the text on the final Android buffer after scaling.
+Guest textures, readback images and guest screenshots stay clean. The
+counter also works on the software path. Use `--measure` independently
+to capture provider identity, draw activity, display mode and timing in
+Logcat. For actual presentation intervals, follow the procedure below.
+
 ### Flight measurements
 
 Collect only the activity's log and mark the first controllable cockpit

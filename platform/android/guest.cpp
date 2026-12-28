@@ -9,6 +9,7 @@
 #include "../../tools/host_vulkan.h"
 #include "../../src/gpu_backend.h"
 #include "audio.h"
+#include "frame_overlay.h"
 #include <android/log.h>
 #include <android/native_activity.h>
 #include <android/keycodes.h>
@@ -19,6 +20,7 @@
 #include <cstring>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <thread>
 #include <vector>
 #include <sys/stat.h>
@@ -38,7 +40,8 @@ struct View
 };
 
 // Share the display transform in both directions. USER publishes BGRA32.
-bool Paint(ANativeWindow *window, const unsigned char *bits, int width, int height)
+bool Paint(ANativeWindow *window, const unsigned char *bits, int width, int height,
+           const std::optional<AndroidFrames::Rates> &rates)
 {
     ANativeWindow_Buffer out{};
     if (!bits || width < 1 || height < 1 || ANativeWindow_lock(window, &out, nullptr))
@@ -57,6 +60,9 @@ bool Paint(ANativeWindow *window, const unsigned char *bits, int width, int heig
             row[view.x + x] = 0xff000000u | unsigned(p[0]) << 16 | unsigned(p[1]) << 8 | p[2];
         }
     }
+    if (rates)
+        AndroidFrames::Draw(static_cast<uint32_t *>(out.bits), out.stride, view.x, view.y,
+                            view.width, view.height, *rates);
     return ANativeWindow_unlockAndPost(window) == 0;
 }
 
@@ -77,12 +83,14 @@ class Presenter
         worker.join();
     }
 
-    void Publish(const unsigned char *bits, int width, int height)
+    void Publish(const unsigned char *bits, int width, int height,
+                 std::optional<AndroidFrames::Rates> rates)
     {
         if (!bits || width <= 0 || height <= 0) return;
         {
             std::lock_guard lock(mutex);
             pending.assign(bits, bits + size_t(width) * height * 4);
+            pending_rates = rates;
             w = width;
             h = height;
         }
@@ -102,10 +110,11 @@ class Presenter
             ready.wait(lock, [&] { return closing || w; });
             if (closing) return;
             int width = w, height = h;
+            auto rates = pending_rates;
             image.swap(pending);
             w = 0;
             lock.unlock();
-            if (Paint(window, image.data(), width, height)) ++displayed;
+            if (Paint(window, image.data(), width, height, rates)) ++displayed;
             else retry = true;
         }
     }
@@ -116,6 +125,7 @@ class Presenter
     bool closing = false;
     int w = 0, h = 0;
     std::vector<unsigned char> pending;
+    std::optional<AndroidFrames::Rates> pending_rates;
     std::thread worker;
 };
 
@@ -172,7 +182,7 @@ struct Guest
     std::string folder, program;
     std::string arguments, desktop;
     unsigned refresh = HostRefresh::Usual;
-    bool measure = false;
+    bool measure = false, show_fps = false;
     std::mutex guard;
     ANativeWindow *window = nullptr;
     std::unique_ptr<Presenter> presenter;
@@ -367,8 +377,21 @@ struct Guest
                             program == "desktop" ? "desktop" : "direct",
                             app.cpu && app.cpu->Backend() == X86::CpuBackend::Fex ? "FEX" : "other");
         unsigned frames = 0;
+        unsigned previous_presents = app.HalPresents();
+        std::optional<AndroidFrames::Rates> rates;
         auto sample = std::chrono::steady_clock::now();
         auto report = [&] {
+            const auto now = std::chrono::steady_clock::now();
+            const long elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - sample).count();
+            const unsigned presents = app.HalPresents();
+            if (show_fps)
+                rates = AndroidFrames::Rates{AndroidFrames::PerSecond(frames, elapsed),
+                                             AndroidFrames::PerSecond(presents - previous_presents, elapsed)};
+            previous_presents = presents;
+            sample = now;
+            const unsigned posted = frames;
+            frames = 0;
+            if (!measure) return;
             audio.Report();
             unsigned boxes = 0;
             const unsigned queued = HostDosVm::AudioQueued(&boxes);
@@ -378,14 +401,10 @@ struct Guest
             auto stats = HostVulkan::Counters();
             int width, height, depth;
             User::ScreenMode(width, height, depth);
-            auto now = std::chrono::steady_clock::now();
-            long elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - sample).count();
             __android_log_print(ANDROID_LOG_INFO, "Neo98",
                                 "sample ms=%ld displayed=%u frames=%u draws=%llu submits=%llu readbacks=%llu jit=%llu mode=%dx%dx%d",
-                                elapsed, frames, app.HalPresents(), stats.draws, stats.submissions, stats.readbacks,
+                                elapsed, posted, presents, stats.draws, stats.submissions, stats.readbacks,
                                 GuestTranslations() - blocks, width, height, depth);
-            frames = 0;
-            sample = now;
         };
         unsigned serial = 0;
         auto next = std::chrono::steady_clock::now();
@@ -418,6 +437,14 @@ struct Guest
                 }
                 if (active)
                 {
+                    if (paused)
+                    {
+                        sample = std::chrono::steady_clock::now();
+                        previous_presents = app.HalPresents();
+                        frames = 0;
+                        rates.reset();
+                        presenter->displayed = 0;
+                    }
                     int width, height;
                     User::PixelsSize(width, height);
                     AInputEvent *event;
@@ -437,7 +464,7 @@ struct Guest
                         if (dirty || redraw || presenter->retry.exchange(false) || serial != User::FrameSerial())
                         {
                             serial = User::FrameSerial();
-                            presenter->Publish(User::Pixels(), width, height);
+                            presenter->Publish(User::Pixels(), width, height, rates);
                             redraw = false;
                         }
                     }
@@ -452,7 +479,7 @@ struct Guest
             if (active)
             {
                 app.Pump(8);
-                if (measure && std::chrono::steady_clock::now() - sample >= std::chrono::seconds(1))
+                if ((measure || show_fps) && std::chrono::steady_clock::now() - sample >= std::chrono::seconds(1))
                     report();
                 if (app.WaitingForInput())
                     std::this_thread::sleep_for(std::chrono::milliseconds(2));
@@ -483,14 +510,16 @@ bool StartGuest(ANativeActivity *activity)
     std::string folder = activity->internalDataPath;
     std::ifstream file(folder + "/launch");
     if (!file) return false;
-    std::string path, arguments, rate, trace, desktop;
+    std::string path, arguments, rate, trace, desktop, overlay;
     std::getline(file, path);
     std::getline(file, arguments);
     std::getline(file, rate);
     std::getline(file, trace);
     std::getline(file, desktop);
+    std::getline(file, overlay);
     unsigned refresh = HostRefresh::Usual;
-    if ((!trace.empty() && trace != "measure") || path.size() >= 260 || (path != "desktop" && path.rfind("C:\\", 0)) ||
+    if ((!overlay.empty() && overlay != "fps") || (!trace.empty() && trace != "measure") ||
+        path.size() >= 260 || (path != "desktop" && path.rfind("C:\\", 0)) ||
         arguments.size() > 1024 || (!rate.empty() && (!HostRefresh::Parse(rate.c_str(), refresh) || !refresh)))
     {
         __android_log_print(ANDROID_LOG_ERROR, "Neo98", "Invalid debug launch file");
@@ -513,6 +542,7 @@ bool StartGuest(ANativeActivity *activity)
     guest->desktop = desktop;
     guest->refresh = refresh;
     guest->measure = trace == "measure";
+    guest->show_fps = overlay == "fps";
     activity->instance = guest;
     auto callbacks = activity->callbacks;
     callbacks->onNativeWindowCreated = [](ANativeActivity *a, ANativeWindow *w) {

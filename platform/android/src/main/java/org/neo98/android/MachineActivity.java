@@ -17,7 +17,25 @@ public final class MachineActivity extends NativeActivity {
     private long peer;
     private final Binder lifetime = new Binder();
     private SharedPreferences settings;
-    private MachinePanel panel;
+    MachinePanel panel;
+    Gamepad pad;
+
+    private static native void publishPad(long peer, boolean enabled, boolean flight,
+            int buttons, int pov, int pressed, int[] axes);
+
+    void publish(GamepadState state, boolean enabled) {
+        if (peer != 0) publishPad(peer, enabled, state.flight, state.triggerButtons ? 12 : 10,
+                state.pov, state.buttons, state.axes);
+    }
+
+    @Override public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+        return (pad != null && pad.handle(event)) || super.dispatchKeyEvent(event);
+    }
+
+    @Override public boolean dispatchGenericMotionEvent(android.view.MotionEvent event) {
+        return (pad != null && pad.handle(event)) || super.dispatchGenericMotionEvent(event);
+    }
+
     WirelessNetworks wireless;
 
     private static native void publishWifi(long peer, boolean power, int ip, int speed,
@@ -39,6 +57,7 @@ public final class MachineActivity extends NativeActivity {
         if (peer == 0) return; // Native smoke probes.
         wireless = new WirelessNetworks(this);
         panel = new MachinePanel(this, settings);
+        pad = new Gamepad(this, settings);
         getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                 OnBackInvokedDispatcher.PRIORITY_DEFAULT, () -> send("open"));
     }
@@ -89,10 +108,12 @@ public final class MachineActivity extends NativeActivity {
 
     @Override protected void onResume() {
         super.onResume();
+        if (pad != null) pad.resume();
         if (wireless != null) wireless.resume(settings.getBoolean("wifi", false));
     }
 
     @Override protected void onPause() {
+        if (pad != null) pad.pause();
         if (wireless != null) wireless.pause();
         super.onPause();
     }
@@ -104,6 +125,7 @@ public final class MachineActivity extends NativeActivity {
 
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
+        if (!focused && pad != null) pad.release();
         send("focus", "", focused);
     }
 

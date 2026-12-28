@@ -11,6 +11,7 @@
 #include "audio.h"
 #include "frame_overlay.h"
 #include "desktop_scale.h"
+#include "../../tools/joystick_capture.h"
 #include "machine_controls.h"
 #include "machine_media.h"
 #include <android/input.h>
@@ -561,6 +562,13 @@ struct Guest
 
     bool Input(X86::Application &app, AInputEvent *event, int width, int height)
     {
+        // Return controller events to the window so both NativeActivity
+        // and the menu dialog use the same Android device and axis mapping.
+        const int source = AInputEvent_getSource(event);
+        if ((source & AINPUT_SOURCE_GAMEPAD) == AINPUT_SOURCE_GAMEPAD ||
+            (source & AINPUT_SOURCE_JOYSTICK) == AINPUT_SOURCE_JOYSTICK ||
+            source == AINPUT_SOURCE_DPAD)
+            return false;
         if (AInputEvent_getType(event) == AINPUT_EVENT_TYPE_KEY)
         {
             bool down = AKeyEvent_getAction(event) == AKEY_EVENT_ACTION_DOWN;
@@ -604,7 +612,6 @@ struct Guest
         }
         View view(ANativeWindow_getWidth(window), ANativeWindow_getHeight(window), width, height);
         if (view.width <= 0 || view.height <= 0 || width < 1 || height < 1) return false;
-        const int source = AInputEvent_getSource(event);
         if (ignore_mouse && ((source & AINPUT_SOURCE_MOUSE) == AINPUT_SOURCE_MOUSE ||
                              source == AINPUT_SOURCE_MOUSE_RELATIVE || source == AINPUT_SOURCE_TOUCHPAD))
         {
@@ -1086,6 +1093,12 @@ struct Guest
                         const bool exclusive = X86::Application::DinputMouseExclusive();
                         if (!exclusive) controls.released = false;
                         capture.Set(active && focused && !controls.released && exclusive);
+                        if (HostDevices::current && (HostDevices::captures[0].window || HostDevices::captures[1].window))
+                        {
+                            AH_Status status{};
+                            HostDevices::current->Status(status);
+                            HostDevices::CaptureInput(status);
+                        }
                         bool dirty = User::Render();
                         User::PixelsSize(width, height);
                         frames += presenter->displayed.exchange(0);

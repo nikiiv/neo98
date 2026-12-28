@@ -190,6 +190,49 @@ the same signing key preserves the copy. Clearing app storage or uninstalling
 deletes that private debug drive and journal. Keep the emulator and its backups
 private. Use `python3 -B platform/android/launch.py probes` to return to the native tests.
 
+## Gamepad menu
+
+Pair the Xbox controller in Android. Press a button to choose the first
+controller, or open **Gamepad → Select controller…** to pick another one.
+Neo98 remembers that device across reconnects. **Test input…** works before
+Windows sees a controller. Move each stick, press both triggers and check
+the D-pad and button indicators. B returns to settings. Testing uses a
+separate throttle so you can try the full range during a paused flight.
+
+Check **Show controller in Windows** to expose one controller in slot 1.
+New installations start with this off. The slot stays present while the
+controller sleeps. Disconnecting releases the buttons, centers the sticks
+and clears the hat. Pairing and reconnecting use Android's input system.
+Use **Start → Run → control.exe joy.cpl** in Windows to verify status OK.
+Click **Refresh** after switching profiles. Reopen games that enumerate
+controllers once at startup. The Windows Test page only drew X/Y in our
+Windows 98 installation. Use **Gamepad → Test input…** for all controls.
+
+| Windows control | Gamepad | Flight Stick |
+| --- | --- | --- |
+| X / Y | Left stick | Left stick, roll / pitch |
+| Z | Right stick horizontal | Throttle, right stick up increases it |
+| R | Right stick vertical | Rudder, right stick horizontal |
+| U / V | LT / RT | LT / RT |
+| Hat | Eight-way D-pad | Eight-way D-pad |
+| 1–4, 5–6 | A, B, X, Y, LB, RB | Same |
+| 7–8, 9–10 | View, Menu, left and right stick clicks | Same |
+| 11–12 | Optional LT and RT, off by default | Optional LT and RT, on by default |
+
+The profile button switches immediately for the whole machine. Throttle
+starts at idle each boot. Full deflection takes two seconds from idle to
+full. Release the stick to hold speed. Opening the panel, changing profiles
+or reconnecting preserves the throttle. Left and right radial dead zones
+start at 12%. The trigger buttons press at 50% and release ten percentage
+points lower. The sliders adjust these values. The analog axes remain
+available with trigger buttons enabled.
+
+Hold **View + Menu** together for half a second to open the panel, even
+with the Windows device disabled. LB/RB change tabs. Use the D-pad to
+move between rows and left/right to adjust a focused slider. A activates
+the selected row. B goes back or closes the panel. You can also use touch
+or the keyboard. Android reserves the Xbox and Share buttons.
+
 ## Network menu
 
 Open the overlay with three fingers or Back, then choose **Network**.

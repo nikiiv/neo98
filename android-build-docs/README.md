@@ -6,6 +6,12 @@ The first target is Android 16 on ARM64. Use the current `$HOME/Neo98` installat
 A **direct launch** starts a specific program in a prepared installation.
 A **desktop launch** opens the guest desktop so the user can choose a program.
 
+## Gamepad
+
+[Pair, select and test an Xbox controller](../platform/android/README.md#gamepad-menu)
+covers the layouts and menu shortcut. See [ADR 14](research/ADAPTERS.md#adr-14--one-windows-controller-per-android-machine)
+and [device evidence](execution/TRACKER.md#xbox-controller).
+
 ## Network
 
 [Internet, LAN and Windows Wi-Fi](../platform/android/README.md#network-menu)

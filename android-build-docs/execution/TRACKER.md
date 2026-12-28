@@ -1013,3 +1013,95 @@ s9-res-video.png, s9-resolution-1280.png and s9-display-verified.png.
 Game-specific timing at this size is recorded in the earlier flight runs.
 **PASSED** The owner confirmed that the 1280 × 1024 desktop option works
 well on the S9 with the build from `34d1311`.
+
+## Xbox controller
+
+**IN PROGRESS** APK verified on the API 36 emulator and S9, physical
+pairing outstanding. Windows has one optional device. All gameplay evidence
+here used a virtual controller. See the [control guide](../../platform/android/README.md#gamepad-menu)
+and [ADR 14](../research/ADAPTERS.md#adr-14--one-windows-controller-per-android-machine).
+
+**PASSED** ARM64 AVD through the Windows DLLs. Disabled at startup
+reported zero devices (initial probe). Enabling and reopening the test gave WinMM
+1/6/10, DirectInput type 1028 (0x404). PID 2687 logged a diagonal 4500,
+buttons 1+3 mask 5, Menu by itself mask 128, and a return to neutral.
+View+Menu opened the panel, LB selected Gamepad, Test input displayed
+stick and analog trigger values. Flight Stick PID 2968 reported 6/12,
+mask 3072 and retained throttle 37191. **FAILED** subtype, see A58.
+
+**PASSED** Flight Stick type 0x304 with JOY_HWS_ISYOKE (3318, 3437).
+The API 36 emulator registered a virtual Bluetooth-bus controller through
+uinput using Android's 045e:02e0 key layout. Device 14 produced X/Y
+56094/11884 and POV 4500. Reopened the probe, reattached under a new ID,
+held View+Menu, used LB and two D-pad taps to focus the Windows checkbox
+(3568, pad-nav2.png). No extra buttons appeared in the guest. The initial
+virtual fixture used generic Linux button codes with an Xbox-specific
+product ID. The Android key layout maps 310/311 to View/Menu. Used these
+codes and 308/309 for LB/RB. Analog LT/RT and upper-left hat displayed
+in Test input. See the disconnect regression below.
+
+**PASSED** PID 3768 maintained the Flight Stick across a process restart,
+disconnect, reconnect and device ID changes, using only the descriptor.
+Menu preview reached throttle 49170 without changing Windows. After closing,
+the guest throttle rose from idle to 18442 and stayed there on removal.
+See A59. Java assertion tests and the Android network/provider host test
+passed. **FAILED** complete display in joy.cpl Test, see A60.
+
+**PASSED** PID 6423, Windows DirectInput 7. A guest fixture in the
+disposable drive used DirectInputCreateA, EnumDevices, CreateDevice,
+GetCapabilities, EnumObjects, background acquisition on its own window,
+Poll and GetDeviceState alongside joyGetPosEx. Six axes, ten buttons,
+one POV. A+B and upper-right returned 3 and 4500. Sticks and triggers
+responded, release restored center and the translated device type was
+0x404. PID 6500 disabled the controller with the Xbox overlay. PID 6606
+enumerated zero on the following cold start. A60 remains open for the
+Windows Test page. This fixture uses the regular guest APIs. No changes
+to the Windows DLLs or input path are required.
+
+**PASSED** AVD PID 3908, Windows desktop → StarLancer → Game Options →
+Control Devices (Joystick selected) → Instant Action. Mission selected
+21:28:49, active cockpit by 21:30:08. A virtual Xbox device using the
+045e:02e0 layout exercised Flight Stick. A fired the guns and stick
+deflections steered during combat. Screenshots pad-game-controls2,
+pad-launch6, pad-play-{initial,left,right,idle}, pad-throttle, pad-roll,
+pad-full and pad-down. 640×480×16, samples of 21 and 16 displayed FPS at
+21:30:24 and :44 respectively. Left the mission and confirmed Quit. Back
+on the desktop at 1024×768. Normal Windows shutdown status 0 after 159959
+calls, 3908.log. This was an input smoke test with artificial events.
+Physical Xbox responsiveness and flight feel are **BLOCKED** on pairing.
+
+**PASSED** Final offline ARM64 debug build installed on the API 36 AVD.
+PID 6697 reported WinMM 0 and enumerated 0 before enabling. PID 6888 cold
+booted with Flight Stick, winmm 1/6/12, DirectInput 0x304, 6/12/1,
+successful acquire, Poll and GetDeviceState. At 21:44 the buttons were
+3075 (A+B+LT+RT), POV 4500 and analog triggers 43690/57054. Disconnect
+left throttle 8544 and cleared the other inputs. Controller shortcut,
+LB, B and profile display worked. Restored the original desktop selector,
+removed the AVD-only fixture directory, input injector and pad preferences.
+The short test process ends via ExitProcess, guest status 2. See 6697.log,
+6888.log and pad-final-config.png under build/android/menu.
+
+**PASSED** S9 SM-X910. Replaced the closed APK in place, verified registry
+digest, controls and desktop selector before launching. PID 9633 booted
+the existing 1280×1024 desktop. Gamepad was unchecked. Enabled it and ran
+control.exe joy.cpl. Game Controllers listed one Xbox Gamepad, status OK.
+Selected Flight Stick and pressed Refresh. One Flight Stick appeared with
+status OK. Returned to Gamepad. Test input on the tablet with injected
+Android events showed buttons A, X and RB, upper-left POV 315° and
+triggers 13107/52428. Releasing returned all four stick axes to 32768
+and POV to centered. Shut down Windows, status 0. See s9-pad-settings,
+s9-pad-win, pad-s9-flight, pad-s9-tilt and pad-s9-zero under
+build/android/menu. Physical Xbox pairing and a real in-game stick test
+are **BLOCKED** until a controller is connected.
+
+**PASSED** Java assertions for both layouts, radial dead zones, all hat
+directions, hysteresis, throttle rate, limits and menu isolation.
+tools/test_android_network.cpp verified the pad through Wi-Fi on, scan,
+off and removal. The shared SDL guest-device fixture and runtime-content
+WinMM translation units passed Clang syntax checks on macOS. Eight
+host-device claim cases passed. Linux execution remains **DEFERRED**.
+
+    javac -d build/android/menu platform/android/src/main/java/org/neo98/android/GamepadState.java tools/TestAndroidGamepad.java
+    java -ea -cp build/android/menu org.neo98.android.TestAndroidGamepad
+    clang++ -std=c++20 -Wall -Wextra tools/test_android_network.cpp -o build/android/menu/network-pad
+    build/android/menu/network-pad

@@ -644,3 +644,52 @@ The harness incorrectly sent the payload via exec-out stdin. Sent it in
 a pipeline inside the emulator. PID 3261 echoed TCP and UDP over the LAN
 interface and PID 3700 echoed both on loopback. See the [LAN
 run](../execution/TRACKER.md#android-network-menu).
+
+### A58 · Flight Stick enumerates as a rudder · High · PASSED
+
+Enable Flight Stick and enumerate attached DirectInput 7 joysticks. Expect
+one stick with a throttle and a rudder axis. The AVD Windows installation
+reported 1284 (0x504, standalone rudder), despite WinMM reading all six
+axes, twelve buttons and an eight-way hat. A game filtering by subtype
+could miss it. The initial mapping set JOY_US_HASRUDDER. Evidence in build/android/menu/2968.log.
+
+A second AVD run, PID 3081, reported 516 (0x204 traditional)
+when the usage flag was removed. Set JOY_HWS_ISYOKE in the hardware flags
+and keep the default usage bits. PID 3318 returned 772 (0x304 flight
+stick), six axes and twelve buttons. PID 3437 repeated that result after a
+restart with a virtual Xbox device. Gamepad uses JOY_HWS_ISGAMEPAD.
+
+### A59 · Test input can display stuck controls after disconnect · Medium · PASSED
+
+Enter Gamepad → Test input, hold a trigger and unplug the controller.
+Expected the connection and neutral values to update immediately. The
+readout still showed LT 51657, RT 57054 and POV 315° after the virtual
+controller was removed (pad-unplug.png). Exiting the panel published
+neutral values. Device events cleared the state but skipped the test
+view refresh. Refresh it on removal and release the preview state.
+
+PID 3768 now shows Waiting, both triggers at zero, no lit buttons and
+centered POV while disconnected (pad-unplug2.png). The test view runs a
+separate throttle. WinMM resumed at idle and a held axis and Y injected
+after closing reached mask 3080. Disconnect released it to mask 0, centered
+X/Y/R, LT/RT zero and POV 65535 with Z held at 18442. Reconnection to the
+same descriptor selected the controller automatically (pad-reconnect2.png).
+
+### A60 · Windows Game Controllers draws only X/Y · Medium · FAILED
+
+Enable Flight Stick and run control.exe joy.cpl in the AVD desktop. Open
+Properties → Test. Expect axes, hat and buttons. AVD PID 3908 shows one
+controller with status OK. X/Y responds. During A+B, upper-right POV and
+analog triggers the hat and button boxes are blank (pad-control.png,
+pad-control-test.png, pad-cpl-live.png). WinMM reports all controls.
+The panel layout or its control creation may account for the difference.
+
+Reproduced with Gamepad on the same desktop (pad-cpl-gaming.png).
+The cause of the incomplete property page remains open. DirectInput 7
+GetCapabilities and EnumObjects reported six axes, ten buttons and a hat.
+Acquiring in a guest window and polling returned X/Y/Z/R/U/V of
+13312/54244/62739/19957/43690/57054, POV 4500 and A+B, then neutral
+(PID 6423). Flight Stick PID 6888 returned 6/12/1 and A+B+LT+RT. The
+in-game controls were usable. Investigate the controls created by the
+Windows property sheet and their painting. Recheck both profiles before
+closing. Android Test input provides a live view of all mapped controls.

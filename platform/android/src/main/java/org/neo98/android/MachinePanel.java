@@ -16,6 +16,7 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.widget.CheckBox;
 import android.widget.LinearLayout;
+import android.widget.SeekBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.window.OnBackInvokedDispatcher;
@@ -24,7 +25,7 @@ import java.util.ArrayList;
 
 final class MachinePanel extends Dialog {
     private static final int SILVER = 0xffc0c0c0, BLUE = 0xff000080;
-    private static final String[] TABS = {"Machine", "DOS", "Network", "View", "Video"};
+    private static final String[] TABS = {"Machine", "DOS", "Network", "View", "Video", "Gamepad"};
     final MachineActivity host;
     private final SharedPreferences settings;
     private final ArrayList<View> rows = new ArrayList<>();
@@ -130,6 +131,8 @@ final class MachinePanel extends Dialog {
     private void fixed(LinearLayout line, String text, Runnable click, boolean selected) {
         TextView view = label(text, selected);
         view.setGravity(Gravity.CENTER);
+        view.setSingleLine();
+        view.setAutoSizeTextTypeUniformWithConfiguration(10, 15, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
         view.setMinimumHeight(dp(40));
         view.setPadding(0, 0, 0, 0);
         view.setOnClickListener(v -> { if (!busy) click.run(); });
@@ -144,6 +147,7 @@ final class MachinePanel extends Dialog {
     }
 
     private void display(boolean chip) {
+        host.pad.test(false);
         if (isShowing()) dismiss();
         Window window = getWindow();
         window.setDimAmount(chip ? 0 : .45f);
@@ -177,6 +181,10 @@ final class MachinePanel extends Dialog {
     }
 
     private void render() {
+        if (testing) host.pad.test(false);
+        testing = false;
+        monitor = null;
+        subpage = false;
         frame.removeAllViews();
         LinearLayout title = box(LinearLayout.HORIZONTAL);
         title.setBackgroundColor(BLUE);
@@ -222,6 +230,8 @@ final class MachinePanel extends Dialog {
             }
             heading("Performance");
             option("Show FPS counter", "fps", "fps", host.launchFps);
+        } else if (tab == 5) {
+            gamepad();
         } else {
             heading("Coming soon");
         }
@@ -234,6 +244,98 @@ final class MachinePanel extends Dialog {
         done.setOnClickListener(v -> back());
         footer.addView(done, dp(108), -2);
         frame.addView(footer);
+    }
+
+    private boolean testing, subpage;
+    private TextView monitor;
+
+    void deviceChanged() {
+        if (testing) readout();
+        else if (isShowing() && body != null && tab == 5) render();
+    }
+
+    private void slider(String name, int min, int max, int value, java.util.function.IntConsumer update) {
+        TextView title = label(name + "   " + value + "%", false);
+        body.addView(title);
+        SeekBar slider = new SeekBar(host);
+        slider.setMin(min);
+        slider.setMax(max);
+        slider.setProgress(value);
+        slider.setKeyProgressIncrement(1);
+        slider.setContentDescription(name);
+        slider.setFocusable(true);
+        slider.setMinimumHeight(dp(40));
+        slider.setOnFocusChangeListener((v, focused) -> bevel(title, focused));
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar bar, int level, boolean user) {
+                title.setText(name + "   " + level + "%");
+                update.accept(level);
+                host.pad.tune();
+            }
+            @Override public void onStartTrackingTouch(SeekBar bar) {}
+            @Override public void onStopTrackingTouch(SeekBar bar) {}
+        });
+        body.addView(slider, -1, -2);
+        rows.add(slider);
+    }
+
+    private void gamepad() {
+        Gamepad pad = host.pad;
+        GamepadState s = pad.state;
+        note(pad.connection());
+        button("Select controller…", () -> {
+            clearBody();
+            heading("Use one controller");
+            button("Back", this::render);
+            java.util.ArrayList<android.view.InputDevice> devices = pad.devices();
+            if (devices.isEmpty()) note("Pair an Xbox controller in Android and wake it up.");
+            for (android.view.InputDevice device : devices)
+                button(device.getName() + "  #" + device.getId(), () -> pad.select(device));
+        });
+        check("Show controller in Windows", pad.enabled).setOnCheckedChangeListener(
+                (v, on) -> pad.configure(on, s.flight, s.triggerButtons));
+        button(s.flight ? "Flight Stick   →   Switch to Gamepad" : "Gamepad   →   Switch to Flight Stick", () -> {
+            pad.configure(pad.enabled, !s.flight, s.triggerButtons);
+            render();
+            rows.get(2).requestFocusFromTouch();
+        });
+        note(s.flight ? "Left stick rolls and pitches. Right stick steers the rudder and adjusts throttle."
+                : "Left stick controls X/Y. Right stick controls Z/R.");
+        check("Also use LT and RT as buttons 11 and 12", s.triggerButtons)
+                .setOnCheckedChangeListener((v, on) -> pad.configure(pad.enabled, s.flight, on));
+        button("Test input…", () -> {
+            clearBody();
+            pad.test(true);
+            testing = true;
+            button("Back to settings  (B)", this::render);
+            monitor = label("", false);
+            monitor.setTypeface(Typeface.MONOSPACE);
+            body.addView(monitor);
+            readout();
+        });
+        slider("Left dead zone", 0, 40, s.leftZone, value -> s.leftZone = value);
+        slider("Right dead zone", 0, 40, s.rightZone, value -> s.rightZone = value);
+        slider("Trigger threshold", 10, 100, s.threshold, value -> s.threshold = value);
+        note("Hold View + Menu for ½ second to open. LB/RB change tabs. D-pad moves or adjusts. A selects. B goes back.");
+        note("A/B/X/Y = 1–4, LB/RB = 5–6, View/Menu = 7–8, stick clicks = 9–10. D-pad controls the hat.");
+        note("Reopen the game if it saved the previous layout.");
+    }
+
+    void readout() {
+        if (!testing || monitor == null) return;
+        GamepadState s = host.pad.display();
+        StringBuilder text = new StringBuilder(host.pad.connection()).append("\n\n");
+        String[] names = s.flight ? new String[]{"Roll", "Pitch", "Throttle", "Rudder", "LT", "RT"} :
+                new String[]{"Left X", "Left Y", "Right X", "Right Y", "LT", "RT"};
+        for (int i = 0; i < 6; i++)
+            text.append(String.format(java.util.Locale.US, "%-9s %5d\n", names[i], s.axes[i]));
+        text.append("\nPOV   ").append(s.pov == 65535 ? "Centered" : s.pov / 100 + "°").append("\n");
+        String[] buttons = {"A","B","X","Y","LB","RB","View","Menu","LS","RS","LT","RT"};
+        for (int i = 0; i < (s.triggerButtons ? 12 : 10); i++) {
+            if (i % 3 == 0) text.append('\n');
+            text.append(String.format(java.util.Locale.US, "%2d %-4s ", i+1, (s.buttons & (1<<i)) != 0 ? buttons[i] : "·"));
+        }
+        monitor.setText(text);
     }
 
     private TextView wirelessNote;
@@ -299,6 +401,7 @@ final class MachinePanel extends Dialog {
     LinearLayout content() { return body; }
 
     private void clearBody() {
+        subpage = true;
         ScrollView scroll = (ScrollView)body.getParent();
         scroll.removeAllViews();
         body = box(LinearLayout.VERTICAL);
@@ -367,6 +470,9 @@ final class MachinePanel extends Dialog {
 
     void close() {
         if (isShowing()) dismiss();
+        host.pad.test(false);
+        testing = false;
+        monitor = null;
         rows.clear();
         body = null;
     }
@@ -380,25 +486,50 @@ final class MachinePanel extends Dialog {
 
     private void back() {
         if (busy) return;
+        if (subpage) { render(); return; }
         if (paused && body == null) host.send("open");
         else finish("close");
     }
 
+    @Override public boolean dispatchGenericMotionEvent(android.view.MotionEvent event) {
+        return host.pad.handle(event) || super.dispatchGenericMotionEvent(event);
+    }
+
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        if (host.pad.handle(event)) return true;
         int key = event.getKeyCode();
         if (key == KeyEvent.KEYCODE_BACK) return super.dispatchKeyEvent(event);
         if (event.getAction() != KeyEvent.ACTION_DOWN || busy) return true;
         if (event.getRepeatCount() > 0 && key != KeyEvent.KEYCODE_DPAD_DOWN &&
                 key != KeyEvent.KEYCODE_DPAD_UP) return true;
+        if (body == null && key == KeyEvent.KEYCODE_M && event.isCtrlPressed() && event.isAltPressed()
+                && settings.getBoolean("shortcut", true)) host.send("open");
+        return navigate(key);
+    }
+
+    boolean navigate(int key) {
+        if (busy) return true;
+        if (testing && (key == KeyEvent.KEYCODE_ESCAPE || key == KeyEvent.KEYCODE_ENTER)) {
+            render();
+            return true;
+        }
+        if (key == KeyEvent.KEYCODE_BUTTON_L1 || key == KeyEvent.KEYCODE_BUTTON_R1) {
+            if (body != null)
+                select(Math.floorMod(tab + (key == KeyEvent.KEYCODE_BUTTON_L1 ? -1 : 1), TABS.length));
+            return true;
+        }
         if (key == KeyEvent.KEYCODE_ESCAPE) back();
         else if (body == null) {
             if (key == KeyEvent.KEYCODE_ENTER) finish("resume");
-            else if (key == KeyEvent.KEYCODE_M && event.isCtrlPressed() && event.isAltPressed()
-                    && settings.getBoolean("shortcut", true)) host.send("open");
         } else if (key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_DPAD_RIGHT) {
+            if (getWindow().getCurrentFocus() instanceof SeekBar) {
+                SeekBar slider = (SeekBar)getWindow().getCurrentFocus();
+                slider.incrementProgressBy(key == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1);
+                return true;
+            }
             select(Math.floorMod(tab + (key == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1), TABS.length));
         } else if (!rows.isEmpty()) {
-            int current = rows.indexOf(getCurrentFocus());
+            int current = rows.indexOf(getWindow().getCurrentFocus());
             if (key == KeyEvent.KEYCODE_DPAD_UP || key == KeyEvent.KEYCODE_DPAD_DOWN) {
                 int next = current < 0 ? 0 : current + (key == KeyEvent.KEYCODE_DPAD_UP ? -1 : 1);
                 rows.get(Math.floorMod(next, rows.size())).requestFocusFromTouch();

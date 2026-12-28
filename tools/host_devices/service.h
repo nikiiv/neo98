@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
+#include "../joystick_capture.h"
 #include "platform.h"
 #include "power.h"
 #include "camera_inventory.h"
@@ -217,21 +218,8 @@ class Service final: public HostDevices::Provider
     }
     void CaptureInput()
     {
-        std::lock_guard<std::mutex> guard(lock);const auto now=User::MessageClock();
-        for(unsigned i=0;i<2;++i)
-        {
-            auto &capture=HostDevices::captures[i];if(!capture.window)continue;
-            if(i>=status.joysticks||!User::IsWindow(capture.window)){capture={};continue;}
-            if(capture.seen&&int(now-capture.next)<0)continue;capture.next=now+capture.period;
-            const auto &joy=status.joystick[i];const unsigned buttons=joy.pressed&15,delta=(buttons^capture.previous[3])&15;
-            auto moved=[&](unsigned a){const auto old=capture.previous[a],value=joy.axis[a];return (old>value?old-value:value-old)>HostDevices::thresholds[i];};
-            const unsigned xy=joy.axis[0]|(joy.axis[1]<<16);
-            if(!capture.changed_only||!capture.seen||moved(0)||moved(1))User::PostMessage(capture.window,0x3a0+i,buttons,xy);
-            if(joy.axes>2&&(!capture.changed_only||!capture.seen||moved(2)))User::PostMessage(capture.window,0x3a2+i,buttons,joy.axis[2]);
-            if(delta&buttons)User::PostMessage(capture.window,0x3b5+i,buttons|((delta&buttons)<<8),xy);
-            if(delta&~buttons)User::PostMessage(capture.window,0x3b7+i,buttons|((delta&~buttons)<<8),xy);
-            for(unsigned a=0;a<3;++a)capture.previous[a]=joy.axis[a];capture.previous[3]=buttons;capture.seen=1;
-        }
+        std::lock_guard<std::mutex> guard(lock);
+        HostDevices::CaptureInput(status);
     }
     unsigned Detach(unsigned id,X86::Application &app)
     {

@@ -88,6 +88,28 @@ struct Controls
         state.wireless.Publish(status);
     }
 
+    static void Pad(JNIEnv *env, jclass, jlong address, jboolean enabled, jboolean flight,
+                    jint buttons, jint pov, jint pressed, jintArray axes)
+    {
+        auto &provider = reinterpret_cast<Controls *>(address)->wireless;
+        AH_Joystick pad{};
+        if (enabled)
+        {
+            if (env->GetArrayLength(axes) != 6 || (buttons != 10 && buttons != 12)) return;
+            jint values[6];
+            env->GetIntArrayRegion(axes, 0, 6, values);
+            pad.id = 1;
+            pad.axes = 6;
+            pad.buttons = buttons;
+            pad.flags = flight ? AH_JOY_FLIGHT : AH_JOY_GAMEPAD;
+            pad.pov = pov;
+            pad.pressed = pressed;
+            for (int i = 0; i < 6; ++i) pad.axis[i] = values[i];
+            HostDeviceService::Text(pad.name, flight ? "Neo98 Flight Stick" : "Neo98 Xbox Gamepad");
+        }
+        provider.SetPad(pad);
+    }
+
     bool Bind(ANativeActivity *a, bool launch_fps)
     {
         auto *env = a->env;
@@ -96,8 +118,10 @@ struct Controls
             const_cast<char *>("(JLjava/lang/String;Ljava/lang/String;Z)V"), reinterpret_cast<void *>(Queue)};
         const JNINativeMethod methods[]{command,
             {const_cast<char *>("publishWifi"), const_cast<char *>("(JZIILjava/lang/String;[Ljava/lang/String;[I[I)V"),
-             reinterpret_cast<void *>(Publish)}};
-        if (env->RegisterNatives(cls, methods, 2) != JNI_OK) return false;
+             reinterpret_cast<void *>(Publish)},
+            {const_cast<char *>("publishPad"), const_cast<char *>("(JZZIII[I)V"),
+             reinterpret_cast<void *>(Pad)}};
+        if (env->RegisterNatives(cls, methods, 3) != JNI_OK) return false;
         update = env->GetMethodID(cls, "update", "(Ljava/lang/String;Ljava/lang/String;Z)V");
         auto config = env->GetMethodID(cls, "configuration", "(Z)[Ljava/lang/String;");
         auto peer = env->GetFieldID(cls, "peer", "J");

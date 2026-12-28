@@ -99,11 +99,27 @@ void Application::JoystickRegistry(const AH_Status &status)
     unsigned key = 0;
     bool created = false;
     if (registry.store.Open(anchor, settings, true, key, created)) return;
+    // A disconnected Android pad still owns a slot. Only explicitly
+    // disabling the virtual device removes its two current settings.
+    if (!status.joysticks && (status.features & AH_JOYSTICK))
+    {
+        const Registry::Value *type = nullptr;
+        constexpr char owned[] = "NEO98 Android 1";
+        if (!registry.store.Query(key, "Joystick1OEMName", type) && type &&
+            type->size == sizeof owned && !memcmp(type->data, owned, sizeof owned))
+        {
+            registry.store.DeleteValue(key, "Joystick1Configuration");
+            registry.store.DeleteValue(key, "Joystick1OEMName");
+        }
+    }
     for (unsigned i = 0; i < status.joysticks && i < AH_MAX_JOYS; ++i)
     {
         const auto &joy = status.joystick[i];
         char value[64], type[64];
-        snprintf(type, sizeof type, "NEO98 Controller %u", i + 1);
+        if (joy.flags & (AH_JOY_GAMEPAD | AH_JOY_FLIGHT))
+            snprintf(type, sizeof type, "NEO98 Android %u", i + 1);
+        else
+            snprintf(type, sizeof type, "NEO98 Controller %u", i + 1);
         snprintf(value, sizeof value, "Joystick%uOEMName", i + 1);
         const Registry::Value *existing = nullptr;
         if (!registry.store.Query(key, value, existing) && existing &&
@@ -116,6 +132,8 @@ void Application::JoystickRegistry(const AH_Status &status)
         const unsigned axes = joy.axes < 6 ? joy.axes : 6;
         config[0] = (axes >= 3 ? 0x1u : 0) | (joy.pov != ~0u ? 0x2u : 0) | (axes >= 4 ? 0x80000u : 0) |
                     (axes >= 5 ? 0x800000u : 0) | (axes >= 6 ? 0x1000000u : 0);
+        if (joy.flags & AH_JOY_GAMEPAD) config[0] |= 0x20; // JOY_HWS_ISGAMEPAD
+        if (joy.flags & AH_JOY_FLIGHT) config[0] |= 0x10; // JOY_HWS_ISYOKE
         config[1] = joy.buttons < 32 ? joy.buttons : 32;
         config[2] = 0x2 | 0x4; // JOY_US_PRESENT | JOY_US_ISOEM
         for (unsigned axis = 0; axis < 6; ++axis) { config[3 + axis] = 0; config[9 + axis] = 65535; config[15 + axis] = 32767; }

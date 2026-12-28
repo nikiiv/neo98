@@ -56,3 +56,39 @@ The [USB run](TRACKER.md#usb) verified Android 16 on physical ARM64 with
 used the same two targets. 16 KiB validation remains DEFERRED. The smoke
 commands above cover a dedicated AVD. Specify the serial for each adb call
 when both targets are online.
+
+## Gamepad and flight controls
+
+Use a disposable Windows drive for the emulator. On the tablet, verify
+that the owner has left the guest closed before installing in place. Check
+the machine selector, settings and registry digest before launching.
+Capture evidence in the ignored build/android/menu directory. Include the
+Android build, controller model, Android device ID, Windows display mode,
+guest PID and whether the events were physical or injected.
+
+1. With **Show controller in Windows** off, launch Windows and run
+   `control.exe joy.cpl`. Verify zero attached controllers on a clean
+   profile. Test input must still work. Hold View+Menu 500 ms. Check that
+   the panel opens with the guest paused. LB selects Gamepad from Machine.
+   Test the preview and release every control. B returns to settings.
+2. Enable exposure and check Gamepad in slot 1 with status OK. Select
+   Flight Stick and click Refresh in Gaming Options. One new name should
+   replace the old name. Adjust both dead zones and the trigger threshold with the
+   D-pad, both profile defaults and the saved values after restarting.
+   The Android readout and guest polling cover the controls missing from
+   the Windows Test page. See A60.
+3. With the host-device fixture in tools/host_devices_fixture.c as an API reference, enumerate attached
+   devices with DirectInput 7. Expect type 0x404 or 0x304, six axes, ten or
+   twelve buttons and one POV. Acquire with a window owned by the test,
+   poll, then read the six axes, POV and button bytes. Compare joyGetPosEx.
+   Press A+B, upper-right, half LT and full RT. Expect mask 3, POV 4500 and
+   separate trigger axes. With trigger buttons enabled expect mask 3075.
+   Check dead zone, held throttle, short Menu and View taps and the chord.
+   Pause with the sticks held. Navigate the overlay and check for guest
+   button events after resuming. Unplug, reconnect and check ID 1.
+4. Open Flight Stick before launching StarLancer from the Windows shortcut.
+   Check Control Devices, choose Instant Action and wait for the mission
+   timer to appear. Fire A in bursts, move both axes, test rudder and
+   sweep the throttle. Record controls, responsiveness, FPS, disconnect
+   behavior and screenshots during combat. Leave Mission, quit to Windows
+   and perform a normal shutdown. Retain the guest stop line.

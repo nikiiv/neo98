@@ -23,7 +23,7 @@ enum AH_NetworkFlags { AH_NET_ACTIVE=1, AH_NET_SAVED=2, AH_NET_SECURE=4, AH_NET_
 enum AH_HiddenFlags { AH_HIDDEN_SAVE=1, AH_HIDDEN_SECURE=2 };
 /* AH_RUMBLE: id is the joystick index, low and high the two motors
    (0 to 65535) and flags the duration in milliseconds. */
-enum AH_JoystickFlags { AH_JOY_RUMBLE=1 };
+enum AH_JoystickFlags { AH_JOY_RUMBLE=1, AH_JOY_GAMEPAD=2, AH_JOY_FLIGHT=4 };
 /* What the camera does, for the Camera program: off; opening; waiting for
    the user's answer to the host's question for camera access; running
    (frames arrive); access denied by the host; failed to start (the reason

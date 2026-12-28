@@ -228,3 +228,21 @@ Video → Use 1280 × 1024 is checked. Close the dialog and clear the box in
 Video, then restart Windows to return to the registry setting. Check
 foreground before testing. The desktop selector is intact. The AVD is off
 after returning to 1024 × 768. See [display checks](../execution/TRACKER.md#video-desktop-resolution).
+
+## Xbox controller
+
+The S9 has the verified APK. Windows shut down cleanly, PID 9633. Gamepad
+is enabled with ten buttons and the desktop launch selector. No physical
+controller was connected during verification. The AVD is idle with its
+original desktop selector restored. The disposable C drive fixture was
+removed. The original host installation was never used as a write target.
+
+Next, pair a physical Xbox pad in Android. Open Gamepad → Test input.
+Check View/Menu separately, the 500 ms chord and both trigger axes. Confirm
+the unique device, sleep and reconnect with the same Windows ID. Select
+Flight Stick and open StarLancer from the desktop. Test sustained pitch,
+roll, rudder, idle-to-full throttle, trigger threshold and firing. Close
+the game and switch back to Gamepad. See the [guest and device runs](../execution/TRACKER.md#xbox-controller)
+and open A60 in the [issue log](../issues/ISSUES.md). The Windows Test
+property page shows only X/Y on the AVD. DirectInput polling and WinMM
+returned all controls. The physical Bluetooth check is BLOCKED on pairing.

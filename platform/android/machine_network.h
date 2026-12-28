@@ -15,6 +15,7 @@ struct Wireless final : HostDevices::Provider
 {
     std::atomic<unsigned> requested{0};
     std::mutex guard;
+    AH_Joystick pad{};
     AH_Status snapshot{};
     bool enabled = false;
     bool started = false, missing = false;
@@ -54,6 +55,13 @@ struct Wireless final : HostDevices::Provider
         snapshot = fresh;
     }
 
+    // Controller availability is independent of Wi-Fi power and scan generations.
+    void SetPad(const AH_Joystick &value)
+    {
+        std::lock_guard lock(guard);
+        pad = value;
+    }
+
     AH_Power Power() override { return {1, 128, 255, 0, ~0u, ~0u}; }
     unsigned Frame(void *, unsigned, unsigned &done) override { done = 0; return 50; }
 
@@ -61,6 +69,12 @@ struct Wireless final : HostDevices::Provider
     {
         std::lock_guard lock(guard);
         out = snapshot;
+        out.features |= AH_JOYSTICK;
+        if (pad.axes)
+        {
+            out.joysticks = 1;
+            out.joystick[0] = pad;
+        }
         return 0;
     }
 

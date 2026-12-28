@@ -216,3 +216,29 @@ require precise foreground location and enabled Location services. The
 handles radio and association requests. The guest cannot change the whole
 tablet's configuration silently. Applications do not get saved wireless
 secrets. Check [the API 36 runs](../execution/TRACKER.md#android-network-menu).
+
+## ADR 14 · One Windows controller per Android machine
+
+**Accepted.** Controller support starts off. A machine preference exposes
+a virtual controller even if Android has no paired device at boot. Windows
+98 games often enumerate once. Reserving slot 1 across Bluetooth sleep
+keeps bindings and the throttle intact. Store the selected Android input
+descriptor because Android can change the numeric ID after reconnect.
+The owner can explicitly choose another pad.
+
+NativeActivity returns joystick and gamepad events to the window. The
+activity and its dialog share one UI-thread input mapper. The menu uses
+its own test state so testing or navigating while paused cannot fire in
+a game. A snapshot of six axes, buttons and POV travels over JNI. The
+existing host-device provider publishes that snapshot under the same lock
+as wireless state. Scan generations and radio power stay independent of
+the pad. Windows polls the existing WinMM and DirectInput implementations.
+The shared capture pump handles legacy joySetCapture window notifications.
+
+Two additional flag bits select JOY_HWS_ISGAMEPAD and JOY_HWS_ISYOKE in
+the existing OEM configuration. DirectInput in the Windows installation
+reported 0x404 and 0x304. The usage bit for a rudder instead yielded 0x504.
+See A58. A single Android OEM identifier lets the guest remove the slot
+on explicit disable without deleting an existing custom joystick. The ABI
+layout is unchanged. Android pairs devices and supplies normalized inputs.
+Each profile keeps its own trigger-button preference.

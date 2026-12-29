@@ -52,3 +52,5 @@ Commit only procedures, analysis and aggregate data.
 * [Hardware light maps and layered draws on S9](experiments/EXP-027.md)
 
 * [Ten Windows state slots and private-session mounts](experiments/EXP-028.md)
+
+* [Instructor sequence with light maps enabled and disabled](experiments/EXP-029.md)

@@ -271,3 +271,13 @@ Ten private Windows slots, exact restart selection, restored D/E
 mounts. AVD overwrite and non-latest load passed after media changes.
 S9 cold launch with private Lmaps=0 and 1280×1024 INI. All five
 quick saves preserved. Instructor comparison awaits a new capture.
+
+PERF-023 · PASSED at c3e46fc. [EXP-029](experiments/EXP-029.md) slot 10 backup.
+Verified backup SHA-256, machine stream, metadata and journal.
+Pair slot 1 (Lmaps=1) and slot 10 (Lmaps=0), both 1280×1024.
+Pilot guest logs show offset camera timing.
+
+PERF-024 · BLOCKED pending availability of the live S9 for restarts.
+Use the same inner
+5–9 and 14–16 s windows and a common 4–19 s envelope. Report both
+guest rate and layer 1% lows when device capture is available.

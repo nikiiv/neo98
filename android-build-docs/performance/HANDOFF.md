@@ -2,13 +2,12 @@
 
 ## Current state · android-perf-intro
 
-[EXP-028](experiments/EXP-028.md) · S9 handed back to the user at the
-StarLancer title after a cold launch, private Lmaps=0, 1280×1024.
-No further input until the user finishes capturing the comparison.
-Save states > Load 1 restores the original marked sequence, Lmaps=1.
-Five original quick saves verified. Slot 6 was first empty at handoff.
-Check its timestamp and configuration before assuming a capture.
-Approved Mac backups of the instructor pair under ignored
+[EXP-029](experiments/EXP-029.md) · Both instructor sequences captured.
+Save states > Load 1 restores Lmaps=1. Load 10 restores Lmaps=0.
+Verified the slot 10 archive against S9 including a second stream
+digest. See EXP-029 for IDs and comparison windows. Use the
+[slot build](experiments/EXP-028.md) and check device availability
+before restarting a live session. Approved Mac backups under ignored
 build/android/perf/state25/private, directory mode 0700. Keep private.
 No uninstallation, no replacing the base installation. Private folder
 files/state-lab belongs to org.neo98.android. The usual files/launch

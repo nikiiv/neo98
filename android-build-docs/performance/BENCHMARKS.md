@@ -237,3 +237,20 @@ statistics. The layer can receive repeats. Unique image rate unknown.
 | 14–16 | 9 off | 58.18 | 58.99 | 40.00 | 25.00 | 25.00 | 211.21 | 961.72 |
 | 4–19 | 2 on | 55.45 | 56.44 | 37.24 | 25.00 | 25.00 | 232.27 | 734.34 |
 | 4–19 | 9 off | 56.92 | 57.54 | 36.00 | 25.00 | 25.00 | 211.49 | 709.93 |
+
+## EXP-034 · FEX instructions per translation · S9 Explorer
+
+919f0cc plus [diagnostic counters](experiments/EXP-034.md).
+Three restores per limit and slot. Medians, no timing stages.
+Layer 1% lows use SurfaceFlinger intervals, which may include repeats.
+
+| Interval | Slot | Limit | Guest/s | Layer/s | Layer 1% low | p95 ms | p99 ms | JIT ms/f | Translations/s |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 5–9 | 2 on | 300 | 48.51 | 49.40 | 30.00 | 25 | 33.33 | 0.420 | 177.4 |
+| 5–9 | 2 on | 64 | 48.37 | 50.29 | 36.00 | 25 | 25 | 0.337 | 245.8 |
+| 5–9 | 9 off | 300 | 53.83 | 55.48 | 36.00 | 25 | 25 | 0.376 | 169.7 |
+| 5–9 | 9 off | 64 | 54.02 | 55.11 | 40.00 | 25 | 25 | 0.289 | 235.2 |
+| 4–19 | 2 on | 300 | 55.58 | 56.31 | 36.00 | 25 | 25 | 0.382 | 143.8 |
+| 4–19 | 2 on | 64 | 55.65 | 56.57 | 37.24 | 25 | 25 | 0.286 | 200.1 |
+| 4–19 | 9 off | 300 | 56.90 | 57.94 | 38.57 | 25 | 25 | 0.345 | 135.4 |
+| 4–19 | 9 off | 64 | 57.17 | 57.87 | 38.51 | 25 | 25 | 0.250 | 189.0 |

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "../../src/x86_cpu.h"
+#include "fex_counters.h"
 #include <FEXCore/Core/Context.h>
 #include <android/log.h>
 #include <memory>
@@ -106,7 +107,13 @@ void ProbeCpu()
     __android_log_print(passed ? ANDROID_LOG_INFO : ANDROID_LOG_ERROR, "Neo98",
                         "FEX probe %s open=%u", passed ? "PASS" : "FAIL", error);
 }
-#ifdef NEO98_DX_PROBE
+#if defined(NEO98_TIMINGS) || defined(NEO98_STATE_PROBE)
+unsigned long long GuestCompileNs()
+{
+    return NEO98FexStats.CompileNs;
+}
+#endif
+#if defined(NEO98_DX_PROBE) || defined(NEO98_STATE_PROBE)
 unsigned long long GuestCacheClears()
 {
     return NEO98FexStats.Clears;

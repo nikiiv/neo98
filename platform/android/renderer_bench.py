@@ -11,7 +11,7 @@ import subprocess
 from smoke import PACKAGE, OUT, adb
 
 
-def build(library, binary):
+def build(library, binary, source=Path(__file__).with_suffix(".cpp")):
     # Use the same target API, compiler and sysroot as the selected AGP variant.
     database = OUT / "native" / library.parents[3].name / library.parents[2].name / "arm64-v8a"
     entries = json.loads((database / "compile_commands.json").read_text())
@@ -21,7 +21,7 @@ def build(library, binary):
     if len(flags) != 2:
         raise ValueError("Check the NDK compile database")
     subprocess.run([args[0], *flags, "-std=c++20", "-O2", "-static-libstdc++", "-Wall", "-Wextra", "-Werror",
-                    Path(__file__).with_suffix(".cpp"), library, "-llog", "-o", binary], check=True)
+                    source, library, "-llog", "-o", binary], check=True)
 
 
 def main():

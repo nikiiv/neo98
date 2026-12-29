@@ -9,6 +9,10 @@
 // pages, so a host page carries the rights all of its four guest pages share
 // and the signal handler carries out the accesses the guest page allows but
 // the host page refuses (see the memory section).
+#ifdef NEO98_STATE_PROBE
+#include "../platform/android/fex_counters.h"
+#include <android/log.h>
+#endif
 #ifdef NEO98_TIMINGS
 #include "../platform/android/performance.h"
 #endif
@@ -173,6 +177,9 @@ void GlobalInit()
     // for modification.
     const char *limit = getenv("NEO98_FEX_MAXINST");
     Set(CONFIG_MAXINST, limit ? limit : "300");
+#ifdef NEO98_STATE_PROBE
+    __android_log_print(ANDROID_LOG_INFO, "Neo98", "FEX maxinst=%s", limit ? limit : "300");
+#endif
     if (const char *smc = getenv("NEO98_FEX_SMC"))
         Set(CONFIG_SMCCHECKS, !strcmp(smc, "full") ? "2" : !strcmp(smc, "none") ? "0" : "1");
     // Every guest thread runs as a fiber on one host thread: no memory model
@@ -1169,6 +1176,9 @@ class FexCpu final : public Cpu
     void InvalidateRange(uint64_t start, uint64_t length)
     {
         ++stat_invalidations;
+#ifdef NEO98_STATE_PROBE
+        ++AndroidFex::invalidations;
+#endif
         stat_invalidated += length;
         // Unlinking blocks rewrites translated code, which needs the JIT
         // pages writable for this thread.
@@ -1962,14 +1972,11 @@ class FexCpu final : public Cpu
             fault_error = CpuError::Ok;
             cpu_frame->InSyscallInfo = 0;
 #ifdef NEO98_TIMINGS
-            const auto compileAt = NEO98FexStats.CompileNs;
             const auto translatedAt = AndroidProfile::Clock::now();
 #endif
             ctx->ExecuteThread(thread);
 #ifdef NEO98_TIMINGS
             AndroidProfile::translated.Record((AndroidProfile::Clock::now() - translatedAt).count());
-            if (NEO98FexStats.CompileNs > compileAt)
-                AndroidProfile::compile.Record(NEO98FexStats.CompileNs - compileAt);
             ++AndroidProfile::api_exits;
 #endif
             if (StatsOn()) {
@@ -2302,6 +2309,9 @@ class FexCpu final : public Cpu
         {
             DropPage(page);
             ++smc_drops;
+#ifdef NEO98_STATE_PROBE
+            ++AndroidFex::drops;
+#endif
             // Code and data the guest writes share this guest page. Instead
             // of losing the code at every write, its blocks check their own
             // bytes from now on.

@@ -62,3 +62,5 @@ Commit only procedures, analysis and aggregate data.
 * [Bounded batching across disjoint fans](experiments/EXP-032.md)
 
 * [EXP-033 Explorer snapshot setup and upstream merge](experiments/EXP-033.md)
+
+* [EXP-034 FEX translation size and compilation cost](experiments/EXP-034.md)

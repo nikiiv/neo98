@@ -456,3 +456,36 @@ Use --launch-mode direct for historical EXP-032 controls. Both paths
 can print desktop=1280x1024x32. Require a single matching FEX startup
 record. The launch field describes the session configuration. Check
 snapshot provenance separately. Keep the two workflows distinct.
+
+## EXP-034
+
+Use EXP-033 with the FEX lab build. Change only the diagnostic limit
+between restores, before the next process is created. The host already
+supports NEO98_FEX_MAXINST. The private file is an Android test input,
+never part of the public machine. Verify the FEX maxinst log against the
+requested value for each new PID. Missing file uses the host default.
+
+```sh
+printf '%s\n' 64 | adb shell -T run-as org.neo98.android tee files/state-lab/fex-maxinst
+# Replay with the EXP-033 script and collect the new PID's log.
+python3 -B platform/android/replay_summary.py --launch-mode desktop --start 5 --end 9 "$run"
+```
+
+Return the lab to 300 after trials. The fex object contains counter
+differences between complete sample boundaries. Subtract counts before
+division. Compile time is FEXCore steady-clock time, inclusive of
+scheduling during compilation. Compare cold startup, initial execution
+and a later warm segment separately.
+
+For the x86 control use the unstripped library of the same state-enabled
+build. Require ANDROID_SERIAL, an idle device, and a fresh output label.
+
+```sh
+v=Debug/5e71w3a5
+lib=build/android/app/intermediates/cxx/$v/obj/arm64-v8a/libneo98.so
+python3 -B platform/android/fex_bench.py "$lib" s9fex34 --limit 64
+```
+
+This runs x86 code through the app library under the device shell.
+It checks both results and translation activity. No guest drive or
+renderer participates. Keep these numbers separate from APK results.

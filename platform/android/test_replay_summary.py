@@ -48,6 +48,41 @@ class ReplayTest(unittest.TestCase):
         (path / "raw").write_text("\n".join(raw))
         return lines, raw
 
+    def test_fex_cumulative_totals(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)
+            lines, _ = self._capture(path)
+            totals = [f"fex totals compile_ns={i * 4000000} clears=1 invalidations={i} drops=0"
+                      for i in range(1, 4)]
+            start = ["FEX maxinst=128"] + lines[:2]
+            for i, line in enumerate(lines[2:]):
+                start.extend([totals[i], line])
+            log = "\n".join(start)
+            (path / "guest.log").write_text(log)
+            self.assertEqual(report(path, 1, 3)["fex"], {
+                "maxinst": 128, "jit": 2, "compile_ns": 8000000, "compile_ms_per_frame": .1,
+                "clears": 0, "invalidations": 2, "drops": 0})
+            for bad in (log.replace(totals[1], ""), log.replace(totals[2], totals[0]),
+                        log.replace("drops=0", ""), log.replace("FEX maxinst=128", ""),
+                        log.replace(totals[0], totals[0] + "\n" + totals[0])):
+                (path / "guest.log").write_text(bad)
+                with self.assertRaisesRegex(ValueError, "FEX"):
+                    report(path, 1, 3)
+
+    def test_nested_compilation_overcount(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)
+            lines, _ = self._capture(path)
+            log = ["FEX maxinst=300", *lines[:2]]
+            for i, line in enumerate(lines[2:]):
+                log.extend(["snapshot distinct=40", "work draws=1", "stage compile n=1 ns=100",
+                            f"fex totals compile_ns={100 * i} clears=0 invalidations=0 drops=0", line])
+            (path / "guest.log").write_text("\n".join(log))
+            self.assertEqual(report(path, 1, 3)["fex"]["compile_ns"], 200)
+            (path / "guest.log").write_text("\n".join(log).replace("n=1 ns=100", "n=1 ns=200"))
+            with self.assertRaisesRegex(ValueError, "cumulative timer"):
+                report(path, 1, 3)
+
     def test_launch_mode(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp)

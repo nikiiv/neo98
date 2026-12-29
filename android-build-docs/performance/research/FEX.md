@@ -46,3 +46,29 @@ Gate visits and translated returns are independent counts. Scope time for
 translated execution includes nested Runs, Vulkan work inside the syscall
 handler and waiting. It cannot be subtracted from the frame interval to
 estimate guest CPU. See [measurements](../experiments/EXP-013.md).
+
+## EXP-034 · Translation caching on the pinned Android build
+
+The Android adapter in tools/host_fex_cpu.cpp returns no executable
+file section from LookupExecutableFileSection. The pinned FEXCore
+source under build/android/fex/source/FEXCore/Source/Interface has
+Config/Config.json.in EnableCodeCachingWIP disabled by default.
+Core/DiskCache.cpp Lookup takes the anonymous path without a file
+section. If anonymous caching is disabled, that path misses. If
+enabled, the prefix decoder and byte hashing take pointers directly
+from the guest PC and subblock addresses. Validation likewise reads
+guest extents through GuestRIP. Core/Core.cpp passes a raw StartAddr
+span to Store. The patched 32-bit guest normally uses a translated
+window, including the code view and host-page side mappings.
+
+Do not enable disk caching via a flag in this adapter. Before even a
+cold-start trial, provide a validated read path for those extents,
+audit cached host relocations for per-process pointers, separate
+build, configuration and host feature identities, preserve code
+marks and page invalidation, and verify executable memory protection.
+No private executable cache was created. No AOT trial. Saving all
+of the measured 0.420 ms of compilation on the slot 2 critical path
+would move 48.51 to about 49.52 guest/s at identical work, before
+paying for lookup or relocation. This bound only concerns compilation
+during the flyby. It says nothing about improving translated execution
+itself or reducing cold startup time.

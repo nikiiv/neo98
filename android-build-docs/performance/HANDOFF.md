@@ -1,6 +1,18 @@
 # S9 performance handoff
 
-## Current state · android-perf-intro
+## Current state · android-perf-fex-jit
+
+[EXP-034](experiments/EXP-034.md) · S9 paused in Explorer slot 2,
+PID 7657, Lmaps=1, FEX 300, 1280×1024. Use exp34/final/jit.apk and
+the matching jit.layout. Saved states and base verified. The private
+fex-maxinst file contains 300. Keep 300. The 64 trial saved compile
+time but failed to raise light-mapped flyby FPS. PISSUE-066 invalidates
+earlier stage compile estimates. Measure from FEX totals or the fixed
+timing build. See PISSUE-067 before shutting down through the shell.
+Stop here for owner review. Future Vulkan preparation experiments go
+on a separate branch. Tune with 2, benchmark 2 and 9.
+
+## Previous state · android-perf-intro
 
 [EXP-033](experiments/EXP-033.md) · 221fc2a deployed to S9.
 Explorer slots 2 on and 9 off verified. S9 handed back paused in 2.

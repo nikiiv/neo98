@@ -301,3 +301,12 @@ PERF-028 · PASSED for measurement · [EXP-033](experiments/EXP-033.md).
 221fc2a merged upstream. Build, layout guards and S9 cold desktop boot
 PASSED. Three verified Explorer replays per slot. 48.32 on and
 53.54 off guest/s at 5–9 s. Target FAILED. Continue PISSUE-061.
+
+PERF-029 · PASSED for attribution · [EXP-034](experiments/EXP-034.md).
+Branch android-perf-fex-jit at 919f0cc. Establish FEX compilation
+cost from the global totals. Tune only with slot 2. Verify both
+Explorer saves against the same-build control before retaining a change.
+
+EXP-034 completed on the S9. Rejected 64, retained 300. Three runs
+per cap per slot. PISSUE-066 PASSED, PISSUE-067 DEFERRED. The
+next proposed branch is Vulkan preparation after user review.

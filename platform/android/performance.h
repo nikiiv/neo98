@@ -32,7 +32,7 @@ struct Scope
 };
 
 inline Timer draw, vertices, bindings, wait, submit, download, convert, retain, render,
-             publish, paint, lock, scale, post, pump, input, audio, device, flip, dp2, translated, compile, pacing;
+             publish, paint, lock, scale, post, pump, input, audio, device, flip, dp2, translated, pacing;
 inline Counter accepted, textured, indexed, blend, primitives, small, pipeline_changes,
                descriptor_changes, uploads, pipelines, descriptors, texture_changes, passes,
                flips, locks, syncs, transformed, depth, api_exits;
@@ -73,7 +73,6 @@ inline void Report()
             __android_log_print(ANDROID_LOG_INFO, "Neo98", "stage %s n=%llu ns=%llu", name,
                                 (unsigned long long)calls, (unsigned long long)ns);
     };
-    report("compile", compile);
     report("decode", decode);
     report("restore", restore);
     report("stage_copy", stage_copy);

@@ -687,3 +687,41 @@ this difference. No claim that all indexed workloads are unaffected.
 Light maps off still misses the target. Compare the same snapshot at
 6–9 seconds for future profiling. The later explosion has substantially
 different work counts from the previous direct-launch control.
+
+## PISSUE-066 · High · PASSED · JIT timer double counting
+
+Reproduce on EXP-034 timed/jit.apk, slot 2, 300. Compare the sum
+of stage compile ns for reports 6–9 to the end of report 9 less
+the end of report 5 in fex totals compile_ns. Expect equality.
+A300_timed reported 2.292 ms/guest present versus 0.456 ms
+(84,794,853 ns for 186 frames, 727 translations). Report 7 alone
+logged 325.325 ms versus 36.640 ms. This affects attribution and
+the estimated ceiling for a translation cache. Guest and layer FPS
+are independent counters.
+
+tools/host_fex_cpu.cpp measured the process-wide CompileNs change
+at each ExecuteThread return. Guest callbacks can re-enter Run,
+so the outer interval charges the inner work again, potentially
+in a later report. Treat all earlier Android stage compile numbers
+as unreliable, including EXP-031/032. The old stage count measured
+returns with compilations, not the number of translations.
+Use report-boundary deltas in guest.cpp. The cumulative counters
+in the state lab provide an independent check of interval accounting.
+
+S9 A300_fixed matched exactly over 15 consecutive completed intervals
+for nanoseconds and translation count. At 5–9 s both report 70,551,453 ns,
+623 translations and 0.369 ms/frame. New replay_summary.py check rejects
+A300_timed and the synthetic double charge in test_replay_summary.py.
+Re-run earlier captures if precise JIT cost matters.
+
+## PISSUE-067 · Low · DEFERRED · First desktop close after game exit
+
+During EXP-034 automation after leaving the instructor scene and
+quitting StarLancer to Explorer, sending Alt+F4 via Machine then Enter
+opened My Computer twice instead of shutting down Windows. Expected
+the shutdown dialog when Explorer owns desktop focus. Reproduced on
+timed and fixed builds. See state25/statusTimed.png and statusFixed.png.
+Suspect focus or dialog timing across the display-mode switch. No
+evidence of a FEX-specific failure. Closing My Computer and retrying
+from desktop worked. Verify the dialog visually before confirming.
+Investigate separately in a shell/input pass.

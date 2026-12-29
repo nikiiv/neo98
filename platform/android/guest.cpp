@@ -17,7 +17,6 @@
 #endif
 #ifdef NEO98_DX_PROBE
 #include "dx_probe.h"
-unsigned long long GuestCacheClears();
 #endif
 #include "audio.h"
 #include "frame_overlay.h"
@@ -47,7 +46,7 @@ unsigned long long GuestCacheClears();
 #include <sys/stat.h>
 #include <fstream>
 
-unsigned long long GuestTranslations();
+#include "fex_counters.h"
 
 namespace
 {
@@ -975,6 +974,20 @@ struct Guest
             ANativeActivity_finish(activity);
             return;
         }
+        // Compare translator limits across process restarts with one diagnostic APK.
+        std::ifstream cap(lab + "/fex-maxinst");
+        if (cap)
+        {
+            std::string value;
+            std::getline(cap, value);
+            if ((value != "32" && value != "64" && value != "128" && value != "192" &&
+                 value != "300" && value != "600") || setenv("NEO98_FEX_MAXINST", value.c_str(), 1))
+            {
+                __android_log_print(ANDROID_LOG_ERROR, "Neo98", "Invalid FEX lab limit");
+                ANativeActivity_finish(activity);
+                return;
+            }
+        }
         // Private sessions start on the layered D: and an empty E:.
         // Leave the normal installation's remembered media alone.
         controls.drive.clear();
@@ -1126,6 +1139,9 @@ struct Guest
         unsigned previous_presents = X86::Application::SessionHalPresents();
         std::optional<AndroidFrames::Rates> rates;
         bool first_sample = false;
+#ifdef NEO98_TIMINGS
+        auto last_compiles = GuestTranslations(), last_compile_ns = GuestCompileNs();
+#endif
         auto sample = std::chrono::steady_clock::now();
         auto report = [&] {
             const auto now = std::chrono::steady_clock::now();
@@ -1147,6 +1163,13 @@ struct Guest
             probe.Report();
             __android_log_print(ANDROID_LOG_INFO, "Neo98", "dxcache clears=%llu", GuestCacheClears());
 #endif
+            // Guest callbacks may re-enter ExecuteThread and outlive a sample.
+            // Account for each translation exactly once, when it completes.
+            const auto compiles = GuestTranslations(), compile_ns = GuestCompileNs();
+            __android_log_print(ANDROID_LOG_INFO, "Neo98", "stage compile n=%llu ns=%llu",
+                                compiles - last_compiles, compile_ns - last_compile_ns);
+            last_compiles = compiles;
+            last_compile_ns = compile_ns;
             AndroidProfile::Report();
             __android_log_print(ANDROID_LOG_INFO, "Neo98", "cpu calls=%u", app.ApiCalls());
 #endif
@@ -1156,6 +1179,11 @@ struct Guest
             if (boxes)
                 __android_log_print(ANDROID_LOG_INFO, "Neo98", "DOSBox Pure interpreter sessions=%u queued=%u",
                                     boxes, queued);
+#ifdef NEO98_STATE_PROBE
+            __android_log_print(ANDROID_LOG_INFO, "Neo98",
+                                "fex totals compile_ns=%llu clears=%llu invalidations=%llu drops=%llu",
+                                GuestCompileNs(), GuestCacheClears(), AndroidFex::invalidations, AndroidFex::drops);
+#endif
             auto stats = HostVulkan::Counters();
             int width, height, depth;
             User::ScreenMode(width, height, depth);

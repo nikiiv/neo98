@@ -51,3 +51,8 @@ allowed early sampling, which increased repeats in dense scenes.
 EXP-023 · Keep eight-pixel ARM64 point sampling on Android game
 enlargement. Verified identical output and in-app Paint 13.622→3.273
 ms. PISSUE-040 limits any prediction about end-to-end throughput.
+
+EXP-026 · Keep ARM64 RGBA to dithered RGB555 for applicable
+Vulkan surfaces. Verified actual masks, channel equivalence,
+and S9 5–10 s guest rate gain of 4.5%. EXP-005 RGB565 remains
+reverted. Preserve full-color sidecar and writable synchronization.

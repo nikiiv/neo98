@@ -47,6 +47,37 @@ int main()
         s.bits=got.data()+1; HostSurfacePixels::FromBgra(s,input.data());
         s.bits=expected.data()+1; Reference(s,input.data()); assert(got==expected);
     }
+    // Every source intensity at every phase of the dither. Also exercise
+    // RGBA byte order and an odd, unaligned pitch on the arm64 fast path.
+    for (int w : {1024, 1025})
+    {
+        Gpu::Surface s;
+        s.width = w;
+        s.height = 4;
+        s.pitch = 2055;
+        s.bit_count = 16;
+        s.r_mask = 0x7c00;
+        s.g_mask = 0x3e0;
+        s.b_mask = 0x1f;
+        std::vector<unsigned char> got(s.pitch * s.height + 2, 0x5a), expected = got;
+        std::vector<unsigned> pixels(s.width * s.height);
+        using HostSurfacePixels::DitherChannel;
+        DitherChannel red(s.r_mask), green(s.g_mask), blue(s.b_mask);
+        constexpr unsigned thresholds[4][4] = {{0,8,2,10},{12,4,14,6},{3,11,1,9},{15,7,13,5}};
+        for (int y = 0; y < s.height; ++y)
+            for (int x = 0; x < s.width; ++x)
+            {
+                auto i = x / 4;
+                unsigned r = i & 255, g = (i * 43) & 255, b = 255 - r, t = thresholds[y][x % 4];
+                pixels[y * s.width + x] = r | (g << 8) | (b << 16) | ((i & 255u) << 24);
+                unsigned v = red.Of(r, t) | green.Of(g, t) | blue.Of(b, t);
+                expected[y * s.pitch + 1 + x * 2] = v & 255;
+                expected[y * s.pitch + 2 + x * 2] = v >> 8;
+            }
+        s.bits = got.data() + 1;
+        HostSurfacePixels::FromBgraDithered(s, pixels.data(), true);
+        assert(got == expected);
+    }
     // The dither: over a 4x4 tile every flat colour averages to its own
     // eight-bit value within half a step of eight bits, where rounding is off
     // by up to half a step of five; black and white stay exact.

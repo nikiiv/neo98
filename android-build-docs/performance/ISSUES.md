@@ -527,3 +527,8 @@ the restored layer initialized, then supplied a first real history
 starting at 92304.847 s before the 92305.815 start. For explicit
 windows require coverage of both endpoints and overlap after the
 first real history. Keep combat.py defaults. Rechecked A1–3, B1–3.
+
+PISSUE-050 · PASSED for RGB555. All-channel phase test passed
+on S9, Apple Silicon and emulator. EXP-026 median conversion
+4.65→1.81 ms. Four untimed A/D runs each confirm higher guest
+throughput. PISSUE-040 still lacks a causal scheduling explanation.

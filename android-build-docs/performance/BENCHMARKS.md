@@ -154,3 +154,9 @@ EXP-025 · 75c56ce · Three S9 replays of the user state at
 1280×1024×16. Median 50.41 guest/s over reports 2–11,
 41.45 guest/s and 18.00 layer 1% low during the five busy reports.
 [Controls and timing breakdown](experiments/EXP-025.md).
+
+EXP-026 · ca3b8c4 + RGB555 · Four S9 runs/variant including
+switchback. [Results and limitations](experiments/EXP-026.md).
+Median 5–10 s guest rate 41.85→43.73, layer 1% low 19.00→26.70.
+Ten-second guest rate 50.66→51.83, layer low 19.47→28.25.
+No change to the sustained 60 FPS acceptance status.

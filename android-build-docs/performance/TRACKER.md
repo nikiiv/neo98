@@ -253,3 +253,9 @@ conversion, and three uninstrumented S9 replays versus A.
 PERF-018 · PASSED for the repeatable 5–10 s load increase and
 diagnostic controls. Work varies slightly across replays. See EXP-025.
 PISSUE-040 reproduced high conversion time. Frequency causality open.
+
+PERF-019 · PASSED for measured RGB555 conversion and S9 replay.
+Parent ca3b8c4. [EXP-026](experiments/EXP-026.md) includes controls,
+timings, switchback, 18 Android tests, native tests and remaining risk.
+PERF-020 · TODO. Profile GPU execution versus waits and CPU draw
+state changes before choosing a further optimization.

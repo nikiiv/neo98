@@ -2,24 +2,27 @@
 
 ## Current state · android-perf-intro
 
-[EXP-024](experiments/EXP-024.md) · S9 handed back to the user on
-the experimental Debug APK with the Machine menu over StarLancer's
-main menu. The user plans to save before a specific 60→50 drop.
-Preserve the user's state and do not interrupt play. Private folder
+[EXP-026](experiments/EXP-026.md) · S9 paused with Machine over
+the cockpit in the optimized state-enabled build. Load latest state
+replays the user's marked ten seconds. Both user saves checked by
+hash before and after the batch. Approved Mac backups under ignored
+build/android/perf/state25/private, directory mode 0700. Keep private.
+No uninstallation, no replacing the base installation. Private folder
 files/state-lab belongs to org.neo98.android. The usual files/launch
 still says desktop. No shared configuration changes. See
 [replay procedure](PROFILING.md#exp-024) before touching the device.
 Use the exact tested APK and layout. Never uninstall or clear app data.
-Baseline APK and layout are in build/android/perf/state24/tested.*.
+Current APK and layout are build/android/perf/state25/candidate.*.
+Control files are build/android/perf/state24/tested.*.
 Restore ordinary Debug only when the user has finished testing,
-with adb install -r build/android/perf/phase23.apk. That hides
-the lab and leaves the private state files in place.
+using the ordinary Debug APK built from the optimized revision.
+That hides the lab and leaves the private state files in place.
 
-PERF-018 · TODO. Once the user's state is available, identify the
-exact quick ID, preserve it, and replay at least three times before
-using it to compare changes. Confirm comparable guest simulation,
-image and combat work. Use a matched state-enabled control, exclude
-reload and JIT warmup, report 1% lows, unique frames and CPU time.
+PERF-018/019 · PASSED for this replay. See EXP-025 and EXP-026.
+PERF-020 · TODO. Separate GPU execution from fence/scheduling
+and quantify redundant state transitions in the 5–10 s interval.
+Use matched work counts and confirm on a separate combat route.
+Layer timestamps include repeats. Exact unique pixels unverified.
 [EXP-023](experiments/EXP-023.md) kept. 86.5% lower scale time in
 the fixed scene. Check PISSUE-040 in heavier gameplay.
 

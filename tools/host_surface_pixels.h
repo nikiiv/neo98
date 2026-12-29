@@ -4,6 +4,9 @@
 #include "../src/gpu_backend.h"
 #include <cstddef>
 #include <cstring>
+#if defined(__aarch64__) && defined(__ARM_NEON)
+#include <arm_neon.h>
+#endif
 namespace HostSurfacePixels
 {
 inline void PackChannel(unsigned mask, unsigned (&out)[256])
@@ -50,6 +53,42 @@ inline void FromBgraDithered(const Gpu::Surface &s, const unsigned *in, bool rgb
 {
     const unsigned red_at = rgba ? 0 : 16, blue_at = rgba ? 16 : 0;
     static constexpr unsigned char Bayer[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
+#if defined(__aarch64__) && defined(__ARM_NEON)
+    // The Windows 16-bit display is RGB555. Vulkan supplies RGBA.
+    if (rgba && s.bit_count == 16 && s.r_mask == 0x7c00 && s.g_mask == 0x3e0 &&
+        s.b_mask == 0x1f && !s.a_mask && !(s.width & 7))
+    {
+        for (int y = 0; y < s.height; ++y)
+        {
+            // floor(255*(2t+1)/32) = 16t+7. Of() preserves an exact
+            // 5-bit expansion when 31*v is within 15 of k*255.
+            // Clamp the bias to [15,239] so those values stay fixed
+            // and every other intensity keeps its original quotient.
+            unsigned short bias[8];
+            for (int i = 0; i < 8; ++i)
+            {
+                const unsigned t = Bayer[y & 3][i & 3];
+                bias[i] = t == 0 ? 15 : t == 15 ? 239 : 16 * t + 7;
+            }
+            const auto offsets = vld1q_u16(bias);
+            const auto channel = [offsets](uint8x8_t v) {
+                const auto n = vmlal_u8(offsets, v, vdup_n_u8(31));
+                // Exact floor(n/255) for 0 <= n <= 31*255 + 239.
+                return vshrq_n_u16(vaddq_u16(vaddq_u16(n, vdupq_n_u16(1)), vshrq_n_u16(n, 8)), 8);
+            };
+            const auto *src = reinterpret_cast<const unsigned char *>(in + size_t(y) * s.width);
+            auto *row = s.bits + size_t(y) * s.pitch;
+            for (int x = 0; x < s.width; x += 8)
+            {
+                const auto p = vld4_u8(src + x * 4);
+                const auto rg = vorrq_u16(vshlq_n_u16(channel(p.val[0]), 10),
+                                          vshlq_n_u16(channel(p.val[1]), 5));
+                vst1q_u8(row + x * 2, vreinterpretq_u8_u16(vorrq_u16(rg, channel(p.val[2]))));
+            }
+        }
+        return;
+    }
+#endif
     const unsigned bytes = s.bit_count / 8;
     const DitherChannel red(s.r_mask), green(s.g_mask), blue(s.b_mask);
     unsigned alpha[256];

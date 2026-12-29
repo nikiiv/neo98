@@ -515,10 +515,10 @@ class Vulkan final : public Gpu::Backend
         for (auto &f : full_pictures)
             if (f.bits == bits) f.bits = nullptr;
     }
-    void KeepFull()
+    HostSurfacePixels::DitherCopy PrepareFull()
     {
 #ifdef NEO98_TIMINGS
-        AndroidProfile::Scope timingRetain(AndroidProfile::retain);
+        AndroidProfile::Scope timingPrepare(AndroidProfile::prepare_full);
 #endif
         FullPicture *to = &full_pictures[0];
         for (auto &f : full_pictures)
@@ -531,9 +531,7 @@ class Vulkan final : public Gpu::Backend
         to->serial = ++full_serial;
         const size_t count = size_t(width) * height;
         to->full.resize(count); to->written.resize(count);
-        memcpy(to->full.data(), pixels.mapped, count * 4);
-        for (int y = 0; y < height; ++y)
-            memcpy(to->written.data() + size_t(y) * width, target.bits + size_t(y) * target.pitch, size_t(width) * 2);
+        return {to->full.data(), to->written.data()};
     }
     // The decoded guest picture in `scratch` gets back the colours that were
     // dithered away, except where the CPU wrote since. Alpha is the guest's.
@@ -593,8 +591,7 @@ class Vulkan final : public Gpu::Backend
         const auto *input = static_cast<unsigned char *>(pixels.mapped);
         if (Dithers(target, dither))
         {
-            HostSurfacePixels::FromBgraDithered(target, static_cast<unsigned *>(pixels.mapped), true);
-            KeepFull();
+            HostSurfacePixels::FromBgraDithered(target, static_cast<unsigned *>(pixels.mapped), true, PrepareFull());
             dirty = false;
             ++readbacks;
             return;

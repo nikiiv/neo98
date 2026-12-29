@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "host_surface_pixels.h"
+#include <algorithm>
 #include <cassert>
 #include <chrono>
 #include <cstdio>
@@ -92,6 +93,18 @@ int main()
         s.bits = got.data() + 1;
         HostSurfacePixels::FromBgraDithered(s, pixels.data(), true);
         assert(got == expected);
+
+        // A writable lock needs the exact RGBA source and a tightly packed
+        // copy of the guest bytes for detecting subsequent CPU edits.
+        std::vector<unsigned> full(pixels.size() + 2, 0x11223344);
+        std::vector<unsigned short> written(pixels.size() + 2, 0xabcd);
+        std::fill(got.begin(), got.end(), 0x5a);
+        HostSurfacePixels::FromBgraDithered(s, pixels.data(), true, {full.data() + 1, written.data() + 1});
+        assert(got == expected && !memcmp(full.data() + 1, pixels.data(), pixels.size() * 4));
+        assert(full.front() == 0x11223344 && full.back() == 0x11223344);
+        assert(written.front() == 0xabcd && written.back() == 0xabcd);
+        for (int y = 0; y < s.height; ++y)
+            assert(!memcmp(written.data() + 1 + y * w, s.bits + y * s.pitch, w * 2));
     }
     // The dither: over a 4x4 tile every flat colour averages to its own
     // eight-bit value within half a step of eight bits, where rounding is off

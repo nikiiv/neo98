@@ -31,7 +31,7 @@ struct Scope
     }
 };
 
-inline Timer draw, vertices, bindings, wait, submit, download, convert, retain, render,
+inline Timer draw, vertices, bindings, wait, submit, download, convert, prepare_full, render,
              publish, paint, lock, scale, post, pump, input, audio, device, flip, dp2, translated, pacing;
 inline Counter accepted, textured, indexed, blend, primitives, small, pipeline_changes,
                descriptor_changes, uploads, pipelines, descriptors, texture_changes, passes,
@@ -99,7 +99,7 @@ inline void Report()
     report("submit", submit);
     report("download", download);
     report("convert", convert);
-    report("retain", retain);
+    report("prepare_full", prepare_full);
     report("render", render);
     report("publish", publish);
     report("paint", paint);

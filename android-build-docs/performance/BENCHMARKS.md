@@ -307,3 +307,22 @@ lows refer to layer intervals that can include repeats.
 B was only tested warm. All median layer p95 and p99 values
 25 ms. No new pipelines in 6–9 s. [EXP-037](experiments/EXP-037.md)
 documents the coverage exclusions and controls. PISSUE-069 remains open.
+
+## EXP-038 · S9 fused RGB555 conversion
+
+Parent f46087d. Six valid fresh restores each, plain builds in
+three-run batches A C C A, with timing diagnostics between halves.
+Slot 2, 1280×1024, Lmaps=1, FEX 300, pipeline persistence disabled.
+Medians of individual run metrics. Layer intervals can include repeats.
+
+| Seconds | Guest/s A → C | Change | Layer/s A → C | Layer 1% low A → C | Logical draws/frame |
+|---|---|---:|---|---|---|
+| 5–9 | 51.07 → 51.91 | +1.6% | 52.50 → 52.86 | 34.36 → 36.36 | 1,051 → 1,084 |
+| 6–9 | 52.27 → 52.53 | +0.5% | 52.74 → 53.46 | 40.00 → 37.14 | 1,040 → 1,065 |
+| 14–16 | 58.73 → 58.91 | +0.3% | 59.25 → 59.50 | 40.00 → 40.00 | 929 → 910 |
+| 4–19 | 56.55 → 56.80 | +0.5% | 57.42 → 57.59 | 36.62 → 35.42 | 729 → 744 |
+
+All median p95 and p99 layer intervals 25 ms. Conversion −34.7% in
+separate timed 6–9 s trials. Small replay gains with variable draw
+load and mixed tail results. See [EXP-038](experiments/EXP-038.md)
+and PISSUE-069, PISSUE-071. No sustained-combat claim.

@@ -586,3 +586,35 @@ Driver-internal caches and live-process reuse remain possible.
 Re-enable the option and check the next fresh process accepts the
 old data. Validate layer history separately for each interval.
 Use the first three complete samples per metric and record all gaps.
+
+## EXP-038
+
+Keep the EXP-037 controls. The --binding-control reused flyby table
+now includes convert. That stage includes preparing both retained
+images and writing all pixels. From EXP-038 onward prepare_full only
+times selecting and resizing storage. The former retain timer included
+the separate copies. Do not compare the two as the same operation.
+
+For alternating CPU trials, build with the same NDK ARM64 compiler,
+--target and --sysroot as the host_vulkan.cpp compile command. Use the
+original header from the performance branch tip before EXP-038.
+The tools include directory resolves the original header's relative
+gpu_backend.h include. The executable needs no guest files.
+
+```sh
+r=build/android/perf/state25/exp38
+mkdir -p "$r"
+git show f46087d:tools/host_surface_pixels.h > "$r/control_pixels.h"
+"$CXX" --target="$target" --sysroot="$sysroot" -std=c++20 -O3 \
+    -Itools -I"$r" -static-libstdc++ -Wall -Wextra -Werror \
+    platform/android/readback_bench.cpp -o "$r/readbench"
+d=$(adb shell mktemp -d /data/local/tmp/neo98-pixels.XXXXXXXX)
+adb push "$r/readbench" "$d/"
+adb shell "cd $d && chmod 700 readbench && ./readbench && ./readbench && ./readbench"
+```
+
+Check exit status and all three output lines. A mismatch aborts the
+trial. Use an idle device, save results locally and remove only the
+test executable and its empty temporary directory afterward. The
+in-process test excludes GPU wait, Vulkan memory mapping and guest
+execution. Use the plain replay for guest throughput.

@@ -780,3 +780,53 @@ C4 covered missing C1 late history per PISSUE-054. Do not pool the
 arms. Short windows, changing guest progress and CPU scheduling
 remain confounders. Compare longer interleaved runs and attribute
 missed latches before claiming better pacing.
+
+### PISSUE-065 · EXP-038 follow-up · IN PROGRESS
+
+Both offscreen sweeps repeated variability in an unchanged draw stage.
+See [EXP-038](experiments/EXP-038.md) for all adverse cases in the
+final sweep. Alternate the conversion methods within one process
+to reduce placement and clock drift. The paired CPU test has three
+consistent runs. Full Vulkan wall-time attribution remains open.
+
+## PISSUE-071 · DEFERRED · Medium · Guest returned to Explorer during timing pass
+
+Reproduce on S9 with EXP-038 timings/cache.apk and matching layout,
+persistence off, Explorer slot 2. Wait at least 20 seconds without
+input. Expected continued instructor flight. On TCc3, FEX and the
+Android process stayed alive, but the game returned to the folder
+window at about 18 seconds. The 23-poll recording ended at 16 s.
+TCc3/after.log shows the switch from 1280×1024×16 to ×32 at
+19:18:46.706 before the first exit tap at 19:18:50.707 and before
+the scripted Escape. The tap landed in Explorer. No fault in the
+Neo98 tag. Cause unknown. The timing window 5–9 s is complete.
+Do not count this as a completed long replay. Check Android logs and
+repeat beyond the transition on plain and diagnostic APKs.
+
+## PISSUE-072 · PASSED · Low · Local switchback path
+
+During EXP-038 the first local Sc deploy command tried exp38/UI
+instead of exp36/UI. Its general experiment directory substitution
+also changed the control path. adb failed to stat the APK before
+installation. Expected the original EXP-037 binary. Selected exp36/UI
+explicitly, compared the installed APK digest and layout bytes to those
+original artifacts and verified desktop FEX and Adreno in Sc-boot.log.
+No code change or replay exclusion. The helper is session-local.
+
+### PISSUE-069 · EXP-038 · IN PROGRESS
+
+The 6–9 s layer low fell 40 → 30 in the first batch and held at
+40 in both reverse batches. Six-run medians 40 → 37.14. Small sample
+tail and 2.4% more logical draws/frame. Monitor both pooled and
+per-run intervals. No confirmed reason for the extra missed latches.
+
+### PISSUE-071 · Follow-up · DEFERRED
+
+TCc3/all.log from Android main and crash buffers contained no fatal
+diagnostic or guest exit code. FEX invalidations rose from zero to
+129 at the mode change, consistent with unloading but inconclusive.
+Three fresh 35-poll repeats with the same diagnostic APK and layout
+(Long1–3) each logged 26 consecutive 1280×1024×16 samples. All
+six plain candidate replays also stayed in game. Cannot reproduce
+on demand. If it recurs, capture guest process termination code
+and exception history around 17–19 s before attributing to rendering.

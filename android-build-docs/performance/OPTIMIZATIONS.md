@@ -111,3 +111,14 @@ halved. The two changes together improved 6–9 s S9 guest throughput
 change has a much smaller replay delta. See [measurements](BENCHMARKS.md).
 Monitor PISSUE-069 and descriptor misses. No generic pacing win or
 60 FPS claim. Keep the existing default of persistent driver data.
+
+## EXP-038 · Retain fused conversion for its CPU saving
+
+From f46087d, use the same NEON load to retain full RGBA and
+generate the RGB555 output and its comparison copy. Keep the
+guest-visible writable readback. The original source and independent
+scalar reference agree across the regression tests. The matched S9
+6–9 s conversion median fell from 1.555 to 1.016 ms per frame in
+StarLancer. FPS improvement is small, pacing mixed and the 60 FPS
+gate remains open. See [measurements](experiments/EXP-038.md),
+PISSUE-069 and PISSUE-071 before wider adoption.

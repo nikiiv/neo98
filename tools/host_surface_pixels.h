@@ -78,8 +78,15 @@ struct DitherChannel
         return ((32 * v8 * levels + 255 * (2 * threshold + 1)) / (32 * 255)) << shift;
     }
 };
+// Tightly packed pair for Vulkan scanout of dithered 16-bit surfaces.
+struct DitherCopy
+{
+    unsigned *full;
+    unsigned short *written;
+};
 // `rgba`: red is the lowest byte of a pixel (Vulkan), not blue (Metal).
-inline void FromBgraDithered(const Gpu::Surface &s, const unsigned *in, bool rgba = false)
+inline void FromBgraDithered(const Gpu::Surface &s, const unsigned *in, bool rgba = false,
+                             DitherCopy copy = {})
 {
     const unsigned red_at = rgba ? 0 : 16, blue_at = rgba ? 16 : 0;
     static constexpr unsigned char Bayer[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
@@ -100,20 +107,33 @@ inline void FromBgraDithered(const Gpu::Surface &s, const unsigned *in, bool rgb
                 const unsigned t = Bayer[y & 3][i & 3];
                 bias[i] = t == 0 ? 15 : t == 15 ? 239 : 16 * t + 7;
             }
-            const auto offsets = vld1q_u16(bias);
+            // For n = 31*v + bias, floor(n/255) = ((n+1)*257) >> 16
+            // over this range. Fold the +1 into the row constant.
+            const auto offsets = vaddq_u16(vld1q_u16(bias), vdupq_n_u16(1));
             const auto channel = [offsets](uint8x8_t v) {
                 const auto n = vmlal_u8(offsets, v, vdup_n_u8(31));
-                // Exact floor(n/255) for 0 <= n <= 31*255 + 239.
-                return vshrq_n_u16(vaddq_u16(vaddq_u16(n, vdupq_n_u16(1)), vshrq_n_u16(n, 8)), 8);
+                return vshrq_n_u16(vsraq_n_u16(n, n, 8), 8);
             };
             const auto *src = reinterpret_cast<const unsigned char *>(in + size_t(y) * s.width);
             auto *row = s.bits + size_t(y) * s.pitch;
             for (int x = 0; x < s.width; x += 8)
             {
-                const auto p = vld4_u8(src + x * 4);
-                const auto rg = vorrq_u16(vshlq_n_u16(channel(p.val[0]), 10),
-                                          vshlq_n_u16(channel(p.val[1]), 5));
-                vst1q_u8(row + x * 2, vreinterpretq_u8_u16(vorrq_u16(rg, channel(p.val[2]))));
+                // Keep both representations while the pixels are in registers.
+                const auto a = vld1q_u8(src + x * 4);
+                const auto b = vld1q_u8(src + x * 4 + 16);
+                const auto rb = vreinterpretq_u16_u8(vuzp1q_u8(a, b));
+                const auto ga = vreinterpretq_u16_u8(vuzp2q_u8(a, b));
+                const auto rg = vorrq_u16(vshlq_n_u16(channel(vmovn_u16(rb)), 10),
+                                          vshlq_n_u16(channel(vmovn_u16(ga)), 5));
+                const auto packed = vorrq_u16(rg, channel(vshrn_n_u16(rb, 8)));
+                vst1q_u8(row + x * 2, vreinterpretq_u8_u16(packed));
+                if (copy.full)
+                {
+                    const auto i = size_t(y) * s.width + x;
+                    vst1q_u32(copy.full + i, vreinterpretq_u32_u8(a));
+                    vst1q_u32(copy.full + i + 4, vreinterpretq_u32_u8(b));
+                    vst1q_u16(copy.written + i, packed);
+                }
             }
         }
         return;
@@ -140,6 +160,12 @@ inline void FromBgraDithered(const Gpu::Surface &s, const unsigned *in, bool rgb
                                    reds[t][(p >> red_at) & 255] | alpha[p >> 24];
             if (bytes == 1) row[x] = (unsigned char)pixel;
             else { row[x * 2] = pixel & 255; row[x * 2 + 1] = (pixel >> 8) & 255; }
+        }
+        if (copy.full && bytes == 2)
+        {
+            const auto i = size_t(y) * s.width;
+            std::memcpy(copy.full + i, src, s.width * sizeof(unsigned));
+            std::memcpy(copy.written + i, row, s.width * sizeof(unsigned short));
         }
     }
 }

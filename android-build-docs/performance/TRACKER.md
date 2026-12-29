@@ -365,3 +365,16 @@ matched. Turning it back on loaded 68,432 bytes. First report creation
 98.76 ms off versus 3.43 ms warm. No separate UI throughput claim.
 Documented restart timing in platform/android/README.md. Android can
 evict the file. Stop for review.
+
+## PERF-034 · PASSED · Vulkan framebuffer readback
+
+Step 3 from f46087d. [EXP-038](experiments/EXP-038.md) compares
+CPU conversion and full-color retention on S9 with persistence off.
+
+PERF-034 passes the conversion gate. tools/host_surface_pixels.h
+and tools/host_vulkan.cpp now populate both retained images during
+RGB555 conversion. S9 6–9 s 1.555 → 1.016 ms in timing builds.
+Six ordinary runs per arm 52.27 → 52.53 guest/s. Layer low 40 →
+37.14. Small rate improvement and mixed pacing. Keep the CPU saving.
+No 60 FPS claim. Vulkan and pixel checks passed on S9 and emulator.
+See PISSUE-069 and PISSUE-071. Stop after step 3 for review.

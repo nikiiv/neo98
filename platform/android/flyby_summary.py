@@ -89,7 +89,7 @@ def compare(folder, disjoint=None, paired=False, binding_control=None):
     if plain[0]["fixed", 3, 1]["checksum"] == plain[0]["fixed", 48, 1]["checksum"]:
         raise ValueError("Changing tile size did not change output")
     if binding_control:
-        fields = ("emitted", "pipeline_lookup", "bindings", "record_bindings", "draw", "device", "median")
+        fields = ("emitted", "pipeline_lookup", "bindings", "record_bindings", "draw", "device", "convert", "median")
         print("mode side group", *(f"{f}_A {f}_B" for f in fields))
         for key in CASES:
             print(*key, *(f"{median(float(t[key][f]) for t in trials):.3f}"

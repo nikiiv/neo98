@@ -64,6 +64,7 @@ struct Image
 };
 class Vulkan final : public Gpu::Backend
 {
+    const Options options;
     VkInstance instance = VK_NULL_HANDLE;
     VkPhysicalDevice physical = VK_NULL_HANDLE;
     VkDevice device = VK_NULL_HANDLE;
@@ -304,9 +305,9 @@ class Vulkan final : public Gpu::Backend
 #ifdef NEO98_TIMINGS
         AndroidProfile::Scope recording(AndroidProfile::record_bindings);
 #endif
-        const bool first = !emitted.pipeline;
-        const bool pipeline = emitted.pipeline != run.pipeline;
-        const bool descriptor = emitted.set != run.set;
+        const bool first = !options.bindings || !emitted.pipeline;
+        const bool pipeline = first || emitted.pipeline != run.pipeline;
+        const bool descriptor = first || emitted.set != run.set;
         const bool viewport = first || memcmp(&emitted.viewport, &run.viewport, sizeof run.viewport);
         const bool scissor = first || memcmp(&emitted.scissor, &run.scissor, sizeof run.scissor);
         const bool bias = first || emitted.bias != run.bias;
@@ -315,6 +316,7 @@ class Vulkan final : public Gpu::Backend
         texture_trace.Binding(pipeline);
 #endif
 #ifdef NEO98_TIMINGS
+        if (!pipeline || !descriptor) AndroidProfile::paths.bindings = true;
         AndroidProfile::bind_commands.fetch_add(1 + pipeline + descriptor + viewport + scissor + bias + stencil,
                                                 std::memory_order_relaxed);
 #endif
@@ -352,6 +354,7 @@ class Vulkan final : public Gpu::Backend
                     {
 #ifdef NEO98_TIMINGS
                         AndroidProfile::Scope recording(AndroidProfile::record_bindings);
+                        AndroidProfile::paths.fan_sets = true;
                         ++AndroidProfile::bind_commands;
 #endif
                         emitted.set = fans[i].set;
@@ -608,7 +611,15 @@ class Vulkan final : public Gpu::Backend
         const auto *input = static_cast<unsigned char *>(pixels.mapped);
         if (Dithers(target, dither))
         {
-            HostSurfacePixels::FromBgraDithered(target, static_cast<unsigned *>(pixels.mapped), true, PrepareFull());
+            const auto copy = PrepareFull();
+            HostSurfacePixels::FromBgraDithered(target, static_cast<unsigned *>(pixels.mapped), true,
+                options.combined_copy ? copy : HostSurfacePixels::DitherCopy{}, options.fast_color);
+            if (!options.combined_copy)
+            {
+                memcpy(copy.full, pixels.mapped, size_t(width) * height * 4);
+                for (int y = 0; y < height; ++y)
+                    memcpy(copy.written + size_t(y) * width, target.bits + size_t(y) * target.pitch, size_t(width) * 2);
+            }
             dirty = false;
             ++readbacks;
             return;
@@ -1347,7 +1358,11 @@ class Vulkan final : public Gpu::Backend
         const size_t uniform_size = glide ? sizeof *glide : sizeof u;
         // Most lookups hit. Reuse the scratch allocation across draws and
         // copy the complete key into map-owned storage only on a miss.
-        auto &key = descriptor_key;
+        std::string temporary;
+        auto &key = options.descriptors ? descriptor_key : temporary;
+#ifdef NEO98_TIMINGS
+        if (!key.empty()) AndroidProfile::paths.descriptors = true;
+#endif
         key.clear();
         auto append = [&](const void *data, size_t size)
         { key.append(static_cast<const char *>(data), size); };
@@ -1445,7 +1460,8 @@ class Vulkan final : public Gpu::Backend
                 vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
             }
         }
-        descriptor_sets.emplace(key, set);
+        if (options.descriptors) descriptor_sets.emplace(key, set);
+        else descriptor_sets.emplace(std::move(temporary), set);
 #ifdef NEO98_TIMINGS
         ++AndroidProfile::descriptors;
 #endif
@@ -1454,6 +1470,8 @@ class Vulkan final : public Gpu::Backend
     }
 
   public:
+    explicit Vulkan(const Options &config) : options(config) {}
+    bool CompactVertexRanges() const override { return options.compact_vertices; }
     ~Vulkan() override
     {
         if (device)
@@ -1836,7 +1854,7 @@ class Vulkan final : public Gpu::Backend
     bool BeginColorClear(const Gpu::Surface &surface, const Gpu::Surface *z) override
     {
         // Decode also validates the palette and compressed block format.
-        return BeginBatch(surface, z, !surface.indexed && !surface.fourcc);
+        return BeginBatch(surface, z, options.clear && !surface.indexed && !surface.fourcc);
     }
     bool BeginBatch(const Gpu::Surface &surface, const Gpu::Surface *z, bool clear_color)
     {
@@ -1891,6 +1909,9 @@ class Vulkan final : public Gpu::Backend
         // A full clear replaces only the incoming color. Retire the previous
         // target above, and keep the normal render pass and lock readback.
         const bool upload_color = !keep_color && !clear_color;
+#ifdef NEO98_TIMINGS
+        if (!keep_color && clear_color) AndroidProfile::paths.clear = true;
+#endif
         if (upload_color)
         {
 #ifdef NEO98_TIMINGS
@@ -2351,11 +2372,11 @@ class Vulkan final : public Gpu::Backend
         const bool simple = state.stage[1][1] <= 1 && properties.deviceType != VK_PHYSICAL_DEVICE_TYPE_CPU;
         const bool small_fan = simple && fan && converted.size() >= 3 && converted.size() <= 8;
         // Degenerate triangles can still produce fragments in line/point modes.
-        const bool strip_quad = simple && topology == VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP &&
+        const bool strip_quad = options.strips && simple && topology == VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP &&
                                 converted.size() == 4 && state.render[8] != 1 && state.render[8] != 2;
         const bool points = topology == VK_PRIMITIVE_TOPOLOGY_POINT_LIST;
         const bool lines = topology == VK_PRIMITIVE_TOPOLOGY_LINE_LIST && converted.size() % 2 == 0;
-        const bool fixed = !indexed && !packed && !glide && !state.vertex_shader.tokens &&
+        const bool fixed = options.batch && !indexed && !packed && !glide && !state.vertex_shader.tokens &&
                            !state.pixel_shader.tokens && converted.size() <= MaxVertices;
         const bool batch = fixed && (small_fan || strip_quad || points || lines);
         const bool separate_fan = fixed && fan && !simple && properties.deviceType != VK_PHYSICAL_DEVICE_TYPE_CPU &&
@@ -2419,14 +2440,19 @@ class Vulkan final : public Gpu::Backend
                     (solid_fan && FanBounds(viewport, box) &&
                      std::none_of(held, held + held_count, [&](const Bounds &b) { return b.Overlaps(box); }))))
                 {
+#ifdef NEO98_TIMINGS
+                    AndroidProfile::paths.batch = true;
+                    if (strip_quad) AndroidProfile::paths.strips = true;
+                    if (deferred.count) AndroidProfile::paths.disjoint = true;
+#endif
                     AppendRun(last_run, fan, strip_quad);
                     ++merged;
                     return;
                 }
             }
-            else if (solid_fan && state.render[27] && state.render[19] == 5 && state.render[20] == 6 &&
+            else if (options.disjoint && solid_fan && state.render[27] && state.render[19] == 5 && state.render[20] == 6 &&
                      deferred.count + vertices <= MaxVertices &&
-                     (!deferred.count || deferred.Matches(run, separate_fan)) &&
+                     (!deferred.count || deferred.Matches(run, options.fan_sets && separate_fan)) &&
                      FanBounds(viewport, box))
             {
                 if (!deferred.count)
@@ -2922,11 +2948,15 @@ unsigned long long SavePipelineCache()
 }
 Gpu::Backend *InstallWithCache(const char *path, bool measure)
 {
+    return InstallConfigured(path, measure, {});
+}
+Gpu::Backend *InstallConfigured(const char *path, bool measure, const Options &options)
+{
     // Register our destructor after the loader/layers initialized their globals.
     // Otherwise RADV's mapping support can shut down before vkUnmapMemory.
-    static std::unique_ptr<Vulkan> backend = [path, measure]
+    static std::unique_ptr<Vulkan> backend = [path, measure, options]
     {
-        auto value = std::make_unique<Vulkan>();
+        auto value = std::make_unique<Vulkan>(options);
         if (!value->Open(path, measure))
             value.reset();
         return value;

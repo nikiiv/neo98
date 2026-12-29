@@ -61,7 +61,7 @@ struct View
 
 // Share the display transform in both directions. USER publishes BGRA32.
 bool Paint(ANativeWindow *window, const unsigned char *bits, int width, int height,
-           bool desktop, const std::optional<AndroidFrames::Rates> &rates)
+           bool desktop, bool fast_scale, const std::optional<AndroidFrames::Rates> &rates)
 {
     ANativeWindow_Buffer out{};
 #ifdef NEO98_TIMINGS
@@ -88,7 +88,7 @@ bool Paint(ANativeWindow *window, const unsigned char *bits, int width, int heig
         }
     }
     AndroidFrames::Scale(pixels + view.y * out.stride + view.x, out.stride, view.width, view.height,
-                         bits, width, height, desktop);
+                         bits, width, height, desktop, fast_scale);
     if (rates)
         AndroidFrames::Draw(static_cast<uint32_t *>(out.bits), out.stride, view.x, view.y,
                             view.width, view.height, *rates);
@@ -105,7 +105,8 @@ bool Paint(ANativeWindow *window, const unsigned char *bits, int width, int heig
 class Presenter
 {
   public:
-    explicit Presenter(ANativeWindow *surface) : window(surface), worker(&Presenter::Run, this) {}
+    Presenter(ANativeWindow *surface, bool fast)
+        : window(surface), fast_scale(fast), worker(&Presenter::Run, this) {}
     ~Presenter()
     {
         {
@@ -160,7 +161,7 @@ class Presenter
             image.swap(pending);
             w = 0;
             lock.unlock();
-            if (Paint(window, image.data(), width, height, desktop, rates))
+            if (Paint(window, image.data(), width, height, desktop, fast_scale, rates))
             {
 #ifdef NEO98_TIMINGS
                 if (sequence == last_present) ++AndroidProfile::repeats;
@@ -174,6 +175,7 @@ class Presenter
     }
 
     ANativeWindow *window;
+    const bool fast_scale;
     std::mutex mutex;
     std::condition_variable ready;
     bool closing = false;
@@ -859,8 +861,6 @@ struct Guest
             replacing = event.value;
             controls.menu = controls.manual = false;
         }
-        else if (action == "boot")
-            controls.Notify(activity, "error", "Boot options are fixed during replay testing.");
 #endif
         else if (action == "online")
         {
@@ -1004,7 +1004,7 @@ struct Guest
             if (!slots.RetirePrevious(lab, message)) notice += " · Previous copy retained";
             controls.Notify(activity, "notice", notice);
         };
-        const bool loading = operation == "load" || controls.boot == 3;
+        const bool loading = (controls.boot == 0 && operation == "load") || controls.boot == 3;
         // Pass the exact selection across process death. The automatic
         // backup made before restarting changes the store's current ID.
         const auto restore = !loading ? std::string{} :
@@ -1023,7 +1023,7 @@ struct Guest
         char *args[] = {binary, option, drive.data(), mount, mapping.data(), nullptr};
 #endif
         LinuxHost::Options options;
-        if (!desktop.empty())
+        if (!desktop.empty() && controls.boot != 2)
         {
             // Use the shared host's session-only desktop and display mode list.
             char size[] = "--desktop";
@@ -1035,6 +1035,8 @@ struct Guest
                 return;
             }
         }
+        // Validate the configured machine first, even for a direct launch.
+        if (controls.boot == 1 || controls.boot == 2) program = "desktop";
         if (program != "desktop")
         {
             options.exe = program;
@@ -1052,13 +1054,22 @@ struct Guest
         AndroidAudio audio;
         auto &wireless = controls.wireless;
         if (!options.safe_mode) HostDevices::current = &wireless;
+        // A restart creates a new process. Select code generation before
+        // constructing any FEX context, including a save-state restore.
+        if ((!controls.shared_exits && setenv("NEO98_FEX_INLINE_BUDGET", "1", 1)) ||
+            (controls.short_blocks && setenv("NEO98_FEX_MAXINST", "64", 1)))
+        {
+            __android_log_print(ANDROID_LOG_ERROR, "Neo98", "Cannot configure FEX");
+            ANativeActivity_finish(activity);
+            return;
+        }
         LinuxHost::Session session(int(std::size(args)) - 1, args, options);
         std::string cache = controls.cache_dir;
         if (!cache.empty()) cache += "/neo98-vulkan.bin";
 #ifdef NEO98_STATE_PROBE
         if (std::ifstream(lab + "/cold-pipelines")) cache.clear();
 #endif
-        auto *gpu = HostVulkan::InstallWithCache(cache.c_str(), measure);
+        auto *gpu = HostVulkan::InstallConfigured(cache.c_str(), measure, controls.video);
         auto save_cache = [&] {
             auto bytes = HostVulkan::SavePipelineCache();
             if (measure) __android_log_print(ANDROID_LOG_INFO, "Neo98", "pipeline saved=%llu", bytes);
@@ -1289,9 +1300,13 @@ struct Guest
                     constexpr auto interval = std::chrono::milliseconds(16);
                     const auto now = std::chrono::steady_clock::now();
                     const bool changed = published_present != X86::Application::SessionHalPresents();
-                    const bool ready = changed && serial != User::FrameSerial() && User::ExclusiveMode();
-                    const bool defer = expect_present && !ready && !redraw && User::ExclusiveMode() &&
+                    const bool ready = controls.align_polls && changed && serial != User::FrameSerial() && User::ExclusiveMode();
+                    const bool defer = controls.align_polls && expect_present && !ready && !redraw && User::ExclusiveMode() &&
                                        now < next + interval / 2;
+#ifdef NEO98_TIMINGS
+                    if ((defer && now >= next) || (ready && now < next && now >= next - interval / 2))
+                        AndroidProfile::paths.polls = true;
+#endif
                     if ((now >= next && !defer) || (ready && now >= next - interval / 2))
                     {
                         next = now + interval;
@@ -1419,7 +1434,12 @@ struct Guest
                 // rendering. Only yield when the whole machine is quiet.
                 if (app.WaitingForInput())
                 {
-                    if (const unsigned delay = app.IdleMicroseconds(2000))
+                    const unsigned delay = controls.idle_deadlines ? app.IdleMicroseconds(2000)
+                                                                   : (app.SystemRunnable() ? 0 : 2000);
+#ifdef NEO98_TIMINGS
+                    if (controls.idle_deadlines) AndroidProfile::paths.deadlines = true;
+#endif
+                    if (delay)
                         std::this_thread::sleep_for(std::chrono::microseconds(delay));
                 }
             }
@@ -1512,25 +1532,24 @@ bool StartGuest(ANativeActivity *activity)
     guest->arguments = arguments;
     guest->refresh = refresh;
     guest->measure = trace == "measure";
-    if (!guest->controls.Bind(activity, overlay == "fps"))
+    if (!guest->controls.Bind(activity, overlay == "fps", desktop == "1280x1024"))
     {
         __android_log_print(ANDROID_LOG_ERROR, "Neo98", "Cannot bind machine controls");
         delete guest;
         ANativeActivity_finish(activity);
         return true;
     }
-    // An explicit developer launch takes precedence. Safe mode keeps
-    // its recovery display. The menu override lives outside the C drive.
-    if (desktop.empty() && guest->controls.high_resolution && guest->controls.boot != 2)
-        desktop = "1280x1024";
+    // The launcher can supply the initial setting. A saved choice wins
+    // for the menu's 1280 mode. Other developer resolutions stay explicit.
+    if (desktop.empty() || desktop == "1280x1024")
+        desktop = guest->controls.high_resolution ? "1280x1024" : "";
     guest->desktop = desktop;
-    if (guest->controls.boot == 1 || guest->controls.boot == 2) guest->program = "desktop";
     activity->instance = guest;
     auto callbacks = activity->callbacks;
     callbacks->onNativeWindowCreated = [](ANativeActivity *a, ANativeWindow *w) {
         ANativeWindow_setBuffersGeometry(w, 0, 0, WINDOW_FORMAT_RGBA_8888);
         Update(a, [&](Guest &state) {
-            state.presenter = std::make_unique<Presenter>(w);
+            state.presenter = std::make_unique<Presenter>(w, state.controls.fast_scale);
             state.window = w;
             state.redraw = true;
         });

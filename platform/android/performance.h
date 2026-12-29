@@ -66,8 +66,23 @@ inline void RecordColorRead()
     }
 }
 
+// Process-lifetime evidence of paths actually taken, independent of the
+// requested settings. Only the scaler runs outside the guest thread.
+struct Paths
+{
+    bool batch{}, strips{}, disjoint{}, fan_sets{}, bindings{}, descriptors{}, compact{}, clear{};
+    bool fast_color{}, combined{}, polls{}, deadlines{};
+    std::atomic<bool> scale{};
+};
+inline Paths paths;
+
 inline void Report()
 {
+    __android_log_print(ANDROID_LOG_INFO, "Neo98",
+        "paths batch=%d strips=%d disjoint=%d fanSets=%d bindings=%d descriptors=%d compactVertices=%d "
+        "clearUpload=%d fastColor=%d combinedCopy=%d fastScale=%d alignPolls=%d idleDeadlines=%d",
+        paths.batch, paths.strips, paths.disjoint, paths.fan_sets, paths.bindings, paths.descriptors,
+        paths.compact, paths.clear, paths.fast_color, paths.combined, paths.scale.load(), paths.polls, paths.deadlines);
     auto report = [](const char *name, Timer &timer) {
         auto calls = timer.calls.exchange(0);
         auto ns = timer.ns.exchange(0);

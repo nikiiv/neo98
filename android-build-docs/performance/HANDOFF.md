@@ -1,6 +1,19 @@
 # S9 performance handoff
 
-## Current state · android-perf-vulkan-batching
+## Current state · android-perf-system-settings
+
+PERF-038 PASSED. Step 7 is on origin/android-perf-intro at 234b344.
+System settings and Machine power controls are on the local topic
+branch for review. [EXP-041](experiments/EXP-041.md) records all
+18 settings, restart, safe mode and shutdown. Paused S9 on System →
+Video in Explorer slot 2 with light maps on, 1280×1024, FPS on, cache
+persistence off, FEX 300 and shared exits. No changes pending. Use
+build/android/perf/state25/exp41/B/cache.apk with B/cache.layout.
+Rebuild FEX with patch 0020 when switching revisions. Keep using slot
+2 only and preserve both snapshots and the shared installation.
+Wait for review before merging or starting another optimization.
+
+## Previous state · android-perf-vulkan-batching
 
 PERF-037 PASSED for descriptor changes. Step 4 fast-forwarded into
 android-perf-intro at b82e630 and local android-perf-fex-execution

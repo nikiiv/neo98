@@ -332,6 +332,8 @@ class Backend
     // Whether the backend runs the fixed function vertex pipeline; only then
     // does the driver offer the transform-and-lighting device.
     virtual bool TransformAndLight() const = 0;
+    // Stage just the referenced range of non-indexed DP2 vertex data.
+    virtual bool CompactVertexRanges() const { return true; }
     // Whether the driver answers the DirectX 8 and 9 runtime as a driver of
     // that model (GetDriverInfo2, streams, buffers); without it the runtime
     // drives it as a DirectX 7 driver.

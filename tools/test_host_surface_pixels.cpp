@@ -65,6 +65,7 @@ int main()
     }
     // Every source intensity at every phase of the dither. Also exercise
     // RGBA byte order and an odd, unaligned pitch on the arm64 fast path.
+    for (bool fast : {false, true})
     for (int w : {1024, 1025})
     {
         Gpu::Surface s;
@@ -91,7 +92,7 @@ int main()
                 expected[y * s.pitch + 2 + x * 2] = v >> 8;
             }
         s.bits = got.data() + 1;
-        HostSurfacePixels::FromBgraDithered(s, pixels.data(), true);
+        HostSurfacePixels::FromBgraDithered(s, pixels.data(), true, {}, fast);
         assert(got == expected);
 
         // A writable lock needs the exact RGBA source and a tightly packed
@@ -99,7 +100,7 @@ int main()
         std::vector<unsigned> full(pixels.size() + 2, 0x11223344);
         std::vector<unsigned short> written(pixels.size() + 2, 0xabcd);
         std::fill(got.begin(), got.end(), 0x5a);
-        HostSurfacePixels::FromBgraDithered(s, pixels.data(), true, {full.data() + 1, written.data() + 1});
+        HostSurfacePixels::FromBgraDithered(s, pixels.data(), true, {full.data() + 1, written.data() + 1}, fast);
         assert(got == expected && !memcmp(full.data() + 1, pixels.data(), pixels.size() * 4));
         assert(full.front() == 0x11223344 && full.back() == 0x11223344);
         assert(written.front() == 0xabcd && written.back() == 0xabcd);

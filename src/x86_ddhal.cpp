@@ -3582,6 +3582,7 @@ unsigned Application::HalDrawPrimitives2(unsigned data)
     // A packet may contain hundreds of adjacent non-indexed draws.
     // Validate the same guest prefix as before, but stage just the range
     // consumed by this draw. Preserve the index origin for indexed draws.
+    const bool compact = !gpu_backend || gpu_backend->CompactVertexRanges();
     unsigned first_loaded = 0, vertex_count = 0;
     auto read_vertices = [&](unsigned first, unsigned needed) {
         if (!vertex_base || first >= needed || needed > vertex_length) return false;
@@ -3589,6 +3590,9 @@ unsigned Application::HalDrawPrimitives2(unsigned data)
         const unsigned long long wide_bytes = (unsigned long long)needed * stride;
         if (wide_bytes > ~0u - 64) return false;
         const unsigned offset = first * stride;
+#ifdef NEO98_TIMINGS
+        if (offset) AndroidProfile::paths.compact = true;
+#endif
         const unsigned bytes = unsigned(wide_bytes) - offset;
         if (!virtual_memory.Access(vertex_base, unsigned(wide_bytes), false) ||
             !Grow(h.vertices, h.vertex_capacity, bytes + 64) || !Read(vertex_base + offset, h.vertices, bytes))
@@ -3635,7 +3639,8 @@ unsigned Application::HalDrawPrimitives2(unsigned data)
             needed = d.first_vertex + elements;
         }
         const unsigned first = d.indices ? 0 : d.first_vertex;
-        if (needed > ~0u || !read_vertices(first, unsigned(needed)) || !begin()) return false;
+        if (needed > ~0u || first >= needed || !read_vertices(compact ? first : 0, unsigned(needed)) || !begin())
+            return false;
         d.fvf = fvf;
         d.stride = stride;
         d.vertices = h.vertices + (first - first_loaded) * stride;

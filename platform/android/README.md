@@ -137,22 +137,55 @@ Use the arrow keys to switch tabs or move between rows, Enter to activate,
 and Esc, Back or Close to dismiss. Scroll to reach the drives and power
 controls. DOS and View show **Coming soon**.
 
-Choose **Video → Use 1280 × 1024** for a larger Windows desktop. Close
-the menu to keep working and restart later, or select **Restart Windows…**
+Choose **System → Video → Use 1280 × 1024** for a larger Windows desktop. Close
+the menu to keep working and restart later, or select **Restart Windows to apply…**
 and confirm after saving your work. Clear the checkbox and restart to
 return to the resolution saved in Windows. See [desktop resolution](#desktop-resolution).
 
-Open **Video → Show FPS counter** to turn the frame-rate display on or
+Open **System → Video → Show FPS counter** to turn the frame-rate display on or
 off. Close the menu to resume Windows. The app remembers your choice.
 See [how FPS and DX are measured](#on-screen-fps-counter).
 
-**Video → Persistent Vulkan pipeline cache** is on by default. It reuses
+**System → Video → Persistent Vulkan pipeline cache** is on by default. It reuses
 driver data between launches to reduce stutter when a scene first appears.
 Changing this option takes effect on the next Windows start or save-state
 load. When off, Neo98 skips both reading and writing the cache file. The
 existing file stays in Android's private app cache and can be reused when
 you turn the option back on. Android may reclaim that space. The setting
 leaves the Windows drives and in-session graphics behavior unchanged.
+
+**System** has two pages. Select **Video** for display and rendering
+or **CPU** for FEX and idle scheduling. Scroll for additional choices.
+Except for the live FPS counter, changes apply at the next Windows
+start or state load. The restart button appears when either page has
+pending changes. Save your work before confirming. Save states restore
+their own guest display mode. Restart at the desktop to test a change
+to the Windows resolution.
+
+The performance options below start enabled except for shorter FEX
+blocks. The app preserves your previous FPS, resolution and pipeline
+cache choices. To compare behavior, change one option at a time.
+
+| System → Video | What the option does |
+|---|---|
+| Batch compatible draws | Combines compatible fixed-function draws. Turning it off disables strip joining and fan grouping while retaining their saved choices. |
+| Join triangle strips | Joins compatible solid quads. |
+| Group non-overlapping triangle fans | Groups passes only when their projected regions are safely separated. Requires batching. |
+| Keep fan groups across texture changes | Changes textures inside an existing group. Requires fan grouping. |
+| Skip redundant Vulkan bindings | Reuses unchanged graphics state. |
+| Reuse descriptor lookup storage | Reuses the memory for looking up textures and shader inputs. |
+| Copy only referenced vertices | Reduces the vertex data copied from Windows per draw. |
+| Skip surface uploads before full clears | Avoids copying color data that the next clear will overwrite. |
+| Accelerate 16-bit color conversion | Uses ARM64 vector instructions for eligible RGB555 surfaces. |
+| Retain full color during conversion | Saves both color representations in the conversion pass. Turning it off uses separate copies with the same precision. |
+| Accelerate game scaling | Uses ARM64 vector instructions for eligible fullscreen enlargement. |
+| Align display updates with DirectDraw | Adjusts polling around exclusive frame updates. |
+
+| System → CPU | What the option does |
+|---|---|
+| Share FEX block exits | Shares code for returning to Neo98 at the end of a time slice. Both modes check the same execution budget. |
+| Use shorter FEX blocks | Experimental, off by default. Limits translations to 64 guest instructions per block instead of 300. Can reduce compilation cost and slow some programs. |
+| Limit idle sleep to guest deadlines | Wakes a quiet guest for upcoming work instead of always waiting 2 ms. |
 
 Windows and audio pause while the panel is visible. Pause leaves a small
 **Paused · Tap to resume** button. Reopen Machine to see Resume. The focus
@@ -506,15 +539,16 @@ unchecked. The shared display driver adds that mode to Windows for the
 session and starts at that size. The toggle is an Android preference.
 It leaves the Windows registry resolution and game configuration alone.
 Windows Display Properties can still save changes you make inside Windows.
-Safe mode skips the menu override. A developer launch with an explicit
-`--desktop` size takes precedence.
+Safe mode skips display overrides. A developer launch with
+`--desktop 1280x1024` supplies the default until you choose a value.
+Other explicit developer sizes take precedence on ordinary boots.
 
 1280 × 1024 uses a 5:4 picture. On a landscape tablet, this leaves wider
 side margins than a 4:3 desktop. Games can switch to their own modes.
 
 ### On-screen FPS counter
 
-Open the menu with three fingers or Back. Select **Video** and check
+Open the menu with three fingers or Back. Select **System → Video** and check
 **Show FPS counter**, then close the menu. The first reading appears at
 the upper left after about a second of running time. Clear the checkbox
 and close to remove it immediately. This works from the Windows desktop

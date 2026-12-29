@@ -32,6 +32,7 @@ int main()
 
     // Point sampling must preserve the exact guest pixel and stride for
     // both upscaling and downscaling, including opaque alpha on a guest XRGB.
+    for (bool fast : {false, true})
     for (int w : {1, 7, 32, 57, 128, 113, 2310, 2464})
     {
         constexpr int source_width = 137, source_height = 13, height = 37;
@@ -47,7 +48,7 @@ int main()
                 auto p = src + 4 * (y * source_height / height * source_width + x * source_width / w);
                 expected[y * pitch + x] = AndroidFrames::Pixel(p);
             }
-        Scale(actual.data(), pitch, w, height, src, source_width, source_height, false);
+        Scale(actual.data(), pitch, w, height, src, source_width, source_height, false, fast);
         assert(actual == expected);
     }
 

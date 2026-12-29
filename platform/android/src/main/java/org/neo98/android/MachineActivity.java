@@ -13,7 +13,8 @@ import android.widget.Toast;
 // The native worker owns guest state. Android owns the input settings,
 // the mounted-path preferences and all the views.
 public final class MachineActivity extends NativeActivity {
-    boolean launchFps, launchHighResolution, launchPipelineCache;
+    boolean launchFps;
+    java.util.EnumSet<SystemOption> launchOptions;
     private long peer;
     private final Binder lifetime = new Binder();
     private SharedPreferences settings;
@@ -63,10 +64,11 @@ public final class MachineActivity extends NativeActivity {
     }
 
     // Read once from ANativeActivity_onCreate. Restart overrides only this boot.
-    private String[] configuration(boolean defaultFps) {
+    private String[] configuration(boolean defaultFps, boolean defaultHigh) {
         launchFps = defaultFps;
-        launchHighResolution = settings.getBoolean("desktop1280", false);
-        launchPipelineCache = settings.getBoolean("pipelineCache", true);
+        launchOptions = SystemOption.read(settings, defaultHigh);
+        java.util.StringJoiner enabled = new java.util.StringJoiner(" ");
+        for (SystemOption option : launchOptions) enabled.add(option.key);
         int boot = getIntent().getIntExtra("boot", 0);
         getIntent().removeExtra("boot");
         String restore = getIntent().getStringExtra("restore");
@@ -79,8 +81,8 @@ public final class MachineActivity extends NativeActivity {
                 Boolean.toString(settings.getBoolean("online", true)),
                 Boolean.toString(settings.getBoolean("lan", false)),
                 Boolean.toString(settings.getBoolean("wifi", false)),
-                Boolean.toString(launchHighResolution), restore == null ? "" : restore,
-                launchPipelineCache ? getCacheDir().getAbsolutePath() : ""};
+                Boolean.toString(launchOptions.contains(SystemOption.RESOLUTION)), restore == null ? "" : restore,
+                launchOptions.contains(SystemOption.CACHE) ? getCacheDir().getAbsolutePath() : "", enabled.toString()};
     }
 
     void send(String action) { send(action, "", false); }

@@ -10,8 +10,9 @@ Commit only procedures, analysis and aggregate data.
 
 ## Optimization roadmap
 
-Step 4 merged locally into android-perf-intro at b82e630. Step 7
-is on android-perf-vulkan-batching. Stop for review after this branch.
+Steps 4 and 7 reached origin/android-perf-intro at 234b344.
+[System settings](experiments/EXP-041.md) on android-perf-system-settings
+expose the retained optimizations for independent testing.
 Steps 1–6 keep the earlier branch numbers. Potential is a hypothesis
 unless measured.
 
@@ -107,3 +108,5 @@ remain open.
 * [EXP-039 FEX execution and block exits](experiments/EXP-039.md)
 
 * [EXP-040 Vulkan descriptor changes within deferred fan runs](experiments/EXP-040.md)
+
+* [EXP-041 System switches and Machine power controls](experiments/EXP-041.md)

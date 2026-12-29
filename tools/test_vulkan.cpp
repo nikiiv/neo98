@@ -796,18 +796,40 @@ static void TestLightMap(Gpu::Backend &gpu)
     puts("VULKAN LIGHT MAP PASS: two UV sets, one and two passes, ADD and MODULATE");
 }
 
-int main()
+int main(int argc, char **argv)
 {
+    // One backend per process. Exercise an individual fallback, or all
+    // of them together, against the same indexed and pixel references.
+    HostVulkan::Options options;
+    if (argc == 2)
+    {
+        const auto disable = [&](const char *name) { return !strcmp(argv[1], "all") || !strcmp(argv[1], name); };
+        options.batch = !disable("batch");
+        options.strips = !disable("strips");
+        options.disjoint = !disable("disjoint");
+        options.fan_sets = !disable("fanSets");
+        options.bindings = !disable("bindings");
+        options.descriptors = !disable("descriptors");
+        options.clear = !disable("clearUpload");
+        options.fast_color = !disable("fastColor");
+        options.combined_copy = !disable("combinedCopy");
+        if (options.batch && options.strips && options.disjoint && options.fan_sets && options.bindings &&
+            options.descriptors && options.clear && options.fast_color && options.combined_copy) return 2;
+    }
+    else if (argc != 1) return 2;
     Test16(5);
     Test16(6);
     TestSignedBytesDecode();
-    auto *gpu = HostVulkan::Install();
+    auto *gpu = HostVulkan::InstallConfigured(nullptr, false, options);
     if (!gpu)
     {
         fprintf(stderr, "No Vulkan device is available for this test.\n");
         return 77;
     }
     TestStripQuads(*gpu);
+#ifdef __ANDROID__
+    if (!options.batch) assert(HostVulkan::MergedDraws() == 0);
+#endif
     TestLightMap(*gpu);
     TestSignedBytesShader(*gpu);
     TestClippedSky(*gpu);

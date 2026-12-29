@@ -44,7 +44,10 @@ using ScaleFunction = void (*)(uint32_t *, int, int, int, const unsigned char *,
 }
 
 using Clock = std::chrono::steady_clock;
-constexpr ScaleFunction functions[] = {Stock, Columns, AndroidFrames::Scale};
+constexpr ScaleFunction functions[] = {Stock, Columns,
+    [](uint32_t *out, int stride, int w, int h, const unsigned char *in, int sw, int sh, bool desktop) {
+        AndroidFrames::Scale(out, stride, w, h, in, sw, sh, desktop);
+    }};
 constexpr const char *names[] = {"stock", "columns", "candidate"};
 constexpr int count = sizeof(functions) / sizeof(functions[0]);
 

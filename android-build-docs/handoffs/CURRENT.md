@@ -1,5 +1,11 @@
 # Android handoff
 
+## 2026-12-29 · System settings on android-perf-system-settings
+
+Video is now under System alongside CPU. The private save-state build
+again shows Machine restart, safe mode and shutdown. See the [S9
+handoff](../performance/HANDOFF.md) and [18 switch checks](../performance/experiments/EXP-041.md).
+
 ## 2026-12-29 · Installer merged into android-perf-intro
 
 Merge ac0dea6 includes the Android ISO setup from 3448341. The standalone

@@ -415,3 +415,7 @@ and risks and [benchmark table](BENCHMARKS.md#exp-040--vulkan-fan-descriptors).
 S9 switches fell 6.4% in traces. S9 and AVD exact references passed.
 Six plain restores per arm. No confirmed game gain. Track PISSUE-069.
 Stop for branch review before new work.
+
+## PERF-038 · PASSED · System settings
+
+From 234b344 on android-perf-system-settings. Verified 18 settings in both states on the S9, including 15 new choices. Restored Machine restart, safe mode and shutdown in the private build. All 11 Vulkan configurations passed on the emulator and S9. [EXP-041](experiments/EXP-041.md).

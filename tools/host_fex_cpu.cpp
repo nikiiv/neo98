@@ -179,6 +179,8 @@ void GlobalInit()
     Set(CONFIG_MAXINST, limit ? limit : "300");
 #ifdef NEO98_STATE_PROBE
     __android_log_print(ANDROID_LOG_INFO, "Neo98", "FEX maxinst=%s", limit ? limit : "300");
+    __android_log_print(ANDROID_LOG_INFO, "Neo98", "FEX exits=%s",
+                        getenv("NEO98_FEX_INLINE_BUDGET") ? "inline" : "shared");
 #endif
     if (const char *smc = getenv("NEO98_FEX_SMC"))
         Set(CONFIG_SMCCHECKS, !strcmp(smc, "full") ? "2" : !strcmp(smc, "none") ? "0" : "1");

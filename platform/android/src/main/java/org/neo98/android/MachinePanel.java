@@ -25,7 +25,7 @@ import java.util.ArrayList;
 
 final class MachinePanel extends Dialog {
     private static final int SILVER = 0xffc0c0c0, BLUE = 0xff000080;
-    private static final String[] TABS = {"Machine", "DOS", "Network", "View", "Video", "Gamepad", "Save states"};
+    private static final String[] TABS = {"Machine", "DOS", "Network", "View", "System", "Gamepad", "Save states"};
     final MachineActivity host;
     private final SharedPreferences settings;
     private final ArrayList<View> rows = new ArrayList<>();
@@ -118,13 +118,60 @@ final class MachinePanel extends Dialog {
         });
     }
 
-    private boolean bootOption(String name, String key, boolean current) {
-        CheckBox view = check(name, settings.getBoolean(key, current));
-        view.setOnCheckedChangeListener((v, checked) -> {
-            settings.edit().putBoolean(key, checked).apply();
-            render();
+    private boolean cpuPage;
+    private final java.util.EnumMap<SystemOption, CheckBox> switches = new java.util.EnumMap<>(SystemOption.class);
+    private TextView restart;
+
+    private void bootOptions(SystemOption... options) {
+        for (SystemOption option : options) {
+            CheckBox view = check(option.label, false);
+            if (option.parent != null) view.setPadding(dp(16), 0, 0, 0);
+            switches.put(option, view);
+            view.setOnClickListener(v -> {
+                settings.edit().putBoolean(option.key, view.isChecked()).apply();
+                refreshOptions();
+            });
+        }
+    }
+
+    private void refreshOptions() {
+        java.util.EnumSet<SystemOption> selected = SystemOption.read(settings, host.launchOptions.contains(SystemOption.RESOLUTION));
+        switches.forEach((option, view) -> {
+            boolean available = option.parent == null || selected.contains(option.parent);
+            view.setEnabled(available);
+            view.setAlpha(available ? 1f : .45f);
+            view.setChecked(selected.contains(option));
         });
-        return view.isChecked() != current;
+        boolean pending = !selected.equals(host.launchOptions);
+        restart.setVisibility(pending ? View.VISIBLE : View.GONE);
+        rows.remove(restart);
+        if (pending) rows.add(restart);
+    }
+
+    private void systemSettings() {
+        if (cpuPage) {
+            heading("FEX translation");
+            bootOptions(SystemOption.EXITS);
+            note("Keep time-slice checks small by sharing exit code across blocks.");
+            bootOptions(SystemOption.SHORT);
+            note("Limit blocks to 64 instructions instead of 300. This can reduce compilation time but slow some programs.");
+            heading("Scheduling");
+            bootOptions(SystemOption.IDLE);
+            note("Wake Windows in time for the next guest deadline.");
+        } else {
+            heading("Display");
+            bootOptions(SystemOption.RESOLUTION);
+            note("Clear to use the resolution saved in Windows. Games can still switch modes.");
+            option("Show FPS counter", "fps", "fps", host.launchFps);
+            heading("Vulkan");
+            bootOptions(SystemOption.CACHE);
+            note("Reuse pipelines between launches to reduce first-use stutter.");
+            bootOptions(SystemOption.BATCH, SystemOption.STRIPS, SystemOption.DISJOINT, SystemOption.SETS,
+                        SystemOption.BINDINGS, SystemOption.DESCRIPTORS, SystemOption.VERTICES, SystemOption.CLEAR);
+            heading("Frame output");
+            bootOptions(SystemOption.COLOR, SystemOption.COPY, SystemOption.SCALE, SystemOption.POLLS);
+        }
+        note("Changes apply on the next Windows start or state load. The FPS counter updates immediately.");
     }
 
     void note(String text) {
@@ -229,23 +276,22 @@ final class MachinePanel extends Dialog {
         scroll.addView(body);
         frame.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         rows.clear();
+        switches.clear();
+        if (tab == 4) {
+            LinearLayout pages = box(LinearLayout.HORIZONTAL);
+            fixed(pages, "Video", () -> { cpuPage = false; render(); }, !cpuPage);
+            fixed(pages, "CPU", () -> { cpuPage = true; render(); }, cpuPage);
+            frame.addView(pages, frame.indexOfChild(scroll));
+            rows.add(pages.getChildAt(0));
+            rows.add(pages.getChildAt(1));
+        }
         if (tab == 0) {
             if (!message.isEmpty()) note(message);
             machine();
         } else if (tab == 2) {
             network();
         } else if (tab == 4) {
-            heading("Desktop resolution");
-            boolean resolutionChanged = bootOption("Use 1280 × 1024", "desktop1280", host.launchHighResolution);
-            note("Clear to use the resolution saved in Windows. Games can still switch modes.");
-            heading("Performance");
-            option("Show FPS counter", "fps", "fps", host.launchFps);
-            boolean cacheChanged = bootOption("Persistent Vulkan pipeline cache", "pipelineCache", host.launchPipelineCache);
-            note("Reuse graphics pipelines between launches to reduce stutter when a scene first appears.");
-            if (resolutionChanged || cacheChanged) {
-                note("Pending changes take effect the next time Windows starts.");
-                button("Restart Windows…", () -> confirm(false));
-            }
+            systemSettings();
         } else if (tab == 5) {
             gamepad();
         } else if (tab == 6) {
@@ -255,6 +301,13 @@ final class MachinePanel extends Dialog {
         }
         LinearLayout footer = box(LinearLayout.HORIZONTAL);
         footer.setGravity(Gravity.END);
+        if (tab == 4) {
+            restart = label("Restart Windows to apply…", false);
+            restart.setGravity(Gravity.CENTER);
+            action(restart, () -> confirm(false));
+            footer.addView(restart, new LinearLayout.LayoutParams(0, -2, 1));
+            refreshOptions();
+        }
         TextView done = label("Close", false);
         done.setGravity(Gravity.CENTER);
         done.setMinHeight(dp(42));
@@ -464,10 +517,8 @@ final class MachinePanel extends Dialog {
     }
 
     private void machine() {
-        if (slotTimes == null) {
-            button("Restart…", () -> confirm(false));
-            button("Restart in safe mode…", () -> confirm(true));
-        }
+        button("Restart…", () -> confirm(false));
+        button("Restart in safe mode…", () -> confirm(true));
         button("Write crash report", () -> request("report", "", false));
         button(paused ? "Resume" : "Pause", () -> finish(paused ? "resume" : "pause"));
         option("Pause when Neo98 loses focus", "focus", "auto", true);
@@ -491,7 +542,6 @@ final class MachinePanel extends Dialog {
                         drive + (readonly ? " · Read-only" : " · Read/write"));
         button(missingD ? "Locate folder…" : "Choose folder…", () -> browse(true));
         if (!drive.isEmpty()) button("Return to Internal D:", () -> request("drive", "", false));
-        if (slotTimes != null) return;
         heading("Power");
         button("Shut down Windows…", () -> finish("shutdown"));
     }
@@ -507,6 +557,7 @@ final class MachinePanel extends Dialog {
 
     private void clearBody() {
         subpage = true;
+        if (tab == 4) restart.setVisibility(View.GONE);
         ScrollView scroll = (ScrollView)body.getParent();
         scroll.removeAllViews();
         body = box(LinearLayout.VERTICAL);
@@ -649,6 +700,8 @@ final class MachinePanel extends Dialog {
             int current = rows.indexOf(getWindow().getCurrentFocus());
             if (key == KeyEvent.KEYCODE_DPAD_UP || key == KeyEvent.KEYCODE_DPAD_DOWN) {
                 int next = current < 0 ? 0 : current + (key == KeyEvent.KEYCODE_DPAD_UP ? -1 : 1);
+                while (tab == 4 && !rows.get(Math.floorMod(next, rows.size())).isEnabled())
+                    next += key == KeyEvent.KEYCODE_DPAD_UP ? -1 : 1;
                 rows.get(Math.floorMod(next, rows.size())).requestFocusFromTouch();
             } else if (key == KeyEvent.KEYCODE_ENTER || key == KeyEvent.KEYCODE_DPAD_CENTER ||
                     key == KeyEvent.KEYCODE_SPACE) {

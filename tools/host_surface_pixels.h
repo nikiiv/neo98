@@ -3,6 +3,9 @@
 #pragma once
 #include "../src/gpu_backend.h"
 #include <cstddef>
+#ifdef NEO98_TIMINGS
+#include "../platform/android/performance.h"
+#endif
 #include <cstring>
 #if defined(__aarch64__) && defined(__ARM_NEON)
 #include <arm_neon.h>
@@ -86,15 +89,21 @@ struct DitherCopy
 };
 // `rgba`: red is the lowest byte of a pixel (Vulkan), not blue (Metal).
 inline void FromBgraDithered(const Gpu::Surface &s, const unsigned *in, bool rgba = false,
-                             DitherCopy copy = {})
+                             DitherCopy copy = {}, [[maybe_unused]] bool fast_color = true)
 {
+#ifdef NEO98_TIMINGS
+    if (copy.full) AndroidProfile::paths.combined = true;
+#endif
     const unsigned red_at = rgba ? 0 : 16, blue_at = rgba ? 16 : 0;
     static constexpr unsigned char Bayer[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
 #if defined(__aarch64__) && defined(__ARM_NEON)
     // The Windows 16-bit display is RGB555. Vulkan supplies RGBA.
-    if (rgba && s.bit_count == 16 && s.r_mask == 0x7c00 && s.g_mask == 0x3e0 &&
+    if (fast_color && rgba && s.bit_count == 16 && s.r_mask == 0x7c00 && s.g_mask == 0x3e0 &&
         s.b_mask == 0x1f && !s.a_mask && !(s.width & 7))
     {
+#ifdef NEO98_TIMINGS
+        AndroidProfile::paths.fast_color = true;
+#endif
         for (int y = 0; y < s.height; ++y)
         {
             // floor(255*(2t+1)/32) = 16t+7. Of() preserves an exact

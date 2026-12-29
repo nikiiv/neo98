@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
 #include <cstdint>
+#ifdef NEO98_TIMINGS
+#include "performance.h"
+#endif
 #include <vector>
 #ifdef __aarch64__
 #include <algorithm>
@@ -48,6 +51,9 @@ inline uint32_t Pixel(const unsigned char *p)
 inline void ScalePoint8(uint32_t *output, int stride, int width, int height,
                         const unsigned char *pixels, int sw, int sh)
 {
+#ifdef NEO98_TIMINGS
+    AndroidProfile::paths.scale = true;
+#endif
     struct Block { int offset; uint8_t bytes[32]; };
     std::vector<Block> blocks(width / 8);
     for (int x = 0; x <= width - 8; x += 8)
@@ -86,11 +92,12 @@ inline void ScalePoint8(uint32_t *output, int stride, int width, int height,
 
 // The guest publishes BGRA. Android owns the destination RGBA buffer.
 inline void Scale(uint32_t *output, int stride, int width, int height,
-                  const unsigned char *pixels, int sw, int sh, bool desktop)
+                  const unsigned char *pixels, int sw, int sh, bool desktop,
+                  [[maybe_unused]] bool fast = true)
 {
     if (width <= 0 || height <= 0 || sw <= 0 || sh <= 0) return;
 #ifdef __aarch64__
-    if (!desktop && sw >= 8 && width >= sw)
+    if (fast && !desktop && sw >= 8 && width >= sw)
         return ScalePoint8(output, stride, width, height, pixels, sw, sh);
 #endif
     if (!desktop || width < sw || height < sh || (width % sw == 0 && height % sh == 0))

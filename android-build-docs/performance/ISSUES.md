@@ -888,3 +888,22 @@ The temporary deployment check repeated the status=0 assumption on A6.
 end-26900.log recorded Idle (1), session ended flags=1 code=0 and no
 error. Verified no remaining process and unchanged protected files.
 Corrected the local check to use the session end code and PID.
+
+## PISSUE-075 · Medium · PASSED · Missing Machine power actions
+
+On 234b344, open Machine in the private save-state build. Restart,
+safe-mode restart and Windows shutdown should match the ordinary APK.
+They disappear once slotTimes is populated, and the worker rejects boot
+requests. The existing pending settings action therefore cannot restart.
+Removed both private-build restrictions while keeping drive validation.
+Explicit restarts take priority over automatic replay. On the S9, the
+Safe Mode notice appeared, normal restart restored 1280×1024 and guest
+shutdown returned code 0. See [EXP-041](experiments/EXP-041.md).
+
+## PISSUE-076 · Low · PASSED · Patch preparation
+
+The first EXP-041 dependency run failed to apply three insert-only hunks
+of 0020 with only trailing context on macOS. See exp41/deps.log.
+Give the patch exact replaced lines. Repeated dependencies.py from
+the pinned sources with no rejects, exp41/deps2.log. The plain APK passed layout checks
+and both exit modes passed the S9 budget and fault tests in EXP-041.

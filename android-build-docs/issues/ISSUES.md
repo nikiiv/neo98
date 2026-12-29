@@ -2,6 +2,9 @@
 
 ## Performance
 
+[PISSUE-075](../performance/ISSUES.md#pissue-075--medium--passed--missing-machine-power-actions) · PASSED.
+Restored the missing restart, safe mode and shutdown controls in the private build.
+
 [PISSUE-001 onward](../performance/ISSUES.md) tracks combat measurement and runtime defects.
 [Writable lock study](../performance/experiments/EXP-008.md) identified the guest synchronization that makes color CPU-visible. See [fixed controls](../performance/reports/LOCKS.md).
 

@@ -2,6 +2,9 @@
 
 ## S9 performance
 
+[PERF-038](../performance/experiments/EXP-041.md) · PASSED on the S9.
+Verified both states of 18 System switches and the Machine power commands.
+
 [PERF-001 onward](../performance/TRACKER.md) tracks steady combat separately from port acceptance.
 [Writable lock study](../performance/experiments/EXP-008.md) identified the guest synchronization that makes color CPU-visible. See [fixed controls](../performance/reports/LOCKS.md).
 

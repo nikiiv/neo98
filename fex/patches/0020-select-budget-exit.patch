@@ -1,0 +1,56 @@
+NEO98: select the inline budget exit at process startup for comparisons.
+
+--- a/FEXCore/Source/Interface/Core/JIT/JIT.cpp
++++ b/FEXCore/Source/Interface/Core/JIT/JIT.cpp
+@@ -14,1 +14,2 @@
+-#include "Interface/Context/Context.h"
++#include <cstdlib>
++#include "Interface/Context/Context.h"
+@@ -665,1 +666,2 @@
+-  RAPass = Thread->PassManager->GetPass<IR::RegisterAllocationPass>("RA");
++  InlineBudgetExit = std::getenv("NEO98_FEX_INLINE_BUDGET") != nullptr;
++  RAPass = Thread->PassManager->GetPass<IR::RegisterAllocationPass>("RA");
+@@ -848,9 +850,13 @@
+     (void)Bind(&Restore);
+-    str(TMP2, STATE_PTR(CpuStateFrame, State.rip));
+-    LoadConstant(ARMEmitter::Size::i32Bit, TMP2.R(), 1);
+-    strb(TMP2.W(), STATE_PTR(CpuStateFrame, State.NEO98Exit));
+-    ResetStack();
+-    ldr(TMP2, STATE, offsetof(FEXCore::Core::CpuStateFrame, Pointers.ThreadStopHandlerSpillSRA));
+-    br(TMP2);
+-  }
++    EmitNEO98BudgetReturn();
++  }
++}
++
++void Arm64JITCore::EmitNEO98BudgetReturn() {
++  str(TMP2, STATE_PTR(CpuStateFrame, State.rip));
++  LoadConstant(ARMEmitter::Size::i32Bit, TMP2.R(), 1);
++  strb(TMP2.W(), STATE_PTR(CpuStateFrame, State.NEO98Exit));
++  ResetStack();
++  ldr(TMP2, STATE, offsetof(FEXCore::Core::CpuStateFrame, Pointers.ThreadStopHandlerSpillSRA));
++  br(TMP2);
+ }
+@@ -1069,5 +1075,13 @@
+       if (GuestMemBaseActive && BlockIROp->NEO98GuestHead) {
+-        PendingBudgetExits.push_back({Entry + BlockIROp->GuestEntryOffset, {}});
+         sub(ARMEmitter::Size::i32Bit, BUDGET.R(), BUDGET.R(), 1);
+-        tbnz_OrRestart(BUDGET.R(), 31, &PendingBudgetExits.back().Label);
++        if (InlineBudgetExit) {
++          ARMEmitter::ForwardLabel Continue;
++          (void)tbz(BUDGET.R(), 31, &Continue);
++          LoadConstant(ARMEmitter::Size::i64Bit, TMP2.R(), Entry + BlockIROp->GuestEntryOffset);
++          EmitNEO98BudgetReturn();
++          (void)Bind(&Continue);
++        } else {
++          PendingBudgetExits.push_back({Entry + BlockIROp->GuestEntryOffset, {}});
++          tbnz_OrRestart(BUDGET.R(), 31, &PendingBudgetExits.back().Label);
++        }
+       }
+--- a/FEXCore/Source/Interface/Core/JIT/JITClass.h
++++ b/FEXCore/Source/Interface/Core/JIT/JITClass.h
+@@ -698,1 +698,3 @@
+-  void EmitNEO98BudgetExits();
++  bool InlineBudgetExit {};
++  void EmitNEO98BudgetReturn();
++  void EmitNEO98BudgetExits();

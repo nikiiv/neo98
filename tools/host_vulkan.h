@@ -9,6 +9,13 @@ namespace HostVulkan
 // Vulkan provider for Direct3D fixed function, programmable shaders and Glide.
 // Driver capabilities reflect the provider and optional runtime compiler.
 Gpu::Backend *Install();
+struct Options
+{
+    bool batch = true, strips = true, disjoint = true, fan_sets = true;
+    bool bindings = true, descriptors = true, compact_vertices = true, clear = true;
+    bool fast_color = true, combined_copy = true;
+};
+Gpu::Backend *InstallConfigured(const char *path, bool measure, const Options &options);
 // The first installation selects the process-wide cache. Only use a
 // host-private path. Call SavePipelineCache on the renderer owner thread.
 Gpu::Backend *InstallWithCache(const char *path, bool measure);

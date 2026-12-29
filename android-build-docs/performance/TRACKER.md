@@ -290,3 +290,9 @@ Paired synthetic images, S9 and AVD Vulkan tests, visual checks,
 PERF-020 remains open for the 5–9 s dip and sustained combat.
 
 PERF-026 · PASSED for diagnosis at 9ebdd32. EXP-031. Separate projected fill, state switching and guest work at 5–9 s in the instructor saves.
+
+PERF-027 · PASSED for flyby improvement at 026046c plus EXP-032.
+Dual-stage binding reuse across disjoint fans. Three replays per slot,
+44.31 → 49.54 guest/s on slot 1, 48.80 → 49.79 on slot 10. S9 and
+AVD tests and APK builds in [EXP-032](experiments/EXP-032.md).
+PISSUE-061 remains below target. PISSUE-065 needs isolated profiling.

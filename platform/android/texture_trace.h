@@ -15,6 +15,7 @@ class TextureTrace
 {
     struct Counts
     {
+        unsigned binds{}, emitted_changes{}, dual_alpha{}, dual_add{}, single_alpha{}, single_add{};
         unsigned draws{}, programmable{}, second{}, dual{}, modulate{}, add{}, multi_uv{};
         unsigned fans{}, tracked{}, repeated{}, different{}, changed_uv{}, multiply{}, additive{}, alpha{}, other{};
         unsigned repeated_multiply{}, repeated_add{}, repeated_alpha{}, repeated_other{};
@@ -104,6 +105,10 @@ public:
         if (stages >= 2 && bound[0] && bound[1]) c.dual_area += area;
         if (d.primitive != Gpu::TriangleFan) return;
         c.fan_area += area;
+        if (stages >= 2 && alpha) ++c.dual_alpha;
+        if (stages >= 2 && additive) ++c.dual_add;
+        if (stages == 1 && alpha) ++c.single_alpha;
+        if (stages == 1 && additive) ++c.single_add;
         if (stages == 1) ++c.singles;
         ++c.fans;
         if (!f.transformed || f.clip_space || count < 3 || count > 8 ||
@@ -142,6 +147,12 @@ public:
         it->second = now;
     }
 
+    void Binding(bool changed)
+    {
+        if (!c.binds || changed) ++c.emitted_changes;
+        ++c.binds;
+    }
+
     void Report(unsigned long long serial)
     {
         __android_log_print(ANDROID_LOG_INFO, "Neo98",
@@ -149,11 +160,13 @@ public:
             "fans=%u tracked=%u repeated=%u different=%u changed_uv=%u multiply=%u additive=%u alpha=%u other=%u "
             "adjacent=%u alpha_add=%u add_alpha=%u add_add=%u switches=%u singles=%u invalid=%u "
             "area=%llu fan_area=%llu alpha_area=%llu add_area=%llu dual_area=%llu repeat_area=%llu "
+            "dual_alpha=%u dual_add=%u single_alpha=%u single_add=%u binds=%u emitted_changes=%u "
             "repeat_mul=%u repeat_add=%u repeat_alpha=%u repeat_other=%u",
             serial, c.draws, c.programmable, c.second, c.dual, c.modulate, c.add, c.multi_uv,
             c.fans, c.tracked, c.repeated, c.different, c.changed_uv, c.multiply, c.additive, c.alpha, c.other,
             c.adjacent, c.alpha_add, c.add_alpha, c.add_add, c.switches, c.singles, c.invalid,
             c.area, c.fan_area, c.alpha_area, c.add_area, c.dual_area, c.repeat_area,
+            c.dual_alpha, c.dual_add, c.single_alpha, c.single_add, c.binds, c.emitted_changes,
             c.repeated_multiply, c.repeated_add, c.repeated_alpha, c.repeated_other);
         previous_blend = 0;
         seen.clear();

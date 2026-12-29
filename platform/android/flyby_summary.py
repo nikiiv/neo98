@@ -11,14 +11,14 @@ CASES = list(product(("indexed", "fixed", "batched"), (3, 48), (1, 240)))
 STAGES = dict(device=60, wait=60, draw=480 * 60, convert=60)
 
 
-def trial(path, timed):
+def trial(path, timed, disjoint=False):
     rows = {}
     pending = None
     for line in path.read_text().splitlines():
         if line.startswith("flyby="):
             row = dict(item.split("=") for item in line.split())
             mode, size, group = key = row["flyby"], int(row["side"]), int(row["group"])
-            commands = 48 if mode == "batched" and group == 240 else 480
+            commands = 48 if mode == "batched" and (group == 240 or disjoint) else 480
             if (pending or key in rows or key not in CASES or int(row["pixels"]) < 128 or
                     [int(row[k]) for k in ("width", "height", "calls", "commands")] != [1280, 1024, 480, commands]):
                 raise ValueError(f"{path}: incomplete or incorrect workload at {key}")
@@ -46,27 +46,46 @@ def trial(path, timed):
     return rows
 
 
-def compare(folder):
-    plain, timed = [[trial(path, name == "candidate") for path in sorted((folder / name).glob("trial*.txt"))]
-                    for name in ("control", "candidate")]
-    if len(plain) != len(timed) or len(plain) < 3:
+def compare(folder, disjoint=None, paired=False):
+    def series(directory, **options):
+        return [trial(path, **options) for path in sorted(directory.glob("trial*.txt"))]
+
+    plain = series(folder / "control", timed=False)
+    timed = [] if paired else series(folder / "candidate", timed=True)
+    if paired:
+        disjoint = folder / "candidate"
+    extra = [] if disjoint is None else series(disjoint, timed=False, disjoint=True)
+    if len(plain) < 3 or (not paired and len(timed) != len(plain)):
         raise ValueError("Require at least three paired trials")
+    if disjoint is not None and len(extra) != len(plain):
+        raise ValueError("Incomplete disjoint run")
     for size in (3, 48):
-        images = {(r["checksum"], r["pixels"]) for t in plain + timed
+        images = {(r["checksum"], r["pixels"]) for t in plain + timed + extra
                   for (_, side, _), r in t.items() if side == size}
         if len(images) != 1:
             raise ValueError(f"Different output for side {size}")
     if plain[0]["fixed", 3, 1]["checksum"] == plain[0]["fixed", 48, 1]["checksum"]:
         raise ValueError("Changing tile size did not change output")
-    print("mode side group commands plain_ms plain_p95 timed_ms device wait draw convert")
+    print("mode side group commands plain_ms plain_p95",
+          "timed_ms device wait draw convert" if timed else "",
+          "new_commands new_ms new_p95" if extra else "")
     for key in CASES:
         def mid(trials, stat):
             return f"{median(float(t[key][stat]) for t in trials):.3f}"
-        print(*key, plain[0][key]["commands"], mid(plain, "median"), mid(plain, "p95"),
-              mid(timed, "median"), *(mid(timed, stat) for stat in STAGES))
+
+        values = [plain[0][key]["commands"], mid(plain, "median"), mid(plain, "p95")]
+        if timed:
+            values.extend(mid(timed, stat) for stat in ("median", *STAGES))
+        if extra:
+            values.extend([extra[0][key]["commands"], mid(extra, "median"), mid(extra, "p95")])
+        print(*key, *values)
 
 
 if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
-    compare(parser.parse_args().folder)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--paired", action="store_true", help="Compare plain control and plain disjoint candidate")
+    mode.add_argument("--disjoint", type=Path, help="Additional plain trials with disjoint fan batching")
+    args = parser.parse_args()
+    compare(args.folder, args.disjoint, args.paired)

@@ -2,13 +2,14 @@
 
 ## Current state · android-perf-intro
 
-[EXP-030](experiments/EXP-030.md) · Particle batching retained.
-S9 left paused near the start of slot 10 on strip30, Lmaps=0.
-Six states verified. Keep external mounts clear for replay.
-The explosion now runs at 53–56 guest/s. Next isolate the 5–9 s
-flyby at 44–49 guest/s. Reuse EXP-029 TA/TB topology and texture
-counters, including the repeated alpha and additive passes. Preserve
-multi-stage guards. Check layer tail latency in slot 10 again.
+[EXP-032](experiments/EXP-032.md) · Disjoint fan runs retained.
+S9 paused in slot 1 on dual32, Lmaps=1. All six saves verified.
+See [EXP-031](experiments/EXP-031.md) for the shader investigation.
+Slots 1/10 now reach 49.54/49.79 guest/s in the flyby with fewer
+pipeline switches. No new pipelines in 5–9 s. Check indexed controls
+(PISSUE-065) with matched clocks. Profile FEX compilation and native
+binding preparation separately before more changes. Preserve original
+multi-stage topology and pixel order. Keep mounts clear for replay.
 Save states > Load 1 restores Lmaps=1. Load 10 restores Lmaps=0.
 Verified the slot 10 archive against S9 including a second stream
 digest. See EXP-029 for IDs and comparison windows. Use the
@@ -20,7 +21,8 @@ files/state-lab belongs to org.neo98.android. The usual files/launch
 still says desktop. No shared configuration changes. See
 [replay procedure](PROFILING.md#exp-024) before touching the device.
 Use the exact tested APK and layout. Never uninstall or clear app data.
-Current APK and layout are build/android/perf/state25/strip30.*.
+Current APK and layout are build/android/perf/state25/dual32.*.
+Use strip30.* for the EXP-030 particle-only control.
 Use media28.* in that directory for the pre-batching control.
 Control files are build/android/perf/state24/tested.*.
 Restore ordinary Debug only when the user has finished testing,

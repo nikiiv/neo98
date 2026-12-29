@@ -62,3 +62,9 @@ four-vertex strips with matching effective Vulkan state. Repeat
 endpoints only for actual joins, at most 11 quads per 64 vertices.
 No change to indexed, packed, programmable, multi-stage, CPU-device
 or Glide paths. See [measurements](experiments/EXP-030.md).
+
+EXP-032 · Retain disjoint fan runs. One deferred alpha run, at
+most 64 vertices. Allow a matching solid single-stage fan to pass
+only if padded, validated screen bounds miss every deferred fan.
+Keep multi-stage fans as separate draws sharing bindings, preserving
+PISSUE-036. See [measurements and remaining risks](experiments/EXP-032.md).

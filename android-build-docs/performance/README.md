@@ -58,3 +58,5 @@ Commit only procedures, analysis and aggregate data.
 * [Triangle strip batching and the explosion workload](experiments/EXP-030.md)
 
 * [Flyby geometry and state changes](experiments/EXP-031.md)
+
+* [Bounded batching across disjoint fans](experiments/EXP-032.md)

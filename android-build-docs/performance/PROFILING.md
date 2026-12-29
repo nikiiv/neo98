@@ -422,3 +422,17 @@ Use python3 -B platform/android/flyby_summary.py build/android/perf/s9fly31.
 Validate common images, command counts, warmup boundaries, timings
 and switches. For diagnostic guest replays enable -PtextureTrace
 as well. The area counters and caveats are in EXP-031.
+
+## EXP-032
+
+Use EXP-031 procedures with the second-run renderer. For independent
+plain trials, pass --disjoint build/android/perf/s9fly32b to
+flyby_summary.py alongside the original s9fly31 directory. Verify
+the device is awake and unlocked again before running replays.
+In diagnostic captures, pipeline_changes counts transitions on
+input. textures.binds and textures.emitted_changes count actual
+pipeline binds and changes within a color-download period, including
+the first bind. Normalize by readbacks. dual_alpha and single_alpha
+classify triangle fan draws with at least two active stages and
+exactly one respectively. Stage count alone does not establish
+whether each stage samples a bound texture.

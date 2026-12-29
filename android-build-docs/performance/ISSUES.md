@@ -635,4 +635,47 @@ Replay EXP-030 5–9 s on S9 at 1280×1024. Expected near 60 guest/s.
 Observed 44.31 in slot 1 and 48.80 in slot 10. EXP-029 traces show
 489/479 pipeline changes per guest present with zero strips. Suspect
 alternating blend modes, texture changes or screen coverage. EXP-031
-will test those independently.
+confirmed expensive pipeline switches with no new pipelines during
+the dip. EXP-032 reduced actual switches and improved guest rates to
+49.54/49.79. Still short of target. See PISSUE-065.
+
+## PISSUE-062 · DEFERRED · Medium · AVD indexed fan throughput
+
+EXP-031 avfly31 on API 36 Apple M2 Max. Compare 480 alternating
+3×3 textured fans with and without identity indices. Both yield
+the same pixels and 480 commands, yet GPU time is 27.717 vs 0.244
+ms. S9 timestamps are 3.962 vs 3.969. Suspect emulator translation
+of indexed fan topology, which the nonindexed batcher expands into
+lists. Separate topology from index handling before attributing.
+Use hardware for device performance estimates.
+
+## PISSUE-063 · PASSED · Low · Screen sleep before replay
+
+After an offscreen sweep without a foreground activity, start a
+replay on S9. EXP-032 A1 expected MachineActivity focus. Instead,
+NotificationShade had focus, screen black, machine paused. Focus
+guard aborted before input, raw empty. Woke and unlocked S9 before
+retry. A1r succeeded. Check display state before the next sweep
+and preserve the focus guard. Avoid changing system sleep settings.
+
+## PISSUE-064 · PASSED · Medium · Diagnostic pair mismatch
+
+First exp32b/TB attempt. I selected diag32b.apk but left the probe
+command pointing at trace32.layout. Expected a rebuilt session.
+Instead PID 5113 refused the mismatched build at startup, before
+the replay. No user state was loaded. The safety check worked.
+Reinstalled diag32b.apk and copied its own layout, verified the
+readback, then both TBr and TA reached rebuilt=1. Use one stem
+for both files. Exclude TB (empty raw).
+
+## PISSUE-065 · IN PROGRESS · Medium · Variable indexed controls
+
+EXP-032 paired S9 sweep. Expect similar time for input that cannot
+batch. Alternating indexed 3px fixed texture median 11.625 → 15.254
+ms despite unchanged commands and checksums. Per-pair control
+10.936/16.387/11.625 vs candidate 15.403/15.254/10.975. Two pairs
+favored the candidate. At 48px two favored control. No consistent
+direction across the other indexed cases. Suspect clock or scheduling
+effects. The new path excludes indexed geometry but shares BindRun.
+Recheck at stable clocks with CPU and GPU timings before attributing
+this difference. No claim that all indexed workloads are unaffected.

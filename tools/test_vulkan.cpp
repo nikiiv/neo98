@@ -645,8 +645,71 @@ static void TestStripQuads(Gpu::Backend &gpu)
             else assert(reference == pixels);
         }
     }
-    gpu.Release(target.bits, pixels.size() * sizeof(unsigned));
     puts("VULKAN STRIP QUADS PASS");
+
+    // Interleave additive and alpha passes. Revisit an earlier tile
+    // before the run fills, including a partial overlap with its first
+    // alpha pass. Compare to the same triangles emitted independently.
+    state.render[8] = 3;
+    state.render[22] = 1;
+    d.primitive = Gpu::TriangleFan;
+    unsigned base[] = {0xffffffff, 0xffc0ffff, 0xffffffc0, 0xffe0ffe0};
+    unsigned light[] = {0xff006000, 0xff004000, 0xff002000, 0xff001000};
+    Gpu::Surface texture = target;
+    texture.width = texture.height = 2;
+    texture.pitch = 8;
+    texture.bits = reinterpret_cast<unsigned char *>(base);
+    Gpu::Surface map = texture;
+    map.bits = reinterpret_cast<unsigned char *>(light);
+    struct FanVertex { float x, y, z, rhw; unsigned color; float u, v, s, t; };
+    d.fvf = 0x244;
+    d.stride = sizeof(FanVertex);
+    state.stage[0][1] = 4;
+    state.stage[0][2] = 2;
+    state.stage[0][3] = 0;
+    state.stage[1][2] = state.stage[1][5] = 1;
+    state.stage[1][3] = 2;
+    state.stage[1][11] = 1;
+    state.stage[2][1] = 1;
+    std::vector<unsigned> reference;
+    for (bool multi : {false, true})
+    for (bool indexed : {true, false})
+    {
+        d.indices = indexed ? identity : nullptr;
+        d.index_count = indexed ? 4 : 0;
+        assert(gpu.Begin(target, nullptr));
+        gpu.Clear(1, 0xff000000, 1, 0, nullptr, 0, state);
+        gpu.SetTexture(0, &texture);
+        gpu.SetTexture(1, multi ? &map : nullptr);
+        for (unsigned i = 0; i < 32; ++i)
+        {
+            float x = 2 + 15 * (i % 4), y = 2 + 15 * (i / 4 % 4);
+            if (i == 6) { x = 9; y = 5; }
+            for (unsigned pass = 0; pass < 2; ++pass)
+            {
+                state.stage[1][1] = multi && pass ? 7 : 1; // ADD
+                state.stage[1][4] = multi && pass ? 2 : 1;
+                state.render[20] = pass ? 6 : 2;
+                unsigned c = pass ? 0x800000ff : 0x80ff0000;
+                FanVertex fan[] = {{x,y,0,1,c,0,0,1,1}, {x+11,y,0,1,c,1,0,0,1},
+                                   {x+11,y+11,0,1,c,1,1,0,0}, {x,y+11,0,1,c,0,1,1,0}};
+                d.vertices = reinterpret_cast<const unsigned char *>(fan);
+                gpu.Draw(d, state);
+            }
+        }
+        gpu.End();
+        gpu.Sync(target, false);
+        assert(bool(pixels[3 * 64 + 3] & 0xff00) == multi);
+        assert(pixels[3 * 64 + 3] && pixels[6 * 64 + 11] != pixels[3 * 64 + 3]);
+        if (indexed) reference = pixels;
+        else assert(reference == pixels);
+    }
+    gpu.SetTexture(0, nullptr);
+    gpu.SetTexture(1, nullptr);
+    gpu.Release(texture.bits, sizeof base);
+    gpu.Release(map.bits, sizeof light);
+    gpu.Release(target.bits, pixels.size() * sizeof(unsigned));
+    puts("VULKAN INTERLEAVED FANS PASS");
 }
 
 // A base texture and light map with independent coordinates must give

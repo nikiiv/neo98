@@ -194,6 +194,7 @@ class Vulkan final : public Gpu::Backend
     }
 #ifdef NEO98_TEXTURE_TRACE
     AndroidProfile::TextureTrace texture_trace;
+    VkPipeline emitted_pipeline = VK_NULL_HANDLE;
 #endif
     bool color_initialized = false;
     bool staging_current = false;
@@ -201,8 +202,8 @@ class Vulkan final : public Gpu::Backend
     unsigned long long submitted = 0, draw_count = 0, pipeline_count = 0, texture_uploads = 0, readbacks = 0,
                        descriptor_count = 0;
 
-    // Hold only the last draw within the current render pass. Its bindings
-    // are already recorded and its storage is owned until the submit fence.
+    // Two ordered runs within the current render pass. The first is
+    // already bound. Storage stays owned until the submit fence.
     struct Run
     {
         VkPipeline pipeline;
@@ -210,34 +211,69 @@ class Vulkan final : public Gpu::Backend
         VkViewport viewport;
         VkRect2D scissor;
         unsigned bias, stencil;
+        size_t buffer = 0;
+        unsigned count = 0;
         bool Matches(const Run &b) const
         {
             return pipeline == b.pipeline && set == b.set && bias == b.bias && stencil == b.stencil &&
                    !memcmp(&viewport, &b.viewport, sizeof viewport) && !memcmp(&scissor, &b.scissor, sizeof scissor);
         }
-    } last_run{};
+    } last_run{}, deferred{};
     static constexpr unsigned MaxVertices = 64;
     static constexpr VkDeviceSize RunBytes = MaxVertices * sizeof(Vertex);
-    unsigned run_vertices = 0;
+    struct Bounds
+    {
+        float left, top, right, bottom;
+        bool Overlaps(const Bounds &b) const
+        {
+            return left <= b.right && right >= b.left && top <= b.bottom && bottom >= b.top;
+        }
+    };
+    Bounds held[MaxVertices / 3];
+    unsigned held_count = 0;
+    unsigned fan_lengths[MaxVertices / 3];
+
+    // Fixed shader passes clip positions through. Require positive W and
+    // in-frustum vertices, then pad each projected box by a full pixel.
+    bool FanBounds(const VkViewport &v, Bounds &box) const
+    {
+        if (!(v.width > 0 && v.height > 0 && v.width <= 16384 && v.height <= 16384 &&
+              std::abs(v.x) <= 16384 && std::abs(v.y) <= 16384)) return false;
+        box = {v.x + v.width, v.y + v.height, v.x, v.y};
+        for (const auto &vertex : converted)
+        {
+            const auto &p = vertex.position;
+            const float w = p[3];
+            if (!(w >= 1e-6f && w <= 1e6f && std::abs(p[0]) <= w &&
+                  std::abs(p[1]) <= w && p[2] >= 0 && p[2] <= w)) return false;
+            const float x = v.x + (p[0] / w + 1) * (v.width * .5f);
+            const float y = v.y + (p[1] / w + 1) * (v.height * .5f);
+            box.left = std::min(box.left, x - 1);
+            box.right = std::max(box.right, x + 1);
+            box.top = std::min(box.top, y - 1);
+            box.bottom = std::max(box.bottom, y + 1);
+        }
+        return true;
+    }
     unsigned long long merged = 0;
 
-    void AppendRun(bool fan, bool strip_quad)
+    void AppendRun(Run &run, bool fan, bool strip_quad)
     {
-        auto *bytes = static_cast<unsigned char *>(draws[draw_at - 1].mapped);
-        auto *out = bytes + run_vertices * sizeof(Vertex);
-        if (strip_quad && run_vertices)
+        auto *bytes = static_cast<unsigned char *>(draws[run.buffer].mapped);
+        auto *out = bytes + run.count * sizeof(Vertex);
+        if (strip_quad && run.count)
         {
             // Duplicate both endpoints. All four connecting triangles have
             // zero area and the next strip starts at the same winding parity.
             memcpy(out, out - sizeof(Vertex), sizeof(Vertex));
             memcpy(out + sizeof(Vertex), converted.data(), sizeof(Vertex));
             out += 2 * sizeof(Vertex);
-            run_vertices += 2;
+            run.count += 2;
         }
         if (!fan)
         {
             memcpy(out, converted.data(), converted.size() * sizeof(Vertex));
-            run_vertices += unsigned(converted.size());
+            run.count += unsigned(converted.size());
             return;
         }
         // Each fan starts at its own center. Preserve the perimeter order.
@@ -246,15 +282,52 @@ class Vulkan final : public Gpu::Backend
             memcpy(out, converted.data(), sizeof(Vertex));
             memcpy(out + sizeof(Vertex), converted.data() + i, 2 * sizeof(Vertex));
             out += 3 * sizeof(Vertex);
-            run_vertices += 3;
+            run.count += 3;
         }
+    }
+    void BindRun(const Run &run, VkBuffer buffer)
+    {
+#ifdef NEO98_TEXTURE_TRACE
+        texture_trace.Binding(emitted_pipeline != run.pipeline);
+        emitted_pipeline = run.pipeline;
+#endif
+        VkDeviceSize offset = 0;
+        vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_GRAPHICS, run.pipeline);
+        vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &run.set, 0, nullptr);
+        vkCmdBindVertexBuffers(command, 0, 1, &buffer, &offset);
+        vkCmdSetViewport(command, 0, 1, &run.viewport);
+        vkCmdSetScissor(command, 0, 1, &run.scissor);
+        vkCmdSetDepthBias(command, -float(int(run.bias)), 0, 0);
+        vkCmdSetStencilReference(command, VK_STENCIL_FACE_FRONT_AND_BACK, run.stencil);
     }
     void FlushRun()
     {
-        if (!run_vertices) return;
-        vkCmdDraw(command, run_vertices, 1, 0, 0);
-        run_vertices = 0;
+        if (!last_run.count) return;
+        vkCmdDraw(command, last_run.count, 1, 0, 0);
+        last_run.count = 0;
         ++draw_count;
+        if (deferred.count)
+        {
+            BindRun(deferred, draws[deferred.buffer].buffer);
+            // Multi-stage fans retain their exact topology and vertex order.
+            // They only share bindings. Never join separate fan centers.
+            if (fan_lengths[0])
+            {
+                unsigned first = 0;
+                for (unsigned i = 0; i < held_count; ++i)
+                {
+                    vkCmdDraw(command, fan_lengths[i], 1, first, 0);
+                    first += fan_lengths[i];
+                }
+                draw_count += held_count;
+            }
+            else
+            {
+                vkCmdDraw(command, deferred.count, 1, 0, 0);
+                ++draw_count;
+            }
+            deferred.count = held_count = 0;
+        }
     }
     bool Good(VkResult result, const char *operation)
     {
@@ -2180,9 +2253,11 @@ class Vulkan final : public Gpu::Backend
                                 converted.size() == 4 && state.render[8] != 1 && state.render[8] != 2;
         const bool points = topology == VK_PRIMITIVE_TOPOLOGY_POINT_LIST;
         const bool lines = topology == VK_PRIMITIVE_TOPOLOGY_LINE_LIST && converted.size() % 2 == 0;
-        const bool batch = !indexed && !packed && !glide && !state.vertex_shader.tokens &&
-                           !state.pixel_shader.tokens && converted.size() <= MaxVertices &&
-                           (small_fan || strip_quad || points || lines);
+        const bool fixed = !indexed && !packed && !glide && !state.vertex_shader.tokens &&
+                           !state.pixel_shader.tokens && converted.size() <= MaxVertices;
+        const bool batch = fixed && (small_fan || strip_quad || points || lines);
+        const bool separate_fan = fixed && fan && !simple && properties.deviceType != VK_PHYSICAL_DEVICE_TYPE_CPU &&
+                                  converted.size() >= 3 && converted.size() <= 8;
         // Include the two connecting vertices when testing remaining capacity.
         const auto vertices = strip_quad ? 6 : fan && batch ? (converted.size() - 2) * 3 : converted.size();
         VkPipeline pipeline = Pipeline(fan && batch ? VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST : topology,
@@ -2230,19 +2305,50 @@ class Vulkan final : public Gpu::Backend
         VkRect2D scissor{{left, top}, {unsigned(right - left), unsigned(bottom - top)}};
         if (state.render[26]) dither = true;
         const Run run{pipeline, set, viewport, scissor, state.render[47], state.render[57] & 255};
-        if (batch && run_vertices && run_vertices + vertices <= MaxVertices && last_run.Matches(run))
+        if ((batch || separate_fan) && last_run.count)
         {
-            AppendRun(fan, strip_quad);
-            ++merged;
-            return;
+            // Keep each pixel's order. Only filled, single-stage fans can
+            // cross the second run, and only if all its boxes are disjoint.
+            const bool solid_fan = fan && state.render[8] != 1 && state.render[8] != 2;
+            Bounds box;
+            if (batch && last_run.Matches(run))
+            {
+                if (last_run.count + vertices <= MaxVertices && (!deferred.count ||
+                    (solid_fan && FanBounds(viewport, box) &&
+                     std::none_of(held, held + held_count, [&](const Bounds &b) { return b.Overlaps(box); }))))
+                {
+                    AppendRun(last_run, fan, strip_quad);
+                    ++merged;
+                    return;
+                }
+            }
+            else if (solid_fan && state.render[27] && state.render[19] == 5 && state.render[20] == 6 &&
+                     deferred.count + vertices <= MaxVertices && (!deferred.count || deferred.Matches(run)) &&
+                     FanBounds(viewport, box))
+            {
+                if (!deferred.count)
+                {
+                    if (!Acquire(draws, draw_at, RunBytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT)) return;
+                    deferred = run;
+                    deferred.buffer = draw_at - 1;
+                }
+                else if (!separate_fan) ++merged;
+                fan_lengths[held_count] = separate_fan ? unsigned(converted.size()) : 0;
+                held[held_count++] = box;
+                AppendRun(deferred, !separate_fan, false);
+                return;
+            }
         }
         FlushRun();
-        if (batch) last_run = run;
         Buffer *buffer = Acquire(draws, draw_at, batch ? RunBytes : vertex_bytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
         if (!buffer)
             return;
         if (batch)
-            AppendRun(fan, strip_quad);
+        {
+            last_run = run;
+            last_run.buffer = draw_at - 1;
+            AppendRun(last_run, fan, strip_quad);
+        }
         else
             memcpy(buffer->mapped,
                    packed ? static_cast<const void *>(packed->vertices)
@@ -2260,16 +2366,9 @@ class Vulkan final : public Gpu::Backend
                    packed ? packed->index_count * 2 : index_data.size() * 4);
             index_buffer = indices->buffer;
         }
-        VkDeviceSize offset = 0;
-        vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
-        vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &set, 0, nullptr);
-        vkCmdBindVertexBuffers(command, 0, 1, &vertex_buffer, &offset);
+        BindRun(run, vertex_buffer);
         if (indexed)
             vkCmdBindIndexBuffer(command, index_buffer, 0, packed ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32);
-        vkCmdSetViewport(command, 0, 1, &viewport);
-        vkCmdSetScissor(command, 0, 1, &scissor);
-        vkCmdSetDepthBias(command, -float(int(state.render[47])), 0, 0);
-        vkCmdSetStencilReference(command, VK_STENCIL_FACE_FRONT_AND_BACK, state.render[57] & 255);
         if (batch) return;
         if (indexed)
             vkCmdDrawIndexed(command, packed ? packed->index_count : unsigned(index_data.size()), 1, 0, packed ? packed->base_vertex : 0, 0);

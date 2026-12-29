@@ -1,5 +1,9 @@
 # Android handoff
 
+## Combat profiling
+
+See [active handoff](../performance/HANDOFF.md) before using the S9.
+
 ## 2026-12-27 · After Stage 8
 
 Resume at `c823c58`. Mac ARM64 emulator Stages 0–8 PASSED. Phone Stages 0–7 PASSED plus one full

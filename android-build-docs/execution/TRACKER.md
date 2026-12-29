@@ -1,5 +1,9 @@
 # Execution tracker
 
+## S9 performance
+
+[PERF-001 onward](../performance/TRACKER.md) tracks steady combat separately from port acceptance.
+
 Use one row per [plan stage](../planning/PLAN.md). Use TODO, IN PROGRESS, BLOCKED, PASSED, FAILED or DEFERRED. Link the run record for a verified result. A skipped fixture remains unverified.
 
 | ID | Stage | Mac emulator | Linux build + remote emulator | Physical device | Issue |

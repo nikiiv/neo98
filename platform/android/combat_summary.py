@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Summarize combat.py captures. Never infer unique images from layer posts."""
+import argparse
+import json
+import math
+import re
+import statistics
+from pathlib import Path
+
+
+def pacing(times):
+    gaps = sorted((b - a) / 1e6 for a, b in zip(times, times[1:]))
+    if not gaps:
+        raise ValueError("No complete layer intervals")
+
+    def percentile(p):
+        return gaps[math.ceil(p * len(gaps)) - 1]
+
+    return dict(intervals=len(gaps), layer=1000 / statistics.mean(gaps),
+                mean=statistics.mean(gaps), median=statistics.median(gaps),
+                p90=percentile(.90), p95=percentile(.95), p99=percentile(.99),
+                low=1000 / statistics.mean(gaps[-math.ceil(len(gaps) / 100):]),
+                variance=statistics.pvariance(gaps),
+                over_budget=sum(t > 1000 / 60 + .1 for t in gaps))
+
+
+def summarize(path):
+    log = (path / "guest.log").read_text()
+    if "cpu=FEX" not in log or "gpu=Vulkan:" not in log:
+        raise ValueError("Backend evidence missing")
+    dumps = []
+    times = set()
+    for line in (path / "raw").read_text().splitlines():
+        if re.fullmatch(r"\d+\.\d+ \d+\.\d+", line):
+            dumps.append(dict(t=float(line.split()[0]), threads={}, freq=[], stamps=set()))
+        elif re.fullmatch(r"\d+\s+\d+\s+\d+", line):
+            ns = int(line.split()[1])
+            if 0 < ns < 2**62:
+                dumps[-1]["stamps"].add(ns)
+                times.add(ns)
+        elif line.startswith("VmRSS:"):
+            dumps[-1]["rss"] = int(line.split()[1])
+        elif line.isdigit():
+            dumps[-1]["freq"].append(int(line))
+        elif re.fullmatch(r"\s*\d+\s+\d+", line):
+            dumps[-1]["gpu"] = tuple(map(int, line.split()))
+        elif re.match(r"\d+ \(", line):
+            tid, rest = line.split(" ", 1)
+            name, stat = rest.rsplit(") ", 1)
+            fields = stat.split()
+            dumps[-1]["threads"][tid] = (name[1:], int(fields[11]) + int(fields[12]))
+    if not dumps:
+        raise ValueError("No uptime samples")
+    start = dumps[0]["t"] + 2
+    end = start + 30
+    if dumps[-1]["t"] < end:
+        raise ValueError("Short capture")
+    for a, b in zip(dumps, dumps[1:]):
+        if start <= b["t"] and a["t"] <= end and not a["stamps"] & b["stamps"]:
+            raise ValueError("Missing or nonoverlapping layer capture")
+    rows = []
+    for line in log.splitlines():
+        if "sample ms=" in line and start <= float(line.split()[0]) <= end:
+            rows.append((float(line.split()[0]), dict(re.findall(r"(\w+)=([\dx]+)", line))))
+    if not rows or len({r["mode"] for _, r in rows}) != 1:
+        raise ValueError("Missing samples or mixed screen modes")
+    first, last = rows[0][0], rows[-1][0]
+    duration = last - first
+    if duration < 27.8 or max(b[0]-a[0] for a,b in zip(rows,rows[1:])) > 1.2:
+        raise ValueError("Gap in measurement log")
+    out = pacing(sorted(ns for ns in times if start <= ns / 1e9 < end))
+    out.update(mode=rows[0][1]["mode"], seconds=duration,
+               posts=sum(int(r["displayed"]) for _,r in rows[1:]) / duration)
+    for k in ("frames","draws","readbacks","submits","jit"):
+        out[k] = (int(rows[-1][1][k])-int(rows[0][1][k])) / duration
+    samples = [d for d in dumps if start <= d["t"] < end]
+    a, b = samples[0], samples[-1]
+    out["cpu"] = {tid+" "+name:(ticks-a["threads"][tid][1])/(b["t"]-a["t"])
+                  for tid,(name,ticks) in b["threads"].items() if tid in a["threads"]}
+    out["rss_mb"] = max(d["rss"] for d in samples)/1024
+    busy, total = map(sum, zip(*(d.get("gpu", (0, 0)) for d in samples)))
+    out["gpu_pct"] = busy * 100 / total if total else None
+    out["mhz"] = [statistics.median(core)/1000 for core in zip(*(d["freq"][1:] for d in samples))]
+    if out["frames"] <= 0 or out["draws"] <= 0:
+        raise ValueError("Inactive guest")
+    out["per_frame"] = {k:out[k]/out["frames"] for k in ("draws","readbacks","submits")}
+    return out
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("paths", nargs="+", type=Path)
+    for path in parser.parse_args().paths:
+        result = summarize(path)
+        print(path.name, json.dumps(result, default=str))

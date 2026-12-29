@@ -1,5 +1,9 @@
 # Issue tracker
 
+## Performance
+
+[PISSUE-001 onward](../performance/ISSUES.md) tracks combat measurement and runtime defects.
+
 All items start as open research risks. Record observed failures with a run link, reproduction steps and impact. Close only with evidence from the [tracker](../execution/TRACKER.md).
 
 | ID | Risk | Closure evidence |

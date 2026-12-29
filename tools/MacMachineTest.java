@@ -64,6 +64,45 @@ public final class MacMachineTest {
         MacMachine.internalDrive(old);
         check(new File(old, "D").isDirectory());
         File archive = zip("My Mac/", null, "");
+        // A converted FAT image and the ZIP route share publication. Corruption
+        // between a successful import and the following cold start must be detected.
+        File staged = new File(folder, "Converted");
+        File converted = new File(folder, "Published");
+        MacMachine.install(archive, staged, (done, total) -> {});
+        try {
+            MacMachine.publishTree(staged, converted, (done, total) -> {
+                throw new IllegalStateException("cancel copy");
+            });
+            throw new AssertionError("Cancelled tree published");
+        } catch (IllegalStateException expected) {
+            check(!converted.exists());
+            MacMachine.validate(staged);
+        }
+        MacMachine.publishTree(staged, converted, (done, total) -> {});
+        MacMachine.validate(converted);
+        check(new File(converted, "C/My Documents/Empty").isDirectory());
+        check(new File(converted, "D").isDirectory());
+        check(new File(converted, "C/.neo98-index").isFile());
+        check(Arrays.equals(Files.readAllBytes(new File(staged, "C.registry").toPath()),
+                Files.readAllBytes(new File(converted, "C.registry").toPath())));
+        try {
+            MacMachine.publishTree(staged, converted, (done, total) -> {});
+            throw new AssertionError("Replaced an existing installation");
+        } catch (IOException expected) { MacMachine.validate(converted); }
+        for (String required : List.of("C.registry", "C/.neo98-index", "C/WINDOWS/EXPLORER.EXE",
+                "C/WINDOWS/SYSTEM.DAT", "C/WINDOWS/USER.DAT")) {
+            Path item = new File(converted, required).toPath();
+            byte[] original = Files.readAllBytes(item);
+            if (required.equals("C.registry")) Files.write(item, new byte[9]);
+            else Files.delete(item);
+            try {
+                MacMachine.validate(converted);
+                throw new AssertionError("Accepted damaged " + required);
+            } catch (IOException expected) {
+                Files.write(item, original);
+                MacMachine.validate(converted);
+            }
+        }
         try {
             MacMachine.install(archive, home, (done, total) -> {
                 if (done > 0) throw new IllegalStateException("simulated interruption");

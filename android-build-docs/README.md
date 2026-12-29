@@ -7,7 +7,7 @@
 [Experimental Android machine states and S9 verification](performance/experiments/EXP-024.md)
 
 **Status** · The Apple Silicon AVD passed Stages 0–8. The phone passed through Stage 7 and completed a timed Instant Action round. The five-minute run was on the AVD. Linux execution and desktop graphics comparisons are BLOCKED. See [build instructions](../platform/android/README.md) and [flight results](execution/TRACKER.md#stage-8).
-The first target is Android 16 on ARM64. Use the current `$HOME/Neo98` installation for both direct launch and desktop launch. Windows and game installers are out of scope for this phase. QEMU installation is deferred.
+The first target is Android 16 on ARM64. The original port uses a prepared installation for both direct launch and desktop launch. The [on-device Windows setup plan](planning/ON_DEVICE_SETUP.md) covers the next phase, adding ISO installation alongside the existing Mac ZIP importer.
 
 A **direct launch** starts a specific program in a prepared installation.
 A **desktop launch** opens the guest desktop so the user can choose a program.

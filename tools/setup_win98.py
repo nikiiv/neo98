@@ -410,6 +410,9 @@ class SetupPreview:
         self.preview = Path(preview) if preview is not None else None
         self.pending = self.preview.with_name(self.preview.name + ".tmp") if self.preview else None
 
+    def update(self, boot_floppy, milestones):
+        self.frame()
+
     def frame(self):
         if self.preview is None or not capture_screen(self.monitor, self.screen):
             return
@@ -447,7 +450,8 @@ class SetupPreview:
 
 
 def run_setup(iso, disk, floppy, work, timeout, resume=False, preview=None, bootstrap=False):
-    live = SetupPreview(work / "monitor.sock", work, preview)
+    monitor = work / "monitor.sock"
+    live = preview(monitor, work) if callable(preview) else SetupPreview(monitor, work, preview)
     try:
         return _run_setup(iso, disk, floppy, work, timeout, resume, live, bootstrap)
     finally:
@@ -506,7 +510,7 @@ def _run_setup(iso, disk, floppy, work, timeout, resume, live, bootstrap=False):
                         # its end belongs to this boot as well.
                         read_serial()
                         break
-                    live.frame()
+                    live.update(boot_floppy, seen)
                     elapsed = time.monotonic() - started
                     if elapsed >= next_report and "NEO98_SETUP_START" in seen:
                         allocated = disk.stat().st_blocks * SECTOR // (1024 * 1024)
@@ -972,7 +976,7 @@ def failure_message(error, logs):
     return message
 
 
-def main(argv=None):
+def main(argv=None, *, preview_factory=None):
     """The entry of the app's assistant: no terminal, the key on standard input.
 
         /usr/bin/python3 setup_win98.py --user --iso ISO --target FOLDER --work FOLDER --key-stdin
@@ -1022,7 +1026,7 @@ def main(argv=None):
     try:
         temporary = use_work_for_temporary_files(work_root)
         return setup(args.iso, args.timeout, args.reset, folder, work_root, key, args.user,
-                     keep_install=args.keep_install or not args.user, preview=args.preview)
+                     keep_install=args.keep_install or not args.user, preview=args.preview or preview_factory)
     except KeyMissing as error:
         print(f"setup: ERROR: {error}", flush=True)
         return 3

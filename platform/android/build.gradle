@@ -4,13 +4,39 @@ plugins {
 
 layout.buildDirectory.set(file('../../build/android/app'))
 
+// Both source sets must be ready before Gradle merges assets or native libraries.
+def prepareInstaller = tasks.register('prepareInstaller', Exec) {
+    workingDir '../..'
+    environment 'PYTHONDONTWRITEBYTECODE', '1'
+    commandLine 'python3', 'platform/android/installer/prepare.py'
+    inputs.files(fileTree('installer') { include '*.py', '*.txt', '*.c' },
+                 fileTree('setup-probe') { include 'prepare.py', 'probe-packages.txt' },
+                 fileTree('../../tools') { include '*.py', '*.json', 'setup_helper.c', 'host_devices/guest_win32.h' })
+    outputs.dirs('../../build/android/installer/assets', '../../build/android/installer/jniLibs')
+}
+tasks.named('preBuild').configure { dependsOn prepareInstaller }
+
 android {
+    // On-device development builds use a separate package and public drive.
+    def isolated = providers.gradleProperty('neo98IsoTest').isPresent()
+    buildFeatures { buildConfig true }
+    sourceSets.main.assets.srcDir('../../build/android/installer/assets')
+    sourceSets.main.jniLibs.srcDir('../../build/android/installer/jniLibs')
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+            keepDebugSymbols += ['**/libsetupworker.so', '**/libvm.so', '**/libmtools.so', '**/libcabextract.so']
+        }
+    }
     namespace 'org.neo98.android'
     compileSdk 36
     buildToolsVersion '36.0.0'
     ndkVersion '29.0.14206865'
 
     defaultConfig {
+        applicationId isolated ? 'org.neo98.android.isotest' : 'org.neo98.android'
+        buildConfigField 'String', 'MACHINE_FOLDER', isolated ? '"Neo98-ISO-Test"' : '"Neo98"'
+        manifestPlaceholders = [appName: isolated ? 'Neo98 ISO Test' : 'Neo98']
         minSdk 36
         targetSdk 36
         ndk {

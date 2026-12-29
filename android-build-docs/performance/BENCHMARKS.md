@@ -52,5 +52,33 @@ EXP-009 and EXP-010 each verified 144 offscreen cell signatures. The
 ## Instant Action intro only
 
 [EXP-011](experiments/EXP-011.md) uses 55 s from the press at 1280×1024.
-The control averaged 50.53 displayed FPS and the current build 49.56 FPS.
+The control averaged 50.53 displayed FPS and the then-current build 49.56 FPS.
 The three-launch medians were 50.98 and 49.29 respectively.
+
+## First 47 seconds at 1280×1024 · supersedes the intro window above
+
+Same S9 Ultra, 60 Hz guest with overlay, same press, no further input.
+Exclude [47 s, 55 s) on *every* build. [EXP-012](experiments/EXP-012.md)
+and [EXP-013](experiments/EXP-013.md). Three trials per row. Separate
+the mean over 141 s from the median of three run averages. Low 1% is
+the median of three per-run lows. Layer events can repeat content.
+
+| Revision / change | Mean FPS | Median FPS | Low 1% FPS | Median guest/s | Median late intervals | P95 / P99 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| c03de55, IA-A2 to A4 | 49.74 | 49.85 | 24.20 | 48.82 | 39.3% | 25 / 33.33 |
+| 0c4cc7a runtime, IA-B1 to B3 | 49.09 | 49.23 | 24.62 | 48.57 | 42.1% | 25 / 33.33 |
+| e451996 + Vulkan, V12a–c | 58.56 | 58.57 | 26.88 | 58.71 | 8.5% | 25 / 33.33 |
+| Vulkan + FEX polling trial, F13a–c | 58.63 | 58.51 | 26.88 | 58.79 | 7.9% | 25 / 33.33 |
+
+Fresh IA-B binary check C12a yielded 49.51 average and 22.50 low.
+Vulkan gained 9.34 FPS (19.0%) and 2.26 low (9.2%) over the median
+IA-B control. Versus the pre-profiling IA-A, gains were 8.72 and 2.68.
+The 47 s window keeps median draws per frame close at 548 / 556 / 550 /
+557 respectively. Compare 520–568 in individual 55 s runs. Thermal
+status 0 at all boundaries, first click 18.92–19.59 s post launch.
+No claim of 59 unique FPS, latency compliance, active combat or warm
+stability. Use the first 47 s for future intro comparisons.
+
+A separate final guard verification (V12g) measured 58.30 FPS with
+26.88 low and 58.35 guest/s. Do not mix in timed D12b and DV12g, which
+saw 46.24→52.64 changed DirectDraw serials posted/s. See PISSUE-018.

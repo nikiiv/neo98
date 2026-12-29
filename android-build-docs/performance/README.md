@@ -20,3 +20,5 @@ Commit only procedures, analysis and aggregate data.
 * [Restore selection](experiments/EXP-010.md) and [paired timings](reports/LOCKS.md)
 
 * [Instant Action introduction at 1280×1024](experiments/EXP-011.md)
+
+* [Full color clears](experiments/EXP-012.md) and [FEX clock polling](experiments/EXP-013.md)

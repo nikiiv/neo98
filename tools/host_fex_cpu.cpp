@@ -270,6 +270,9 @@ class FexCpu final : public Cpu
         FexCpu *cpu = nullptr;
         void HandleSyscall(FEXCore::Core::CpuStateFrame *) override
         {
+#ifdef NEO98_TIMINGS
+            ++AndroidProfile::gate_calls;
+#endif
             // A Run inside the handler (a callback of a gate served here) has
             // syscalls of its own.
             const bool outer = cpu->in_syscall;
@@ -1992,6 +1995,9 @@ class FexCpu final : public Cpu
             }
             if (s.NEO98Exit == 1)
             {
+#ifdef NEO98_TIMINGS
+                ++AndroidProfile::budget_exits;
+#endif
                 ++budget_exits;
                 if (stop_requested.exchange(false))
                     break;

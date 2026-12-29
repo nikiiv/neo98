@@ -36,3 +36,13 @@ B1280 samples show roughly 2–9 new blocks/s during the interval and a
 higher cold burst (see device log). T1280-A measured a 0.130 ms compile
 delta per frame. Compile time alone cannot supply the entire shortfall.
 Compare block lookup and execution costs separately.
+
+## EXP-013 · Budget polling
+
+Budget returns dominated the ExecuteThread return count in D12b, yet
+reducing them by about three quarters in DF13 yielded no material
+incremental FPS on the untimed pair. Retain the original 256-block checks.
+Gate visits and translated returns are independent counts. Scope time for
+translated execution includes nested Runs, Vulkan work inside the syscall
+handler and waiting. It cannot be subtracted from the frame interval to
+estimate guest CPU. See [measurements](../experiments/EXP-013.md).

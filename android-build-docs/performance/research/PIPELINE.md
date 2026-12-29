@@ -89,3 +89,35 @@ Unranked work includes translated execution, guest math, state preparation,
 cross-thread waits and Android composition. Pump 17.472 ms overlaps worker
 activity. The 36.846 ms translated timer is reentrant. No exclusive CPU,
 unique-panel, clock-control or thermal-soak claims.
+
+## EXP-012 · S9 first 47 seconds · 1280×1024
+
+Compare diagnostic Profile builds with the stock 256-block FEX poll.
+Both report one full clear and one read per writable lock each frame.
+Submission policy is unchanged. Per guest frame, ms.
+
+| Scope | D12b | DV12g |
+| --- | ---: | ---: |
+| Completed guest frames / interval | 2138 / 46.214 s | 2653 / 46.183 s |
+| Vulkan draws per frame | 556.66 | 556.36 |
+| Color decode, restore and staging copy | 5.587 | 0 (no calls) |
+| DP2 inclusive | 7.556 | 1.930 |
+| Download inclusive | 7.996 | 7.548 |
+| Fence wait | 4.361 | 4.050 |
+| Conversion inclusive | 3.640 | 3.502 |
+| Scale on presenter | 13.266 | 12.135 |
+| JIT compilation | 0.241 | 0.210 |
+| Changed DirectDraw serials posted per second | 46.24 | 52.64 |
+
+One diagnostic per variant. No restoration calls after the change,
+one color read per guest frame still charged to Lock. Remaining time
+includes GPU waiting and conversion. Scale runs independently on the
+presenter thread. HalPresents counts flips and some writes to the
+primary. USER can publish between increments. In src/x86_app.cpp
+ComposeIfQuiet may call ScanoutScreen, which increments USER's frame
+serial even in a quiet exclusive scene. Android checks for publication
+on a 16 ms interval after returning from Pump. In DV12g only 0.916
+new HalPresents serials per guest present reached post, with 0.096
+repeats and 0.000 pending replacements. Neither a pixel identity test
+nor the layer's actual presentation record. Align these events to
+explain the remaining stalls before modifying the cadence.

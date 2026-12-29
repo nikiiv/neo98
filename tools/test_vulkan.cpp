@@ -188,7 +188,7 @@ static void TestBatches(Gpu::Backend &gpu)
     }
     Gpu::Surface next = color;
     next.bits = reinterpret_cast<unsigned char *>(other.data());
-    assert(gpu.Begin(next, &depth));
+    assert(gpu.BeginColorClear(next, &depth));
     gpu.Clear(1, 0xff00ff00, 1, 0, nullptr, 0, state);
     gpu.End();
     // Return to the resident front buffer without replacing its pixels.
@@ -223,9 +223,24 @@ static void TestBatches(Gpu::Backend &gpu)
     assert(depths[0] == 0x1234 && depths[63] == 0x4000);
     gpu.Sync(next, false);
     assert(other[0] == 0xffffff && other[63] == 0xff0000);
+    // Full replacement after a CPU edit must preserve the attached depth.
+    gpu.Sync(next, true);
+    other[0] = 0xff;
+    ++next.generation;
+    assert(gpu.BeginColorClear(next, &depth));
+    gpu.Clear(1, 0xff123456, 1, 0, nullptr, 0, state);
+    gpu.End();
+    gpu.Sync(next, false);
+    gpu.Sync(depth, false);
+    for (auto pixel : other) assert(pixel == 0x123456);
+    assert(depths[0] == 0x1234 && depths[63] == 0x4000);
     gpu.Release(color.bits, pixels.size() * sizeof(unsigned));
     gpu.Release(next.bits, other.size() * sizeof(unsigned));
     gpu.Release(depth.bits, depths.size() * sizeof(unsigned short));
+    // The full-clear hint must not bypass Decode's format checks.
+    color.indexed = true;
+    assert(!gpu.BeginColorClear(color, nullptr));
+    gpu.Release(color.bits, pixels.size() * sizeof(unsigned));
 }
 // A depth buffer larger than the target: Direct3D asks only that it covers
 // the target. Giants renders into a 256x256 texture with the depth buffer of

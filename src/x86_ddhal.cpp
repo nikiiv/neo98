@@ -3195,7 +3195,7 @@ void Application::HalShowIfVisible(HalContext &c)
 
 // Begins a batch on the context's render target. False when the target has no
 // bytes the backend can render into.
-bool Application::HalBeginBatch(HalContext &c)
+bool Application::HalBeginBatch(HalContext &c, const int *color_clear)
 {
     Gpu::Surface target, z;
     const bool view = HalSurfaceView(c.target, target);
@@ -3211,7 +3211,10 @@ bool Application::HalBeginBatch(HalContext &c)
         return false;
     }
     const bool has_z = c.z && HalSurfaceView(c.z, z) && z.depth;
-    const bool begun = gpu_backend->Begin(target, has_z ? &z : nullptr);
+    const bool overwrite = color_clear && color_clear[0] <= 0 && color_clear[1] <= 0 &&
+                           color_clear[2] >= target.width && color_clear[3] >= target.height;
+    const bool begun = overwrite ? gpu_backend->BeginColorClear(target, has_z ? &z : nullptr)
+                                 : gpu_backend->Begin(target, has_z ? &z : nullptr);
     if (!begun && log && getenv("NEO98_TRACE_DDHAL_TARGET"))
     {
         char text[256];
@@ -3570,9 +3573,9 @@ unsigned Application::HalDrawPrimitives2(unsigned data)
     auto dword = [&](unsigned at) { return word(at) | (word(at + 2) << 16); };
     auto as_float = [&](unsigned at) { float f; const unsigned u = dword(at); memcpy(&f, &u, 4); return f; };
     bool begun = false;
-    auto begin = [&]() {
+    auto begin = [&](const int *color_clear = nullptr) {
         if (begun) return true;
-        begun = HalBeginBatch(c);
+        begun = HalBeginBatch(c, color_clear);
         return begun;
     };
     auto draw = [&](Gpu::Draw &d) {
@@ -4011,7 +4014,8 @@ unsigned Application::HalDrawPrimitives2(unsigned data)
                 for (unsigned k = 0; k < 4; ++k) rects[i][k] = int(dword(at + 16 + i * 16 + k * 4));
             // Like Clear2, DP2 receives the already clipped rectangle list.
             // Zero rectangles must not reach the backend's whole-view clear.
-            if (n && begin()) gpu_backend->Clear(cflags, color, depth, stencil, &rects[0][0], n, c.state);
+            if (n && begin((cflags & 1) ? rects[0] : nullptr))
+                gpu_backend->Clear(cflags, color, depth, stencil, &rects[0][0], n, c.state);
             at += 16 + count * 16;
             break;
         }
@@ -4706,7 +4710,7 @@ unsigned Application::HalClear2(unsigned data)
         Read(rects + i * 16, r, 16);
         for (unsigned k = 0; k < 4; ++k) list[i][k] = int(r[k]);
     }
-    if (!HalBeginBatch(c))
+    if (!HalBeginBatch(c, (flags & 1) ? list[0] : nullptr))
     {
         Write32(data + D::ClearResult, H::DDERR_GENERIC);
         return H::DriverHandled;

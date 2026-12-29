@@ -1585,6 +1585,15 @@ class Vulkan final : public Gpu::Backend
     bool Glide() const override { return !getenv("NEO98_NO_GLIDE"); }
     bool Begin(const Gpu::Surface &surface, const Gpu::Surface *z) override
     {
+        return BeginBatch(surface, z, false);
+    }
+    bool BeginColorClear(const Gpu::Surface &surface, const Gpu::Surface *z) override
+    {
+        // Decode also validates the palette and compressed block format.
+        return BeginBatch(surface, z, !surface.indexed && !surface.fourcc);
+    }
+    bool BeginBatch(const Gpu::Surface &surface, const Gpu::Surface *z, bool clear_color)
+    {
         if (active || failed || !surface.bits || surface.width <= 0 || surface.height <= 0 ||
             surface.width > 4096 || surface.height > 4096 ||
             (surface.bit_count != 16 && surface.bit_count != 24 && surface.bit_count != 32) ||
@@ -1633,11 +1642,26 @@ class Vulkan final : public Gpu::Backend
         target = surface;
         depth = z ? *z : Gpu::Surface{};
         has_depth = z != nullptr;
-        if (!keep_color && !Texture::Decode(surface, scratch))
-            return false;
-        if (!keep_color)
+        // A full clear replaces only the incoming color. Retire the previous
+        // target above, and keep the normal render pass and lock readback.
+        const bool upload_color = !keep_color && !clear_color;
+        if (upload_color)
         {
+#ifdef NEO98_TIMINGS
+            const auto start = AndroidProfile::Clock::now();
+#endif
+            if (!Texture::Decode(surface, scratch))
+                return false;
+#ifdef NEO98_TIMINGS
+            const auto decoded = AndroidProfile::Clock::now();
+            AndroidProfile::decode.Record((decoded - start).count());
+#endif
             dither = RestoreFull(surface);
+#ifdef NEO98_TIMINGS
+            if (dither) ++AndroidProfile::restored;
+            AndroidProfile::restore.Record((AndroidProfile::Clock::now() - decoded).count());
+            AndroidProfile::Scope copyTime(AndroidProfile::stage_copy);
+#endif
             memcpy(pixels.mapped, scratch.data(), scratch.size());
         }
         auto *depth_values = static_cast<float *>(depth_pixels.mapped);
@@ -1666,7 +1690,7 @@ class Vulkan final : public Gpu::Backend
         for (bool &b : textured)
             b = false;
         Barrier(color, color_initialized ? VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED,
-                keep_color ? VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL : VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                upload_color ? VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL : VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                 VK_IMAGE_ASPECT_COLOR_BIT);
         Barrier(depth_image, fresh ? VK_IMAGE_LAYOUT_UNDEFINED : VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
                 keep_depth ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL
@@ -1675,7 +1699,7 @@ class Vulkan final : public Gpu::Backend
         VkBufferImageCopy copy = {};
         copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
         copy.imageExtent = {unsigned(width), unsigned(height), 1};
-        if (!keep_color)
+        if (upload_color)
             vkCmdCopyBufferToImage(command, pixels.buffer, color.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                                    1, &copy);
         copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
@@ -1687,7 +1711,7 @@ class Vulkan final : public Gpu::Backend
         if (!keep_depth)
             vkCmdCopyBufferToImage(command, depth_pixels.buffer, depth_image.image,
                                    VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
-        if (!keep_color)
+        if (upload_color)
             Barrier(color, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                     VK_IMAGE_ASPECT_COLOR_BIT);
         if (!keep_depth)
@@ -1735,7 +1759,13 @@ class Vulkan final : public Gpu::Backend
             y = std::clamp(y, 0, height);
             right = std::clamp(right, x, width);
             bottom = std::clamp(bottom, y, height);
-            if ((flags & 1) && !x && !y && right == width && bottom == height) dither = false;
+            if ((flags & 1) && !x && !y && right == width && bottom == height)
+            {
+#ifdef NEO98_TIMINGS
+                ++AndroidProfile::full_clears;
+#endif
+                dither = false;
+            }
             if (x < right && y < bottom)
             {
                 VkClearRect r{{{x, y}, {unsigned(right - x), unsigned(bottom - y)}}, 0, 1};

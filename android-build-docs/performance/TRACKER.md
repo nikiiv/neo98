@@ -124,3 +124,29 @@ alignment and audio continuity during higher command density.
 [Fixed intro](experiments/EXP-011.md). Matched Debug builds, three
 55 s windows per build. Lower median on the performance branch. Use the same
 window for a single-optimization retest. See platform/android/intro_summary.py.
+
+## PERF-004 / PERF-006 · e451996 controls
+
+[EXP-012](experiments/EXP-012.md) measures full-target overwrite after
+writable locking. Adreno 740 and emulator renderer suites PASSED.
+[EXP-013](experiments/EXP-013.md) isolates the FEX polling interval on
+top of that variant. Keep the 47 s samples separate from combat.
+
+## PERF-001 / PERF-003 · PASSED 47 s reporting
+
+90f6d8c. Drop the low-activity tail for paired averages and 1% lows.
+Replayed the same six IA-A/IA-B windows at 47 s, reproduced EXP-011
+with --seconds 55 and verified legacy combat analysis on R1280-A.
+platform/android/test_intro_summary.py verifies boundaries, duplicates,
+tail exclusion and missing histories. See BENCHMARKS.md for results.
+
+## PERF-004 · PASSED EXP-012 intro and synthetic gates
+
+[Stage comparison](research/PIPELINE.md). Matched 556 draws/frame on
+the timed builds. Independent layer and guest gains. Full clears can
+skip the reload. Verify presentation and later combat before release.
+
+## PERF-006 · FAILED EXP-013 gain gate
+
+Reverted FEX scheduling experiment. [Evidence](experiments/EXP-013.md).
+Next investigate PISSUE-018 and exclusive execution costs.

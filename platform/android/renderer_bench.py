@@ -31,6 +31,8 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--mixed", action="store_true", help="Use the measured tiny primitive and blend mix")
     mode.add_argument("--writable", action="store_true", help="Use mixed draws with writable color synchronization")
+    mode.add_argument("--clear", action="store_true", help="Use the writable workload with a full-clear hint")
+    parser.add_argument("--1280", action="store_true", dest="target_only", help="Only run 1280x1024")
     args = parser.parse_args()
     if Path(args.label).name != args.label or args.label in {"", ".", ".."}:
         parser.error("Use a simple label")
@@ -46,10 +48,14 @@ def main():
     if not remote.startswith("/data/local/tmp/neo98-bench.") or not remote.rsplit(".", 1)[1].isalnum():
         raise ValueError("Unexpected device scratch location")
     job = "renderbench"
-    if args.writable:
+    if args.clear:
+        job += " clear"
+    elif args.writable:
         job += " writable"
     elif args.mixed:
         job += " mixed"
+    if args.target_only:
+        job += " --1280"
     try:
         adb("push", str(args.library), remote + "/libneo98.so")
         adb("push", str(exe), remote + "/renderbench")

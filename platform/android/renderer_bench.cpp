@@ -20,7 +20,7 @@ using Clock = std::chrono::steady_clock;
 struct Vertex { float x, y, z, rhw; unsigned color; float u, v; };
 
 void Run(Gpu::Backend &gpu, int w, int h, int calls, int group, int area, bool mixed = false,
-         bool writable = false)
+         bool writable = false, bool clear_first = false)
 {
     std::vector<unsigned short> image(size_t(w) * h);
     Gpu::Surface target;
@@ -77,7 +77,8 @@ void Run(Gpu::Backend &gpu, int w, int h, int calls, int group, int area, bool m
             initial = HostVulkan::Counters();
         }
         auto start = Clock::now();
-        if (!gpu.Begin(target, nullptr)) std::abort();
+        bool begun = clear_first ? gpu.BeginColorClear(target, nullptr) : gpu.Begin(target, nullptr);
+        if (!begun) std::abort();
         gpu.Clear(1, 0xff183c45, 1, 0, nullptr, 0, state);
         for (int i = 0; i < calls; ++i)
         {
@@ -147,17 +148,21 @@ int main(int argc, char **argv)
     auto gpu = HostVulkan::Install();
     if (!gpu) return 1;
     puts(gpu->Name());
-    bool writable = argc == 2 && !strcmp(argv[1], "writable");
+    const bool target_only = argc > 1 && !strcmp(argv[argc - 1], "--1280");
+    if (target_only) --argc;
+    bool clear_first = argc == 2 && !strcmp(argv[1], "clear");
+    bool writable = clear_first || (argc == 2 && !strcmp(argv[1], "writable"));
     bool mixed = writable || (argc == 2 && !strcmp(argv[1], "mixed"));
     if (argc != 1 && !mixed) return 2;
     for (int width : {640, 800, 1024, 1280})
     {
+        if (target_only && width != 1280) continue;
         int height = width == 1280 ? 1024 : width * 3 / 4;
         if (mixed)
         {
             for (int calls : {568, 820, 1300})
                 for (int side : {24, 96})
-                    Run(*gpu, width, height, calls, (calls + 3) / 4, side, true, writable);
+                    Run(*gpu, width, height, calls, (calls + 3) / 4, side, true, writable, clear_first);
             continue;
         }
         for (int calls : {1, 560, 820, 1300})

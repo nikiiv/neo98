@@ -349,6 +349,12 @@ class Backend
     // to the CPU. Begin answers false when the target cannot be rendered to,
     // and the HAL then reports the batch as unhandled.
     virtual bool Begin(const Surface &target, const Surface *depth) = 0;
+    // The next command clears every color pixel. Depth and stencil still
+    // need their usual contents, as do any other pending render targets.
+    virtual bool BeginColorClear(const Surface &target, const Surface *depth)
+    {
+        return Begin(target, depth);
+    }
     // D3DCLEAR_TARGET 1, D3DCLEAR_ZBUFFER 2, D3DCLEAR_STENCIL 4. Rects are
     // left, top, right, bottom; none means the whole viewport.
     virtual void Clear(unsigned flags, unsigned color, float depth, unsigned stencil,

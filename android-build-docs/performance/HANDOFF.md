@@ -1,50 +1,50 @@
 # S9 performance handoff
 
-The last direct launch R1280-A quit cleanly from the title. Reinstalled
-the original tablet APK over the stopped profile build and verified its
-SHA-256 against baseline.apk. Desktop selector and original INI both
-matched byte for byte. Verified controls preferences and registry digest
-around install. Guest-generated writes are retained. The final offscreen
-tests used isolated shell directories with no activity or guest. Probe cleanup
-completed. FPS overlay was enabled across all guest controls. Prior
-experimental APKs are private inside build/android/perf. Leave the owner's
-separate untracked context file alone.
+## Current comparison · android-perf-intro
+
+Use the first **47 seconds** after pressing Instant Action at 1280×1024
+with no further input. Keep the FPS overlay visible. Full results in
+[BENCHMARKS](BENCHMARKS.md), updated protocol in [PROFILING](PROFILING.md).
+The final eight seconds from EXP-011 have been removed from all comparisons.
+Use --seconds 55 only to reproduce that historical report. Combat acceptance,
+five minutes of play and thermal stability remain open.
+
+* Parent e451996. Analysis commit 90f6d8c. [EXP-012](experiments/EXP-012.md)
+  avoids restoring color before a full-target overwrite. Retain the renderer
+  candidate on the performance branch. Median displayed 49.23→58.57,
+  1% lows 24.62→26.88. No readback removed. Rebuild consumers of
+  Gpu::Backend together.
+* [EXP-013](experiments/EXP-013.md) failed its incremental FPS gate.
+  Budget change reverted. Keep 256-block FEX clock checks. Review
+  [FEX notes](research/FEX.md) before further translation work.
+* Private build/android/perf has control APKs baseline.apk (c03de55)
+  and intro-current.apk (0c4cc7a runtime), v12.apk (comparison),
+  v12g.apk (guarded candidate), vf13.apk (rejected experiment).
+  IA-A[234], IA-B[123], C12a, V12[abc] and F13[abc] are untimed runs.
+  D12b, DF13 and DV12g are instrumented. D12 is excluded (PISSUE-014).
+  Synthetic pairs s12-writable and s12-clear require --1280.
 
 ## Resume
 
-1. Read [measurements](BENCHMARKS.md), [ownership](experiments/EXP-008.md),
-   [synthetic lock results](reports/LOCKS.md) and [stage ranking](research/PIPELINE.md).
-   Runtime parent eeec037, first data commit aa5b9d7. Use git log on
-   platform/android/performance.h for the read attribution commit. Scripts
-   and synthetic assets are public. Keep proprietary inputs, raw HUD shots,
-   device configuration and APKs private.
-2. Run --writable for light, middle and heavy sweeps on S9. Use --mixed
-   for read-only control. Confirm actual buffer rotation, pre-Begin CPU edits,
-   render target dimensions, lock rectangles, target decoding, RestoreFull,
-   upload and texture hazards on a timed build. Prefer anonymized histograms.
-   Measure dither retention inside its enclosing conversion scope. Preserve
-   guest-visible RGB, lock discipline and partial CPU updates.
-3. Recheck a higher draw rate on a live diagnostic. Capture extra windows
-   when sustained draws exceed 800/frame. The 1300 fixture is a stress case.
-   FPS depends on the encounter. Record weapon state, overlays, mode and
-   draw volume. Establish per-serial screen evidence and worker-exclusive
-   CPU time before a major presenter change. Keep read attribution enabled
-   only on the diagnostic Profile variant.
-4. Production acceptance is open. Complete encounter-matched A/B with at
-   least three trials each, 300 s at fixed target size, thermal soak, input,
-   sound, x86 apps, DOS, Glide, desktop and relaunch. Separate Linux hardware
-   is needed for Linux Vulkan tests. Check S9 focus and guest PID before
-   any action. Save the current tablet selector, settings and INI afresh
-   before another session. Use the Android renderer controls on a stopped
-   installation.
+1. Check device, stopped PID, launch selector, controls, INI and current
+   package afresh. Preserve owner changes and guest writes. Never commit
+   private logs, copied apps, screenshots or the separate CONTEXT.md.
+   Recheck base.apk hash after process start.
+2. Investigate PISSUE-018. Compare guest HalPresents at Flip, USER frame
+   serial, presenter picks and completed layer events. Retain desktop,
+   cursor, GDI, direct writes and overlay changes. Record p95, p99 and
+   low 1% across three equal windows. Attribute actual displayed repeats
+   before claiming unique FPS. Avoid adding stage totals across threads.
+3. Re-run the heavier synthetic workloads before larger graphics changes.
+   Read [ownership](experiments/EXP-008.md), [locks](reports/LOCKS.md)
+   and [pipeline](research/PIPELINE.md). Still need Linux hardware, Mac
+   default-device Metal check (PISSUE-017), full input, sound, desktop,
+   game, DOS and warmed stability checks before production acceptance.
 
-No speed variant retained. Deferred and rejected paths are logged in
-[decisions](OPTIMIZATIONS.md). The branch has local commits only.
+## Device after final check
 
-## Fixed introduction
-
-[EXP-011](experiments/EXP-011.md) compared the last pushed control with the
-retained runtime at 1280×1024. Keep this FPS window separate from combat.
-A4 ended normally. The redundant final reinstallation timed out. The control
-was already installed for A4. Rechecked its SHA-256, desktop selector and
-exact original game INI on the stopped S9.
+V12g exited from the title normally. Restored baseline.apk and verified
+its installed digest, the desktop selector, unchanged 1280×1024 INI and
+stable controls and registry hashes across replacement. The candidate
+remains local, with normal game writes preserved on the tablet. Do not
+assume the user is still on the same APK next session.

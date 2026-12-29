@@ -111,3 +111,62 @@ thread load dropped, yet median guest cadence fell ~1.7% while 1% lows
 improved. Possible separate scheduling or governor response. Grouping and
 flight variance prevent causal attribution. Reverted. Verify with a standalone
 columns-only counterbalanced APK test and per-thread core residency.
+
+## PISSUE-014 · High · IN PROGRESS
+
+On the S9, replace the stopped control APK with the timed profile build
+using adb install -r, hash base.apk, launch, then compare the running
+package path and log against that build. D12 started without the requested
+counters and the installed digest after startup belonged to the earlier
+control. Expected the new package across launch. A previous streamed
+reinstallation had timed out. A delayed replacement is possible, cause
+unconfirmed. Discard D12. Guard each launch with a second installed digest
+check and require stage lines in diagnostic captures. D12b passed both.
+A successful install message alone does not establish which binary ran.
+
+## PISSUE-015 · High · PASSED
+
+Capture a timed 1280×1024 introduction and run stage_summary.py --intro.
+D12b spent 5.587 ms/frame reconstructing and staging color before a
+full color overwrite every frame. Expected to keep CPU-visible Lock
+contents and avoid reloading pixels the guest immediately discards.
+A writable lock invalidates residency and Begin lacked knowledge of
+the following Clear. EXP-012 passes the full-target overwrite test. DV12g recorded zero restorations, DP2 fell to 1.930 ms/frame and all 36 synthetic images matched.
+
+## PISSUE-016 · Medium · PASSED
+
+On the API 36 ARM64 emulator, try an 8×8 RGB32 target with indexed
+set and no palette. The full-clear hint should only skip pixel work for
+ordinary RGB. The first EXP-012 candidate v12.so rejected Begin but
+accepted BeginColorClear. Skipping Texture::Decode skipped its validation
+of the palette and block formats. The initial throwaway harness exited
+with SIGSEGV after omitting the promised clear and release. A corrected
+test with the clear and proper lifetime reproduced the acceptance mismatch
+without crashing. The final v12g build keeps indexed and FourCC surfaces
+on the existing path. The new rejection assertion in tools/test_vulkan.cpp
+passed alongside depth, lock and target rotation checks in the emulator.
+
+## PISSUE-017 · Medium · BLOCKED default Mac GPU
+
+Run tools/test_metal_passes.py in this Mac command session. Expected
+HostMetal::Install to return a backend. The test stopped at line 58,
+including with device access outside the sandbox. An independent
+Objective-C check returned nil from MTLCreateSystemDefaultDevice while
+MTLCopyAllDevices enumerated an M2 Max with a working command queue.
+Cause of missing default GPU unknown. An isolated copy selecting the
+enumerated GPU in build/android/perf/metal12/enumerated.mm passed the
+same test with Metal validation and ASan/UBSan, 18 passes and 27 batches.
+Production Metal source unchanged. Recheck unmodified test in a graphical
+Mac session before platform sign-off.
+
+## PISSUE-018 · High · IN PROGRESS
+
+Replay a 47 s timed intro on the faster renderer. Expected the presenter
+to receive each successive completed flip once. DF13 posted only 0.896
+changed HalPresents values per guest frame and 0.097 repeats. D12b
+had 1.000 and 0.024. No pending image replacements in either. The
+Android loop polls publication on a separate 16 ms interval around
+app.Pump(8). USER also updates its serial for scanout and non-Flip writes.
+Possible phase drift or additional publication between flips. A repeated
+guest serial can include other pixel changes. Never filter all same-serial
+updates. Vulkan-only DV12g also saw 0.916 changed serials and 0.096 repeats per guest frame. Align guest flip, publication and actual presentation before attributing these stalls.

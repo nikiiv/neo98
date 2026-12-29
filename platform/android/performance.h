@@ -37,6 +37,8 @@ inline Counter accepted, textured, indexed, blend, primitives, small, pipeline_c
                descriptor_changes, uploads, pipelines, descriptors, texture_changes, passes,
                flips, locks, syncs, transformed, depth, api_exits;
 inline Counter distinct_posts, replaced, repeats;
+inline Timer decode, restore, stage_copy;
+inline Counter full_clears, restored, budget_exits, gate_calls;
 
 // Tag the actual color transfer, including nested callbacks. A HAL Sync
 // may find an already current image and perform no transfer at all.
@@ -71,6 +73,12 @@ inline void Report()
                                 (unsigned long long)calls, (unsigned long long)ns);
     };
     report("compile", compile);
+    report("decode", decode);
+    report("restore", restore);
+    report("stage_copy", stage_copy);
+    __android_log_print(ANDROID_LOG_INFO, "Neo98",
+        "reuse full_clears=%lu restored=%lu budget_exits=%lu gates=%lu",
+        full_clears.exchange(0), restored.exchange(0), budget_exits.exchange(0), gate_calls.exchange(0));
     report("pacing", pacing);
     __android_log_print(ANDROID_LOG_INFO, "Neo98", "snapshot distinct=%lu repeats=%lu replaced=%lu",
                         distinct_posts.exchange(0), repeats.exchange(0), replaced.exchange(0));

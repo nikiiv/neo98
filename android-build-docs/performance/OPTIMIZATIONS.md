@@ -18,3 +18,9 @@ any costs on the timing variant. Deploy only the compatible local signature.
 * EXP-009 · PASSED matched-output diagnostic. Use writable and read-only pairs.
 
 * EXP-010 · FAILED. Reverted the full-word restoration mask. Control faster on the light case.
+
+* EXP-012 · PASSED intro and synthetic gates. Keep full color overwrite
+  knowledge on the performance branch. No release sign-off. Prove the
+  warmed combat and platform gates independently. PISSUE-018 remains.
+* EXP-013 · FAILED. Retain the 256-block FEX poll. Longer intervals
+  produced no repeatable throughput or low-FPS gain.

@@ -1856,7 +1856,7 @@ private:
     unsigned HalMapFunction(const HalDeclaration9 &, const HalVertexShader &function, HalElement *layout);
     unsigned HalMapFixedFunction(const HalDeclaration9 &, HalElement *layout, bool &pretransformed);
     HalContext *HalContextOf(unsigned handle);
-    bool HalBeginBatch(HalContext &);
+    bool HalBeginBatch(HalContext &, const int *color_clear = nullptr);
     void HalBindTextures(HalContext &);
     void HalRecord(HalContext &, unsigned key);
     void HalCubeFaces(unsigned lcl, unsigned stage, Gpu::Surface &view);

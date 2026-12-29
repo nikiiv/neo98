@@ -6,7 +6,7 @@ import statistics
 from pathlib import Path
 
 
-def runs(directory):
+def runs(directory, target_only=False):
     trials = []
     for path in sorted(directory.glob("trial*.txt")):
         cases = {}
@@ -18,7 +18,8 @@ def runs(directory):
             if key in cases or int(row["pixels"]) < 128:
                 raise ValueError(f"{path}: duplicate or blank case {key}")
             cases[key] = row
-        if len(cases) != 24:
+        sizes = {(1280, 1024)} if target_only else {(640, 480), (800, 600), (1024, 768), (1280, 1024)}
+        if {key[:2] for key in cases} != sizes or len(cases) != 6 * len(sizes):
             raise ValueError(f"{path}: incomplete sweep")
         trials.append(cases)
     if len(trials) < 3:
@@ -46,6 +47,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("control", type=Path)
     parser.add_argument("variant", type=Path)
+    parser.add_argument("--1280", action="store_true", dest="target_only", help="Expect only 1280x1024")
     opts = parser.parse_args()
     print("width height draws group side before_ms after_ms change p95_before_ms p95_after_ms")
-    compare(runs(opts.control), runs(opts.variant))
+    compare(runs(opts.control, opts.target_only), runs(opts.variant, opts.target_only))

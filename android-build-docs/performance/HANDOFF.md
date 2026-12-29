@@ -1,10 +1,29 @@
 # S9 performance handoff
 
-## Current state · android-perf-vulkan-bindings
+## Current state · android-perf-vulkan-readback
+
+Stop after step 3 for review. Local d5f7f32 on f46087d, see
+[EXP-038](experiments/EXP-038.md). Installed plain S9 APK and layout
+in build/android/perf/state25/exp38/final/cache.*. PID 10252 paused
+in Explorer slot 2, 1280×1024, Lmaps=1, FEX 300, Adreno 740 and
+persistent cache off per owner setting. Both snapshot manifests and
+public installation checks matched. Only benchmark slot 2.
+
+Convert and retain fell 1.555 → 1.016 ms in the timed 6–9 s interval.
+Six plain restores per arm with caching off showed 52.27 → 52.53
+guest/s and layer low 40 → 37.14. Small rate gain, mixed pacing.
+PISSUE-069 remains open. PISSUE-071 records one unexplained return
+to Explorer on a diagnostic build. Three longer diagnostic repeats
+and all six plain candidate runs stayed in game. If seen again,
+capture guest exit status and exception history. No 60 FPS claim.
+The guest still requires a writable readback. Avoid dropping the
+fence or relying on stale pixels. Use the matched layout per APK.
+
+## Previous state · android-perf-vulkan-bindings (merged and pushed at f46087d)
 
 Stop for owner review after roadmap step 2. Branch from f98ed16,
 b84b886 binding reuse, 483245a descriptor key storage, then Video
-preference. Local only. At the 19:02 follow-up the owner had restored slot 2
+preference. At the 19:02 follow-up the owner had restored slot 2
 with persistence off. PID 19819 loaded zero bytes. Left the session
 untouched. The enabled state below describes the earlier handoff.
 [EXP-037](experiments/EXP-037.md) includes

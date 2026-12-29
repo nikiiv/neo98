@@ -317,7 +317,12 @@ Rechecked 12 Explorer captures and six S9 synthetic trials. The 64
 limit reduced total replay compilation by 24.9–26.9% and increased
 synthetic cold compilation by 42.1–92.7%. Adaptive sizing DEFERRED.
 
-PERF-030 · IN PROGRESS · [EXP-035](experiments/EXP-035.md).
-Investigate driver pipeline cache persistence on android-perf-vulkan-cache
-from 5576626 before Vulkan binding work. Compare fresh processes,
-separate first use from steady flight and verify both Explorer slots.
+## PERF-030 · PASSED · Vulkan pipeline cache persistence
+
+[EXP-035](experiments/EXP-035.md) from 5576626, code 1da1037.
+Keep Android private driver data across processes. Three S9 pairs per
+slot. First-report creation 99.70 → 3.34 ms on 2 and 82.89 → 2.42 ms
+on 9. Synthetic output matched within each device across all pairs. See
+[BENCHMARKS](BENCHMARKS.md) for early gaps, steady FPS and layer lows.
+PISSUE-068 fixed and covered. PISSUE-061 remains open. Next isolate
+switches between existing pipelines in a separate branch after review.

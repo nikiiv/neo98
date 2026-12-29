@@ -1,6 +1,25 @@
 # S9 performance handoff
 
-## Current state · android-perf-fex-jit
+## Current state · android-perf-vulkan-cache
+
+[EXP-035](experiments/EXP-035.md) · 1da1037 on S9, PID 26494
+paused in Explorer slot 2, 1280×1024, Lmaps=1, FEX 300. Use
+build/android/perf/state25/exp35/final/cache.apk with final/cache.layout.
+The main three-pair measurements are one directory above final/.
+Use final/ for the four confirmation runs after PISSUE-068.
+Both Explorer snapshots and the public installation checks matched.
+Private cache/neo98-vulkan.bin is disposable. No cold-pipelines marker
+is active. The app saved 68,432 bytes at pause. The prior PISSUE-067
+desktop focus issue recurred when exiting the game before deployment.
+
+First-second creation saved roughly 96 ms on slot 2 and 80 ms on
+slot 9. There were zero pipeline creations in all 6–9 s windows.
+The 60 FPS flyby goal remains open. Stop for owner review. Future
+work on switching and binding already-created pipelines belongs on
+another branch. Use warm caches in both arms. Tune with 2 and repeat
+measurements on 9. Keep slot IDs and launch mode checks from EXP-033.
+
+## Previous state · android-perf-fex-jit
 
 [EXP-034](experiments/EXP-034.md) · S9 paused in Explorer slot 2,
 PID 7657, Lmaps=1, FEX 300, 1280×1024. Use exp34/final/jit.apk and

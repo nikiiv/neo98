@@ -257,7 +257,8 @@ Layer 1% lows use SurfaceFlinger intervals, which may include repeats.
 
 ## EXP-035 · S9 driver pipeline reuse
 
-5576626 plus [EXP-035](experiments/EXP-035.md), same APK with and
+5576626 plus [EXP-035](experiments/EXP-035.md) before the header
+validation fix in 1da1037. Same APK with and
 without a persisted cache. Medians of three Explorer restores per cell.
 1280×1024, FEX 300. First report measures cumulative driver creation.
 Gap is the median of each run's worst complete first-report layer gap.

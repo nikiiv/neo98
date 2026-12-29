@@ -58,6 +58,16 @@ inline constexpr Format z_formats[] = {
 };
 constexpr unsigned ZFormatCount = sizeof z_formats / sizeof z_formats[0];
 
+// dwZBufferBitDepth is the packed width. The mask selects only Z, even
+// when some bits are padding rather than stencil (for example X8D24).
+constexpr unsigned DepthBits(unsigned packed, unsigned stencil, unsigned z_mask)
+{
+    return z_mask ? unsigned(__builtin_popcount(z_mask)) : (packed >= stencil ? packed - stencil : 0);
+}
+static_assert(DepthBits(16, 0, 0) == 16 && DepthBits(32, 0, 0xffffffffu) == 32);
+static_assert(DepthBits(32, 8, 0x00ffffff) == 24 && DepthBits(32, 8, 0) == 24);
+static_assert(DepthBits(32, 0, 0x00ffffff) == 24);
+
 // The bytes of one 4x4 block of a FourCC the drivers know, or 0.
 inline unsigned BlockBytes(unsigned fourcc)
 {

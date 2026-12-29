@@ -63,3 +63,12 @@ unrealistic serial assumption. The rates come from different EXP-012
 builds. Changed posts are not a serial execution cost or unique scans.
 The 60 Hz guest, overlapping work, repeated pictures and pacing preclude
 using the table as a forecast. Test option C on its own merits.
+## Updated ceiling after EXP-015
+
+For the new 58.81 layer/s median the serial gap is 0.337 ms.
+For 53.82 changed posts/s in separate profiles it is 1.914 ms. Removing
+all 0.246 ms of median direct DX translation at zero replacement cost
+would give 59.67 and 54.54/s respectively under the same simplistic
+model. Even this would leave the slow frames unexplained. No combat
+module profile was collected. The [x86 SDK demo](CONTROL.md) emphasizes
+the need to include CRT execution and verify identical geometry.

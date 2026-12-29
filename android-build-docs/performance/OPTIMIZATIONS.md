@@ -26,3 +26,5 @@ any costs on the timing variant. Deploy only the compatible local signature.
   produced no repeatable throughput or low-FPS gain.
 
 * EXP-015 · PASSED for copied bytes and DP2 time. Keep the span change on the performance branch. No change to lock or Flip.
+
+* EXP-016 · DEFERRED native bridge. No measured S9 uplift. Retain the shared D24S8 correctness fix only.

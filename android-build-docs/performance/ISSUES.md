@@ -211,3 +211,62 @@ Only Debug exports MachineActivity. For Profile keep the selector and
 start the exported SetupActivity, as on SM-X910. Both emulator scenes
 ran, exited normally and the original package and selector were restored.
 No change to the export policy.
+
+## PISSUE-023 · PASSED · Medium · SDK control headers
+
+Compile the layout probe against build/sdk/include for i686-pc-windows-msvc.
+Expect PE32 pointer types. The ARM64 header defines 64-bit size_t and
+pointer aliases and exposes ARM64 context functions. dxlayout-i686.log
+shows Clang's conflicting size_t error. For EXP-016 only, adapted an
+isolated copy. Verified 4-byte pointers, 124-byte DDSURFACEDESC2 and all
+nine sources compiled. The released SDK remains ARM64 only.
+
+## PISSUE-024 · DEFERRED · High · SDK driver unavailable to x86
+
+With pc15.apk, start the x86 D16N demo. The local PE32 SDK library needs
+NEO98DX but fails to load with 126 (dxlayout/N1.log). Expected for the
+product. NativeModule in src/x86_app.cpp separately reserves this provider
+for ARM64, even if a native route is requested. Diagnostic-only FEX provider
+exposure reached device creation, never loading an ARM64 PE in an x86
+process. Removed after control. Do not ship this override. A real feature
+requires preflight, guest memory and process ownership checks and the
+fallback in native-directx/ARCHITECTURE.md.
+
+## PISSUE-025 · PASSED · High · D24S8 rejected by Vulkan on the SDK path
+
+Run D16N with probe16.apk, still hal 16 1280x1024 frames=240. Expected
+a rendered scene. First EndScene returned 0x887601c2 in N2 and again in
+N3 with plain nodxt. DxSurfaceView counted the full 32-bit pixel as
+depth, plus eight stencil bits. BeginBatch refused this impossible width.
+The shared DepthBits routine counts the Z mask or subtracts stencil in
+both drivers. N4–N6 completed 240 frames each, all six S9 SDK runs
+completed 600 each. Shared-helper reruns M7/N7 and plain Debug M8 passed
+on the AVD. Compile-time checks include D16, D32, D24S8 and X8D24.
+Actual ARM64 Windows guest on Metal remains untested.
+
+## PISSUE-026 · IN PROGRESS · High · Standard HAL image discrepancy
+
+Compare EXP-016 MS and NS screenshots. Expect the same fixed image below
+the text. All three S9 pairs differ, up to 82/255 per channel. Microsoft
+submitted 280 XYZRHW draws and SDK submitted 18, mostly XYZ. Different
+transform, lighting and clipping paths are likely contributors. T&L
+pairs matched exactly in the comparison region. Do not treat the HAL
+controls as interchangeable. Isolate transforms and clipping with the
+SDK D3D fixture before reconsidering general substitution.
+
+## PISSUE-027 · PASSED · Low · Fixture cleanup
+
+Removing just the three test binaries left rmdir failing because a newly
+created fixture directory also received a .neo98-index. Verified only
+that generated index remained in the new test folders. Removed it,
+removed the directories and separately checked both APKs and selectors.
+Final AVD reruns included the index in cleanup. Never apply this to an
+existing installation directory.
+
+## PISSUE-028 · PASSED · Low · Local control rebuild hashes
+
+Rebuild the EXP-016 PE fixtures into a fresh directory. Expected identical
+hashes. All three differed. llvm-readobj showed the order of imports varied
+because Python iterated a set. Pinned library and object order in the
+local build recipe. cmp passed on D16M.EXE, D16N.EXE and NDX16.DLL in
+replay16 against the measured files. No product build change.

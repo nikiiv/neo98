@@ -94,3 +94,9 @@ Measurements only. No optimization or unique-display claim.
 f74b945 → candidate. S9 47 s intro medians of three, 1280×1024. Debug
 layer 58.57→58.81, 1% low 26.88→27.10, guest 58.71→58.41. Separate
 profiles DP2 1.913→1.608 ms. Retain the lower cost. No proven FPS gain.
+
+## EXP-016 · [SDK demo control](native-directx/CONTROL.md)
+
+7d7e200 plus diagnostic routing and packed-depth fix. S9 T&L HAL 60.00
+guest/s for both x86 implementations. No observed FPS gain. Standard
+HAL pixel comparison failed. Separate synthetic experiment only.

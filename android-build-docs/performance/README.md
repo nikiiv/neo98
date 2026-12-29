@@ -26,3 +26,5 @@ Commit only procedures, analysis and aggregate data.
 * [Native DirectX investigation](native-directx/README.md)
 
 * [Selective HAL vertex staging](experiments/EXP-015.md)
+
+* [SDK x86 control and depth validation](native-directx/CONTROL.md)

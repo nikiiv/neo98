@@ -25,3 +25,27 @@ and T&L, state blocks, gamma, windowed output and pacing. The current
 tools/test_arm64_dx_headers.py generated 2,886 probes then SKIPPED the
 mingw-w64 comparison because that compiler is unavailable. No SDK parity
 or ARM64 guest performance claim follows from source review.
+## EXP-016 · compiler and fixture evidence
+
+Clang Windows targets, generated SDK headers and isolated PE32 adaptation.
+All sizes and offsets in bytes. See [control and limits](CONTROL.md).
+
+| Object | ARM64 | x86 |
+| --- | ---: | ---: |
+| DdFace | 24 | 12 |
+| DDSURFACEDESC2 | 136 | 124 |
+| lpSurface offset | 40 | 36 |
+| D3DDRAWPRIMITIVESTRIDEDDATA | 192 | 96 |
+| Device7 or Surface7 vtable | 392 | 196 |
+| DrawPrimitive or Lock offset | 200 | 100 |
+| NEO98D3D_DRAW | 28 | 28 |
+| NEO98D3D_CAPS | 1484 | 1484 |
+| NEO98DX_PLANE | 48 | 48 |
+
+An x86 guest DLL can produce the same flat driver records. Public
+structures and method slots still require native-width declarations.
+DIB leases worked on the two FEX targets for this fixture. HostPointer
+checks in tools/host_fex_cpu.cpp reject device apertures, unmapped spans
+and side pages. Passing one demo does not validate these failure paths.
+No claim of support for other SDK exports, registration, callbacks,
+lifetime edge cases or lost-device recovery.

@@ -2014,10 +2014,7 @@ bool Application::HalSurfaceView(unsigned lcl, Gpu::Surface &view)
     {
         view.depth = true;
         view.stencil_bits = (pflags & H::PixelFormat::StencilBuffer) ? get(H::PixelFormat::RMask) : 0;
-        // dwZBufferBitDepth counts the packed pixel. The Z mask identifies
-        // its depth bits; D24S8 occupies 32 bits but has 24 bits of Z.
-        const unsigned z_mask = get(H::PixelFormat::GMask);
-        view.z_bits = z_mask ? unsigned(__builtin_popcount(z_mask)) : view.bit_count - view.stencil_bits;
+        view.z_bits = Direct3DState::DepthBits(view.bit_count, view.stencil_bits, get(H::PixelFormat::GMask));
     }
     if (flags & H::SurfaceLocal::HasSourceColorKey)
     {

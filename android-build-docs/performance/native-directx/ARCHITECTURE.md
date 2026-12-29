@@ -44,3 +44,11 @@ fall back to the installed runtime only before construction. Never swap
 live objects. Compare same Vulkan driver on the same device, offscreen
 format, geometry, texture changes, lock/readback and checksums. A Mac
 Hypervisor/Metal result cannot stand in for native Android Vulkan.
+## Decision after EXP-016
+
+Retain C plus E. [Option D](CONTROL.md) crossed the existing flat driver
+interface successfully in a private test. The T&L image comparison passed
+in the tested region but yielded no guest FPS improvement. The HAL path
+changed the work and image. No UI switch, automatic fallback logic or
+option A/B prototype is justified by these samples. For other titles
+measure model-space vertex submission and translation time first.

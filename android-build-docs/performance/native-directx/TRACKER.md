@@ -19,3 +19,10 @@
   The native ARM64 Windows guest path is not a same-device Android control.
   Projected saving before native work and gate costs fails the gate.
   Proceed with the selective alternative on the same Vulkan backend.
+* PASSED · EXP-016 feasibility control from 7d7e200. [Procedure,
+  original failure and device results](CONTROL.md). Shared correction
+  in src/direct3d_state.h, src/x86_ddhal.cpp, src/x86_dx_driver.cpp.
+  0 completed SDK demo frames before the correction, 600 per S9 run
+  afterward. The T&L comparison produced the same guest rate. Standard
+  HAL image parity FAILED. No supported adapter shipped. Continue with
+  presentation evidence, retain the original installation path.

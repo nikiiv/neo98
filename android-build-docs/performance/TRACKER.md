@@ -151,11 +151,11 @@ skip the reload. Verify presentation and later combat before release.
 Reverted FEX scheduling experiment. [Evidence](experiments/EXP-013.md).
 Next investigate PISSUE-018 and exclusive execution costs.
 
-## PERF-010 · IN PROGRESS · [Native DirectX](native-directx/README.md)
+## PERF-010 · PASSED · [Native DirectX](native-directx/README.md)
 
 EXP-014 starts from d367c4a after EXP-012 and the EXP-013 revert. Attribute
 guest CPU separately from nested host work before designing a bridge.
 
 * PASSED · EXP-014 CPU attribution and interface audit. [Results](native-directx/BENCHMARKS.md).
 * PASSED · EXP-015 [shared HAL staging](experiments/EXP-015.md). Three timed and three untimed S9 runs, matched synthetic and emulator controls. Verify PISSUE-018 separately.
-* IN PROGRESS · EXP-016. Compare the SDK recompiled for x86 on isolated DEMO3D fixtures. Production routing stays unchanged.
+* PASSED · EXP-016 [x86 SDK feasibility control](native-directx/CONTROL.md) on S9 and AVD. Shared D24S8 fix. HAL pixel parity FAILED. Native COM bridge DEFERRED for lack of measured benefit.

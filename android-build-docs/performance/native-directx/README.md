@@ -9,3 +9,4 @@ Microsoft path, surface ownership and writable locks. No loader changes.
 [Plan](PLAN.md) · [Tracker](TRACKER.md) · [Issues](ISSUES.md) · [Handoff](HANDOFF.md)
 [Profiles](PROFILING.md) · [Benchmarks](BENCHMARKS.md) · [Research](RESEARCH.md)
 [Compatibility](COMPATIBILITY.md) · [Architecture](ARCHITECTURE.md)
+**[EXP-016 controlled x86 SDK comparison](CONTROL.md)** · Keep Microsoft DirectX. [Selective HAL improvement](../experiments/EXP-015.md) retained. No native bridge or runtime switch shipped.

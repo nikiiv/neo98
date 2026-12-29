@@ -65,3 +65,9 @@ methods/frame including 549.997 DrawPrimitive, 10.594 DrawIndexedPrimitive,
 all XYZRHW. 16.544 SetTexture, 18.448 SetTextureStageState, 13.640
 SetRenderState and 14.117 PreLoad. No observed draws from a vertex buffer.
 Do not infer no internal buffers. Timing and method runs are separate.
+## EXP-016 · [S9 SDK demo comparison](CONTROL.md)
+
+Three 600-frame trials per runtime and device mode. The two T&L paths
+both reached 60 guest/s, with identical scene crops. HAL about 59.99 on
+both, different geometry at the renderer and different pixels. No claim
+of a native runtime performance uplift.

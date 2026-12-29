@@ -204,8 +204,8 @@ bool Application::DxSurfaceView(unsigned handle, Gpu::Surface &view)
     if ((s->caps & CapsZBuffer) || (s->format.flags & PfZBuffer))
     {
         view.depth = true;
-        view.z_bits = s->format.bits;
         view.stencil_bits = (s->format.flags & PfStencil) ? s->format.r : 0;
+        view.z_bits = Direct3DState::DepthBits(view.bit_count, view.stencil_bits, s->format.g);
     }
     view.color_key = s->color_key;
     view.key_low = s->key_low;

@@ -55,3 +55,8 @@ EXP-014 measured about 0.265 ms/frame of executing Microsoft graphics
 translations in the S9 intro. No runtime replacement. [EXP-015](experiments/EXP-015.md)
 reduced DP2 cost. Keep the span fix on the branch. Before any new bridge,
 review EXP-016, an isolated x86 SDK comparison.
+
+EXP-016 finished. [Controlled results](native-directx/CONTROL.md).
+Both previous APKs and selectors restored. No shipped provider override.
+Retain shared packed depth correction. Next correlate actual display
+with changed posts (PISSUE-018) before evaluating further FPS changes.

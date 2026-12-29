@@ -119,6 +119,14 @@ Open **Video → Show FPS counter** to turn the frame-rate display on or
 off. Close the menu to resume Windows. The app remembers your choice.
 See [how FPS and DX are measured](#on-screen-fps-counter).
 
+**Video → Persistent Vulkan pipeline cache** is on by default. It reuses
+driver data between launches to reduce stutter when a scene first appears.
+Changing this option takes effect on the next Windows start or save-state
+load. When off, Neo98 skips both reading and writing the cache file. The
+existing file stays in Android's private app cache and can be reused when
+you turn the option back on. Android may reclaim that space. The setting
+leaves the Windows drives and in-session graphics behavior unchanged.
+
 Windows and audio pause while the panel is visible. Pause leaves a small
 **Paused · Tap to resume** button. Reopen Machine to see Resume. The focus
 checkbox controls pausing when a visible guest loses focus. Home and lock

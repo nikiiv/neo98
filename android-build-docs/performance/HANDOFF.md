@@ -1,6 +1,24 @@
 # S9 performance handoff
 
-## Current state · android-perf-vulkan-cache
+## Current state · android-perf-vulkan-bindings
+
+Stop for owner review after roadmap step 2. Branch from f98ed16,
+b84b886 binding reuse, 483245a descriptor key storage, then Video
+preference. Local only. [EXP-037](experiments/EXP-037.md) includes
+the APK digest and full comparison. S9 PID 17617 paused in slot 2,
+Explorer, 1280×1024, Lmaps=1, FEX 300. The default **Video →
+Persistent Vulkan pipeline cache** is enabled again. No marker.
+Final restore loaded and saved 68,432 bytes. Both Explorer snapshots
+and public file checks passed. Continue to exclude slot 9.
+
+Use build/android/perf/state25/exp36/UI/cache.apk with UI/cache.layout.
+A1–3, B1–3 and C1–4 are warm. Ac1–4 and Cc1–3 disabled persistence.
+Cold 6–9 s guest rate 48.48 → 51.52 with no pipeline creation. Warm
+48.55 → 52.40. Layer low remained 40 in this window. Check PISSUE-069
+before claiming improved pacing. The 60 FPS gate remains open.
+Use [profiling instructions](PROFILING.md) for the cache checks.
+
+## Previous state · android-perf-vulkan-cache (merged at f98ed16)
 
 [EXP-035](experiments/EXP-035.md) · 1da1037 on S9, PID 26494
 paused in Explorer slot 2, 1280×1024, Lmaps=1, FEX 300. Use

@@ -354,3 +354,14 @@ output and roughly half the BindTextures time. The combined 6–9 s
 guest rate increased 48.48 → 51.52 with no file loaded. No new
 pipelines there. Layer low remained 40. Adreno and emulator Vulkan
 tests passed. The warm combined window pacing risk remains open.
+
+## PERF-033 · PASSED · Android Video cache control
+
+[EXP-037](experiments/EXP-037.md) on renderer 483245a. Expose a
+default-on preference in MachinePanel and MachineActivity to test
+persistence without a diagnostic file. Three fresh slot 2 loads with
+the setting off read zero bytes. Pause saved zero and the old digest
+matched. Turning it back on loaded 68,432 bytes. First report creation
+98.76 ms off versus 3.43 ms warm. No separate UI throughput claim.
+Documented restart timing in platform/android/README.md. Android can
+evict the file. Stop for review.

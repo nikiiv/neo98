@@ -13,7 +13,7 @@ import android.widget.Toast;
 // The native worker owns guest state. Android owns the input settings,
 // the mounted-path preferences and all the views.
 public final class MachineActivity extends NativeActivity {
-    boolean launchFps, launchHighResolution;
+    boolean launchFps, launchHighResolution, launchPipelineCache;
     private long peer;
     private final Binder lifetime = new Binder();
     private SharedPreferences settings;
@@ -66,6 +66,7 @@ public final class MachineActivity extends NativeActivity {
     private String[] configuration(boolean defaultFps) {
         launchFps = defaultFps;
         launchHighResolution = settings.getBoolean("desktop1280", false);
+        launchPipelineCache = settings.getBoolean("pipelineCache", true);
         int boot = getIntent().getIntExtra("boot", 0);
         getIntent().removeExtra("boot");
         String restore = getIntent().getStringExtra("restore");
@@ -79,7 +80,7 @@ public final class MachineActivity extends NativeActivity {
                 Boolean.toString(settings.getBoolean("lan", false)),
                 Boolean.toString(settings.getBoolean("wifi", false)),
                 Boolean.toString(launchHighResolution), restore == null ? "" : restore,
-                getCacheDir().getAbsolutePath()};
+                launchPipelineCache ? getCacheDir().getAbsolutePath() : ""};
     }
 
     void send(String action) { send(action, "", false); }

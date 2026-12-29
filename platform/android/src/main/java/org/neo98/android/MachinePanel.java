@@ -118,6 +118,15 @@ final class MachinePanel extends Dialog {
         });
     }
 
+    private boolean bootOption(String name, String key, boolean current) {
+        CheckBox view = check(name, settings.getBoolean(key, current));
+        view.setOnCheckedChangeListener((v, checked) -> {
+            settings.edit().putBoolean(key, checked).apply();
+            render();
+        });
+        return view.isChecked() != current;
+    }
+
     void note(String text) {
         TextView view = label(text, false);
         view.setTextSize(14);
@@ -227,18 +236,16 @@ final class MachinePanel extends Dialog {
             network();
         } else if (tab == 4) {
             heading("Desktop resolution");
-            CheckBox high = check("Use 1280 × 1024", settings.getBoolean("desktop1280", false));
-            high.setOnCheckedChangeListener((v, checked) -> {
-                settings.edit().putBoolean("desktop1280", checked).apply();
-                render();
-            });
+            boolean resolutionChanged = bootOption("Use 1280 × 1024", "desktop1280", host.launchHighResolution);
             note("Clear to use the resolution saved in Windows. Games can still switch modes.");
-            if (high.isChecked() != host.launchHighResolution) {
-                note("The new resolution takes effect the next time Windows starts.");
-                button("Restart Windows…", () -> confirm(false));
-            }
             heading("Performance");
             option("Show FPS counter", "fps", "fps", host.launchFps);
+            boolean cacheChanged = bootOption("Persistent Vulkan pipeline cache", "pipelineCache", host.launchPipelineCache);
+            note("Reuse graphics pipelines between launches to reduce stutter when a scene first appears.");
+            if (resolutionChanged || cacheChanged) {
+                note("Pending changes take effect the next time Windows starts.");
+                button("Restart Windows…", () -> confirm(false));
+            }
         } else if (tab == 5) {
             gamepad();
         } else if (tab == 6) {

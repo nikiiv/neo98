@@ -562,3 +562,27 @@ alternating group changes pipeline, grouped passes need two pipeline
 binds and fixed texture needs only one descriptor bind. Validate
 these predictions against the log. Full control uses seven commands
 per measured group by construction.
+
+## EXP-037
+
+Use Explorer slot 2 with light maps enabled. For a comparison that
+isolates draw preparation, turn off **Video → Persistent Vulkan
+pipeline cache** and start a fresh process for each restore. Check
+that the restart notice clears and the checkbox stays off. For a
+control predating the checkbox use the EXP-035 cold-pipelines
+marker. Remove that marker before testing the switch. Record the
+private cache file digest before and after the disabled runs.
+Compare the same windows across arms, for example
+
+```sh
+python3 -B platform/android/replay_summary.py --launch-mode desktop \
+  --pipeline-cache cold --start 6 --end 9 build/android/perf/state25/exp36/{Ac,Cc}{1,2,3}
+```
+
+The cache check requires a first-report loaded value of zero for
+cold or a positive byte count for warm. A missing file also yields
+zero. Independently confirm the preference and unchanged file.
+Driver-internal caches and live-process reuse remain possible.
+Re-enable the option and check the next fresh process accepts the
+old data. Validate layer history separately for each interval.
+Use the first three complete samples per metric and record all gaps.

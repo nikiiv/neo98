@@ -27,10 +27,14 @@ class BandTest(unittest.TestCase):
         (self.path / "guest.log").write_text("\n".join(rows))
 
     @patch("stage_summary.summarize")
-    def test_select_by_pre_batch_call_rate(self, _):
+    def test_select_by_pre_batch_call_rate(self, summarize):
+        stamps = [10110, 10130, 10150, 12110, 12130, 12150]
+        summarize.return_value = {"layer_times": [t * 1000000 for t in stamps]}
         out = io.StringIO()
         with redirect_stdout(out):
             details(self.path, draw_band=(1150, 1550))
+        self.assertIn("selected layer/s 50.00 low 50.00", out.getvalue())
+        self.assertIn("intervals 4", out.getvalue())
         self.assertIn("seconds 2.1 guest frames 95", out.getvalue())
         self.assertIn("commands 90.526/frame", out.getvalue())
         self.assertIn("draws 1247.368/frame", out.getvalue())

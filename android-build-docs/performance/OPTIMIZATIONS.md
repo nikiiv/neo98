@@ -32,3 +32,11 @@ any costs on the timing variant. Deploy only the compatible local signature.
 * EXP-017 · PASSED. Check runnable children before sleeping on Explorer's message wait. Session DX telemetry includes the game.
 
 * EXP-018 · PASSED. Shorten idle waits for a pending paced child. Median 57.19 layer/s from Explorer. PISSUE-018 remains.
+
+## EXP-019 · Retain guarded batching for rendering
+
+See [dense results](reports/DENSE.md). Adjacent small fixed-function
+draws with identical effective Vulkan state. Keep multi-stage fans as
+originally submitted. No readback, guest timing or FEX changes. Avoid
+primitive restart (PISSUE-035) and multi-stage expansion (PISSUE-036).
+Still need to turn the saved GPU wait into consistent presentation.

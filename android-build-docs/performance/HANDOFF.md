@@ -1,6 +1,16 @@
 # S9 performance handoff
 
-## Current comparison · android-perf-intro
+## Active workload · android-perf-intro
+
+Test 1280×1024 combat with movement and firing via Explorer on SM-X910.
+Follow [PROFILING](PROFILING.md) and [dense results](reports/DENSE.md).
+Compare work ranges and changed serials. The user sees the drop when
+turning toward enemies. Do not equate any fixed elapsed second with
+a fixed number of ships. Preserve ordinary desktop selector and FPS
+preference. Exit a round with Esc → Leave, Quit the game, then shut
+down Windows from Start before deployment. No force-stop.
+
+## Earlier intro comparison
 
 Use the first **47 seconds** after pressing Instant Action at 1280×1024
 with no further input. Keep the FPS overlay visible. Full results in
@@ -71,13 +81,18 @@ presents and post rate separately. The control is repro17/control.apk.
 The installation's saved selector remains desktop.
 
 EXP-017 committed as 01b820f. Keep [EXP-018](experiments/EXP-018.md)
-on the performance branch. S9 left on deadline18.apk, launched via
+on the performance branch. At EXP-018 the S9 was left on deadline18.apk, launched via
 normal desktop selector after clean Windows shutdown. SHA256 confirmed
 after launch. FPS overlay preference unchanged. Windows shortcut tests
 are the priority. Use --overlay to check for sub-50 readings and retain
 direct tests separately. Three normal returns to Explorer. PISSUE-018
 and combat acceptance remain open.
 
-PERF-013 in progress. See [EXP-019](experiments/EXP-019.md).
+PERF-013 PASSED for renderer throughput. See [EXP-019](experiments/EXP-019.md).
 S9 desktop control APK deadline18.apk, selector desktop. No change to
 game settings or original installation. Keep combat and intro separate.
+
+Use stage19.apk or stage19t.apk (instrumented) for the guarded
+renderer. PISSUE-018 remains material. Private build/android/perf holds
+G19a–c, C19a–c, guarded19 and paired19. Do not deploy the obsolete
+batch19, list19 or cycle19 candidates.

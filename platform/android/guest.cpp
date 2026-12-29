@@ -1065,8 +1065,8 @@ struct Guest
             int width, height, depth;
             User::ScreenMode(width, height, depth);
             __android_log_print(ANDROID_LOG_INFO, "Neo98",
-                                "sample ms=%ld displayed=%u frames=%u draws=%llu submits=%llu readbacks=%llu jit=%llu mode=%dx%dx%d",
-                                elapsed, posted, presents, stats.draws, stats.submissions, stats.readbacks,
+                                "sample ms=%ld displayed=%u frames=%u draws=%llu merged=%llu submits=%llu readbacks=%llu jit=%llu mode=%dx%dx%d",
+                                elapsed, posted, presents, stats.draws, HostVulkan::MergedDraws(), stats.submissions, stats.readbacks,
                                 GuestTranslations() - blocks, width, height, depth);
         };
         unsigned serial = 0;

@@ -195,6 +195,52 @@ class Vulkan final : public Gpu::Backend
     unsigned long long submitted = 0, draw_count = 0, pipeline_count = 0, texture_uploads = 0, readbacks = 0,
                        descriptor_count = 0;
 
+    // Hold only the last draw within the current render pass. Its bindings
+    // are already recorded and its storage is owned until the submit fence.
+    struct Run
+    {
+        VkPipeline pipeline;
+        VkDescriptorSet set;
+        VkViewport viewport;
+        VkRect2D scissor;
+        unsigned bias, stencil;
+        bool Matches(const Run &b) const
+        {
+            return pipeline == b.pipeline && set == b.set && bias == b.bias && stencil == b.stencil &&
+                   !memcmp(&viewport, &b.viewport, sizeof viewport) && !memcmp(&scissor, &b.scissor, sizeof scissor);
+        }
+    } last_run{};
+    static constexpr unsigned MaxVertices = 64;
+    static constexpr VkDeviceSize RunBytes = MaxVertices * sizeof(Vertex);
+    unsigned run_vertices = 0;
+    unsigned long long merged = 0;
+
+    void AppendRun(bool fan)
+    {
+        auto *bytes = static_cast<unsigned char *>(draws[draw_at - 1].mapped);
+        auto *out = bytes + run_vertices * sizeof(Vertex);
+        if (!fan)
+        {
+            memcpy(out, converted.data(), converted.size() * sizeof(Vertex));
+            run_vertices += unsigned(converted.size());
+            return;
+        }
+        // Each fan starts at its own center. Preserve the perimeter order.
+        for (size_t i = 1; i + 1 < converted.size(); ++i)
+        {
+            memcpy(out, converted.data(), sizeof(Vertex));
+            memcpy(out + sizeof(Vertex), converted.data() + i, 2 * sizeof(Vertex));
+            out += 3 * sizeof(Vertex);
+            run_vertices += 3;
+        }
+    }
+    void FlushRun()
+    {
+        if (!run_vertices) return;
+        vkCmdDraw(command, run_vertices, 1, 0, 0);
+        run_vertices = 0;
+        ++draw_count;
+    }
     bool Good(VkResult result, const char *operation)
     {
         if (result == VK_SUCCESS)
@@ -1016,6 +1062,7 @@ class Vulkan final : public Gpu::Backend
                            volume ? unsigned(given.slices) : 0))
                 return nullptr;
         }
+        FlushRun();
         vkCmdEndRenderPass(command);
         Barrier(entry->image, fresh ? VK_IMAGE_LAYOUT_UNDEFINED : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                 VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_ASPECT_COLOR_BIT, layers, levels);
@@ -1554,6 +1601,7 @@ class Vulkan final : public Gpu::Backend
         return Good(vkCreateRenderPass(device, &ri, nullptr, &pass), "render pass");
     }
 #ifdef __ANDROID__
+    unsigned long long MergedDraws() const { return merged; }
     Statistics Counters() const { return {draw_count, submitted, readbacks}; }
 #endif
     const char *Name() const override { return name; }
@@ -1729,6 +1777,7 @@ class Vulkan final : public Gpu::Backend
     {
         if (!active)
             return;
+        FlushRun();
         VkClearAttachment attachments[2] = {};
         unsigned n = 0;
         if (flags & 1)
@@ -2094,7 +2143,19 @@ class Vulkan final : public Gpu::Backend
 #ifdef NEO98_TIMINGS
         AndroidProfile::vertices.Record((AndroidProfile::Clock::now() - vertexStart).count());
 #endif
-        VkPipeline pipeline = Pipeline(topology, state, glide, packed != nullptr);
+        const bool fan = topology == VK_PRIMITIVE_TOPOLOGY_TRIANGLE_FAN;
+        // Leave multi-stage fans alone (dependent texture reads can
+        // amplify small interpolation differences). CPU triangle lists
+        // also need the clipping workaround above. Never join partial lines.
+        const bool small_fan = fan && state.stage[1][1] <= 1 && converted.size() >= 3 &&
+                               converted.size() <= 8 && properties.deviceType != VK_PHYSICAL_DEVICE_TYPE_CPU;
+        const bool points = topology == VK_PRIMITIVE_TOPOLOGY_POINT_LIST;
+        const bool lines = topology == VK_PRIMITIVE_TOPOLOGY_LINE_LIST && converted.size() % 2 == 0;
+        const bool batch = !indexed && !packed && !glide && !state.vertex_shader.tokens &&
+                           !state.pixel_shader.tokens && converted.size() <= MaxVertices && (small_fan || points || lines);
+        const auto vertices = fan && batch ? (converted.size() - 2) * 3 : converted.size();
+        VkPipeline pipeline = Pipeline(fan && batch ? VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST : topology,
+                                       state, glide, packed != nullptr);
         if (!pipeline)
             return;
         VkDescriptorSet set = BindTextures(state, uniforms);
@@ -2103,26 +2164,6 @@ class Vulkan final : public Gpu::Backend
         const bool shader_input = !glide && state.vertex_shader.tokens;
         const size_t vertex_bytes = packed ? size_t(packed->vertex_count) * packed->stride
                                   : converted.size() * (shader_input ? sizeof(ShaderVertex) : sizeof(Vertex));
-        Buffer *buffer = Acquire(draws, draw_at, vertex_bytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
-        if (!buffer)
-            return;
-        memcpy(buffer->mapped,
-               packed ? static_cast<const void *>(packed->vertices)
-                      : shader_input ? static_cast<const void *>(shader_vertices.data()) : converted.data(),
-               vertex_bytes);
-        const VkBuffer vertex_buffer = buffer->buffer;
-        VkBuffer index_buffer = VK_NULL_HANDLE;
-        if (indexed)
-        {
-            Buffer *indices =
-                Acquire(draws, draw_at, packed ? packed->index_count * 2 : index_data.size() * 4, VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
-            if (!indices)
-                return;
-            memcpy(indices->mapped, packed ? static_cast<const void *>(packed->indices) : index_data.data(),
-                   packed ? packed->index_count * 2 : index_data.size() * 4);
-            index_buffer = indices->buffer;
-        }
-        VkDeviceSize offset = 0;
 #ifdef NEO98_TIMINGS
         if (!indexed && !packed && !shader_input && !glide)
         {
@@ -2139,18 +2180,12 @@ class Vulkan final : public Gpu::Backend
         prior_pipeline = pipeline;
         prior_descriptor = set;
 #endif
-        vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
-        vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &set, 0, nullptr);
-        vkCmdBindVertexBuffers(command, 0, 1, &vertex_buffer, &offset);
-        if (indexed)
-            vkCmdBindIndexBuffer(command, index_buffer, 0, packed ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32);
         VkViewport viewport{float(state.viewport_x),
                             float(state.viewport_y),
                             float(state.viewport_width ? state.viewport_width : width),
                             float(state.viewport_height ? state.viewport_height : height),
                             state.z_min,
                             state.z_max};
-        vkCmdSetViewport(command, 0, 1, &viewport);
         int left = std::clamp(state.viewport_x, 0, width), top = std::clamp(state.viewport_y, 0, height),
             right = std::clamp(state.viewport_x + int(viewport.width), left, width),
             bottom = std::clamp(state.viewport_y + int(viewport.height), top, height);
@@ -2162,14 +2197,53 @@ class Vulkan final : public Gpu::Backend
             bottom = std::clamp(state.scissor[3], top, bottom);
         }
         VkRect2D scissor{{left, top}, {unsigned(right - left), unsigned(bottom - top)}};
+        if (state.render[26]) dither = true;
+        const Run run{pipeline, set, viewport, scissor, state.render[47], state.render[57] & 255};
+        if (batch && run_vertices && run_vertices + vertices <= MaxVertices && last_run.Matches(run))
+        {
+            AppendRun(fan);
+            ++merged;
+            return;
+        }
+        FlushRun();
+        if (batch) last_run = run;
+        Buffer *buffer = Acquire(draws, draw_at, batch ? RunBytes : vertex_bytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+        if (!buffer)
+            return;
+        if (batch)
+            AppendRun(fan);
+        else
+            memcpy(buffer->mapped,
+                   packed ? static_cast<const void *>(packed->vertices)
+                          : shader_input ? static_cast<const void *>(shader_vertices.data()) : converted.data(),
+                   vertex_bytes);
+        const VkBuffer vertex_buffer = buffer->buffer;
+        VkBuffer index_buffer = VK_NULL_HANDLE;
+        if (indexed)
+        {
+            Buffer *indices =
+                Acquire(draws, draw_at, packed ? packed->index_count * 2 : index_data.size() * 4, VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
+            if (!indices)
+                return;
+            memcpy(indices->mapped, packed ? static_cast<const void *>(packed->indices) : index_data.data(),
+                   packed ? packed->index_count * 2 : index_data.size() * 4);
+            index_buffer = indices->buffer;
+        }
+        VkDeviceSize offset = 0;
+        vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+        vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &set, 0, nullptr);
+        vkCmdBindVertexBuffers(command, 0, 1, &vertex_buffer, &offset);
+        if (indexed)
+            vkCmdBindIndexBuffer(command, index_buffer, 0, packed ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32);
+        vkCmdSetViewport(command, 0, 1, &viewport);
         vkCmdSetScissor(command, 0, 1, &scissor);
         vkCmdSetDepthBias(command, -float(int(state.render[47])), 0, 0);
         vkCmdSetStencilReference(command, VK_STENCIL_FACE_FRONT_AND_BACK, state.render[57] & 255);
+        if (batch) return;
         if (indexed)
             vkCmdDrawIndexed(command, packed ? packed->index_count : unsigned(index_data.size()), 1, 0, packed ? packed->base_vertex : 0, 0);
         else
             vkCmdDraw(command, packed ? packed_count : unsigned(converted.size()), 1, packed ? packed->first_vertex : 0, 0);
-        if (state.render[26]) dither = true;
         ++draw_count;
     }
     bool ContinueBatch()
@@ -2192,6 +2266,7 @@ class Vulkan final : public Gpu::Backend
     }
     void End() override
     {
+        FlushRun();
         active = false;
     }
   private:
@@ -2208,6 +2283,7 @@ class Vulkan final : public Gpu::Backend
         if (!recording)
             return;
         recording = active = false;
+        FlushRun();
         vkCmdEndRenderPass(command);
         Barrier(color, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                 VK_IMAGE_ASPECT_COLOR_BIT);
@@ -2305,6 +2381,7 @@ class Vulkan final : public Gpu::Backend
         if (append)
         {
             recording = active = false;
+            FlushRun();
             vkCmdEndRenderPass(command);
             Barrier(color, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                     VK_IMAGE_ASPECT_COLOR_BIT);
@@ -2613,6 +2690,10 @@ Gpu::Backend *Install()
     return installed;
 }
 #ifdef __ANDROID__
+unsigned long long MergedDraws()
+{
+    return installed ? installed->MergedDraws() : 0;
+}
 Statistics Counters()
 {
     return installed ? installed->Counters() : Statistics{};

@@ -193,3 +193,8 @@ C19a–c, sustained 46.52–48.22 guest updates/s in the busy band at
 and workload selection. Eleven Python checks pass. EXP-019 reports
 the failed restart candidate and multi-stage guard. Validate the final
 guard on S9 before selecting runtime changes.
+
+PERF-013 · PASSED for renderer throughput. 8bf640d plus the
+[guarded implementation](experiments/EXP-019.md), [results](reports/DENSE.md).
+Measured 47.61→55.14 guest/s
+in the busy band, with changed posts 47.61→45.64. Follow PISSUE-018.

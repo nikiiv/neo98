@@ -187,3 +187,10 @@ python3 -B platform/android/renderer_summary.py "$p/paired19/control" "$p/paired
 Use a fresh output name for repeats. Three pairs in AB, BA, AB order.
 Each process warms 15 frames and measures 60 per cell including writable
 synchronization. Reject incomplete case sets or different final surfaces.
+
+With --draw-band on a combat capture, selected layer/s and low use
+whole SurfaceFlinger gaps whose endpoints both fall within the same
+contiguous selected span. Never bridge two disjoint stretches. Counts
+are buffer presentations, including repeated content. Polling, logging
+and lock/post latency prevent exact identity correlation at boundaries.
+Inspect changed serials and replacement counts alongside this result.

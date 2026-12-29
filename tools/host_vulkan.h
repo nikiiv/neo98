@@ -16,6 +16,7 @@ struct Statistics
     unsigned long long draws, submissions, readbacks;
 };
 Statistics Counters();
+unsigned long long MergedDraws();
 #else
 // Optional desktop presentation on the SDL X11 child. Other hosts and native
 // Wayland keep their existing presentation path. Detach before destroying it.

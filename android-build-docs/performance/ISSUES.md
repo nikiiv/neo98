@@ -375,3 +375,7 @@ path intact and recheck in combat.
 PISSUE-036 · PASSED for stage19. At 640×480×32 still hal changes
 only x87..219, y818..832 (text). At 1280×1024×16 only x44..108,
 y779..786. All other still images exact. Rejected the cyclic change.
+
+PISSUE-034 remains IN PROGRESS after EXP-019. Three dense samples
+per build improve median fence wait 5.48→2.69 ms and guest cadence.
+Repeated serials increased. Check PISSUE-018 before acceptance.

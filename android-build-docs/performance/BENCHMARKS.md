@@ -113,3 +113,16 @@ HAL pixel comparison failed. Separate synthetic experiment only.
 54.79→57.19, 1% low 22.33→25.92, DX 55.26→57.29. The user's original
 20328b1 APK had 127/137 complete overlay samples below 50. Candidate
 3/137. Independent of the single direct launch check.
+
+## EXP-019 · [Guarded Vulkan batching](reports/DENSE.md)
+
+4cffa3f + probes → stage19t (runtime on 8bf640d). S9 1280×1024,
+Explorer, three timed 30 s combat windows per side. Medians.
+
+| Scope | Guest/s | Layer/s | Layer low | Changed posts/s |
+| --- | --- | --- | --- | --- |
+| Full windows | 49.46→58.07 | 49.81→57.25 | 29.03→28.05 | 47.46→52.90 |
+| 1150–1550 calls | 47.61→55.14 | 48.09→54.97 | 29.47→27.69 | 47.61→45.64 |
+
+Coverage and blending differ. Keep PISSUE-018 open. See EXP-019
+for paired 550–2000 call offscreen verification.

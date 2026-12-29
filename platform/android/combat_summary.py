@@ -9,8 +9,11 @@ import statistics
 from pathlib import Path
 
 
-def pacing(times):
-    gaps = sorted((b - a) / 1e6 for a, b in zip(times, times[1:]))
+def pacing(times, windows=None):
+    # Filter complete gaps, not timestamps. Joining two disjoint stretches
+    # would charge the intervening quiet scene to the slowest frames.
+    gaps = sorted((b - a) / 1e6 for a, b in zip(times, times[1:])
+                  if windows is None or any(lo <= a and b <= hi for lo, hi in windows))
     if not gaps:
         raise ValueError("No complete layer intervals")
 
@@ -25,7 +28,7 @@ def pacing(times):
                 over_budget=sum(t > 1000 / 60 + .1 for t in gaps))
 
 
-def summarize(path):
+def summarize(path, *, include_times=False):
     log = (path / "guest.log").read_text()
     if "cpu=FEX" not in log or "gpu=Vulkan:" not in log:
         raise ValueError("Backend evidence missing")
@@ -69,7 +72,10 @@ def summarize(path):
     duration = last - first
     if duration < 27.8 or max(b[0]-a[0] for a,b in zip(rows,rows[1:])) > 1.2:
         raise ValueError("Gap in measurement log")
-    out = pacing(sorted(ns for ns in times if start <= ns / 1e9 < end))
+    history = sorted(ns for ns in times if start <= ns / 1e9 < end)
+    out = pacing(history)
+    if include_times:
+        out["layer_times"] = history
     out.update(mode=rows[0][1]["mode"], seconds=duration,
                posts=sum(int(r["displayed"]) for _,r in rows[1:]) / duration)
     for k in ("frames","draws","readbacks","submits","jit"):

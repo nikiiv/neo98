@@ -6,7 +6,7 @@ import argparse
 import re
 from pathlib import Path
 
-from combat_summary import summarize
+from combat_summary import pacing, summarize
 from intro_summary import INTRO_SECONDS, window
 
 
@@ -15,12 +15,13 @@ def details(path, intro=False, duration=INTRO_SECONDS, draw_band=None):
         start, end = window(path, duration)
         start, end = start / 1e9, end / 1e9
     else:
-        summarize(path)
+        combat = summarize(path, include_times=draw_band is not None)
         start = float((path / "raw").read_text().split()[0]) + 2
         end = start + 30
     timers, totals, work = Counter(), Counter(), Counter()
     samples = []
     first = True
+    windows = []
     selected_frames = 0
     seconds = 0.0
     for line in (path / "guest.log").read_text().splitlines():
@@ -43,6 +44,10 @@ def details(path, intro=False, duration=INTRO_SECONDS, draw_band=None):
                           f"{timers['wait']/frames/1e6:.3f} {timers['convert']/frames/1e6:.3f}")
                     # Select by input calls, never by emitted commands or FPS.
                     if draw_band is None or draw_band[0] <= work["draws"] / frames <= draw_band[1]:
+                        if windows and windows[-1][1] == last_stamp:
+                            windows[-1] = (windows[-1][0], stamp)
+                        else:
+                            windows.append((last_stamp, stamp))
                         seconds += stamp - last_stamp
                         selected_frames += frames
                         totals.update(timers)
@@ -64,6 +69,11 @@ def details(path, intro=False, duration=INTRO_SECONDS, draw_band=None):
         raise ValueError(f"{path}: insufficient samples")
     if not selected_frames:
         raise ValueError(f"{path}: no intervals in requested draw band")
+    if draw_band is not None and not intro:
+        spans = [(round(a * 1e9), round(b * 1e9)) for a, b in windows]
+        stats = pacing(combat["layer_times"], spans)
+        print(f"selected layer/s {stats['layer']:.2f} low {stats['low']:.2f} "
+              f"p95 {stats['p95']:.2f} p99 {stats['p99']:.2f} intervals {stats['intervals']}")
     frames = selected_frames
     print("guest updates/s", round(frames / seconds, 2))
     print("seconds", round(seconds, 3), "guest frames", frames)

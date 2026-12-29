@@ -419,6 +419,7 @@ class Vulkan final : public Gpu::Backend
             staging_current = true;
         }
 #ifdef NEO98_TIMINGS
+        AndroidProfile::RecordColorRead();
         AndroidProfile::Scope timingConvert(AndroidProfile::convert);
 #endif
         unsigned stride = (target.bit_count + 7) / 8;

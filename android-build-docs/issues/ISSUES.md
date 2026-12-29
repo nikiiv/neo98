@@ -3,6 +3,7 @@
 ## Performance
 
 [PISSUE-001 onward](../performance/ISSUES.md) tracks combat measurement and runtime defects.
+[Writable lock study](../performance/experiments/EXP-008.md) identified the guest synchronization that makes color CPU-visible. See [fixed controls](../performance/reports/LOCKS.md).
 
 All items start as open research risks. Record observed failures with a run link, reproduction steps and impact. Close only with evidence from the [tracker](../execution/TRACKER.md).
 

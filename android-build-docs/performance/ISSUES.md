@@ -56,3 +56,58 @@ Expected room in 16.67 ms, observed 16.13 ms before guest logic. Timed Vulkan
 attributes several ms to conversion. Suspect table lookups at every pixel
 and near-peak memory traffic. Verify with a lossless conversion A/B and
 the real app. Do not remove synchronization.
+
+## PISSUE-008 · High · IN PROGRESS
+
+Build -Ptimings. In cockpit T1280-A reports ~37 ms translated scope versus
+a 19.8 ms frame on a single guest worker. Inclusive ExecuteThread intervals
+span nested translated callbacks and scheduling. Use exclusive samples or
+a per-host timeline before adjusting x86 cost. Preserve budget and fault
+semantics. See EXP-004. Stage duration is diagnostic only.
+
+## PISSUE-009 · Low · PASSED
+
+The shell runner copied the prior control via an old AGP hash despite
+a successful assembleProfile after the source change. Same Build-ID, same
+checksum, same code. convertA is a repeat control. The APK digest and
+Ninja commands identified the new profile library (3r* instead of 5*).
+Verify per SO and APK, then pass the exact library path. No code change
+or speed claim from the stale run.
+
+## PISSUE-010 · High · IN PROGRESS
+
+The offscreen workload was faster for several common paths, yet actual
+RGB conversion alone did not improve median 1280×1024 cockpit measurements
+(EXP-005). Run F1280 A/B/C with the same signed APK selector and compare
+against C1280 A/B/C. Expected ≥1 ms/frame per synthetic stage, actual 0.05
+guest FPS by median. Confirm surface masks and where the readback blocks,
+including host-visible locks. No production color variant kept. Do not
+discard shadow bytes or bypass the guest copy in an attempt to fix it.
+
+## PISSUE-011 · High · IN PROGRESS
+
+Run renderer_bench.cpp mixed and writable under the same library at
+1280×1024. The earlier synthetic loop reused a read-only target. EXP-008
+found one potentially writable lock per frame. Expected similar cost if the
+renderer only waited for the fence. Actual light case 12.512 vs 15.442 ms.
+The writable flag invalidates the target. Subsequent reuse can require
+reconstruction and upload even with unchanged data. EXP-009 now exercises
+both paths. Measure rotation frequency and real guest edits before deciding
+whether the workload represents each encounter.
+
+## PISSUE-012 · Medium · IN PROGRESS
+
+Run the 24-case fixture A–B–B–A–A–B on idle shell, starting cold. Expect
+repeatable orderings. Observed 6.95–12.52 ms for one control at thermal 0
+(EXP-007). Thermal status misses short-term driver and scheduling changes.
+Retain trial ranges, check clocks under load and repeat closer pairs.
+Reject improvements smaller than trial variation until attributable.
+
+## PISSUE-013 · Medium · IN PROGRESS
+
+Repeat a three-flight renderer comparison using EXP-006. Expected faster
+point sampling to free a CPU core fraction and improve throughput. Second
+thread load dropped, yet median guest cadence fell ~1.7% while 1% lows
+improved. Possible separate scheduling or governor response. Grouping and
+flight variance prevent causal attribution. Reverted. Verify with a standalone
+columns-only counterbalanced APK test and per-thread core residency.

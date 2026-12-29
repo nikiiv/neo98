@@ -2256,7 +2256,13 @@ unsigned Application::HalFlip(unsigned data)
     // picture in guest memory for their CPU compositor.
     if (view.bits == User::ScreenBits()) User::ResetScanout();
     else User::SetScanout(view.bits, view.pitch);
-    if (!User::DeferScreenRead()) HalSync(view.bits, false);
+    if (!User::DeferScreenRead())
+    {
+#ifdef NEO98_TIMINGS
+        AndroidProfile::ReadScope reason(AndroidProfile::ReadSource::Flip);
+#endif
+        HalSync(view.bits, false);
+    }
     User::ScreenChanged();
     ++hal_presents;
     if (log && trace_calls)
@@ -2318,7 +2324,15 @@ unsigned Application::HalLock(unsigned data)
     // rasterizer; GetDC locks through here as well.
     if (auto *s = HalSurfaceByLcl(lcl)) ++s->generation;
     // DDLOCK_READONLY (10h) promises no write; anything else may write.
-    if (ok) HalSync(view.bits, !(Read32(data + D::LockFlags) & 0x10));
+    if (ok)
+    {
+        const bool writable = !(Read32(data + D::LockFlags) & 0x10);
+#ifdef NEO98_TIMINGS
+        AndroidProfile::ReadScope reason(writable ? AndroidProfile::ReadSource::WritableLock
+                                                  : AndroidProfile::ReadSource::ReadOnlyLock);
+#endif
+        HalSync(view.bits, writable);
+    }
     // A frame is a lock that covers at least half of the surface the monitor
     // is reading; a sprite or a dirty rectangle is not. This is the rule of
     // DciBeginAccess on the emulation path, with the lock rectangle of

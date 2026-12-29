@@ -16,3 +16,5 @@ any costs on the timing variant. Deploy only the compatible local signature.
 * EXP-007 · DEFERRED. Wide control dispersion and small median effect.
 * EXP-008 · PASSED attribution in one flight. Preserve writable-lock readbacks.
 * EXP-009 · PASSED matched-output diagnostic. Use writable and read-only pairs.
+
+* EXP-010 · FAILED. Reverted the full-word restoration mask. Control faster on the light case.

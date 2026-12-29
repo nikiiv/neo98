@@ -33,3 +33,25 @@ The GPU driver exposes gpubusy but denies gpuclk on this tablet.
 Raw directories have a thermal snapshot, buffered thread stat, CPU clocks,
 RSS, KGSL and SurfaceFlinger data. Read top CPU threads by PID and TID.
 Process ticks are 100 Hz on this device. Separate forced cooling from active play.
+
+## Fixed workload
+
+First use stage_summary.py to calibrate from a diagnostic trace with
+-Ptimings. Use a matching Profile without timing for offscreen results.
+Set ANDROID_SERIAL for a single authorized device. Pass the library path
+from its CMake command database and a fresh label per run.
+
+```sh
+python3 -B platform/android/renderer_bench.py "$LIB" readControl --mixed
+python3 -B platform/android/renderer_bench.py "$LIB" writeControl --writable
+python3 -B platform/android/renderer_summary.py build/android/perf/readControl build/android/perf/writeControl
+```
+
+Every new folder contains three independent processes. The paired manual
+sequence in EXP-009 balances process order more closely. Check thermal
+state, device logs and Build ID, retain all trials. Use the same mode for
+both builds when judging an optimization. Inspect the 24 and 96 pixel
+footprints separately and stratify flights by recent draws and primitives.
+The light, medium and heavy fixtures measure command and fill sensitivity.
+An enemy count or projectile count cannot be reconstructed from them.
+The writable variant permits changes without emulating specific edits.

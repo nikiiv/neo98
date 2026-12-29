@@ -38,6 +38,29 @@ inline Counter accepted, textured, indexed, blend, primitives, small, pipeline_c
                flips, locks, syncs, transformed, depth, api_exits;
 inline Counter distinct_posts, replaced, repeats;
 
+// Tag the actual color transfer, including nested callbacks. A HAL Sync
+// may find an already current image and perform no transfer at all.
+enum class ReadSource { Other, Flip, ReadOnlyLock, WritableLock };
+inline thread_local ReadSource source = ReadSource::Other;
+struct ReadScope
+{
+    ReadSource saved = source;
+    explicit ReadScope(ReadSource reason) { source = reason; }
+    ~ReadScope() { source = saved; }
+};
+inline Counter flip_reads, readonly_reads, writable_reads, other_reads;
+
+inline void RecordColorRead()
+{
+    switch (source)
+    {
+    case ReadSource::Flip: ++flip_reads; break;
+    case ReadSource::ReadOnlyLock: ++readonly_reads; break;
+    case ReadSource::WritableLock: ++writable_reads; break;
+    case ReadSource::Other: ++other_reads; break;
+    }
+}
+
 inline void Report()
 {
     auto report = [](const char *name, Timer &timer) {
@@ -75,11 +98,12 @@ inline void Report()
     __android_log_print(ANDROID_LOG_INFO, "Neo98",
         "work draws=%lu textured=%lu indexed=%lu blend=%lu primitives=%lu tiny=%lu pipeline_changes=%lu "
         "set_changes=%lu uploads=%lu pipelines=%lu sets=%lu textures=%lu passes=%lu flips=%lu locks=%lu "
-        "syncs=%lu rhw=%lu depth=%lu exits=%lu",
+        "syncs=%lu rhw=%lu depth=%lu exits=%lu flip_reads=%lu readonly_reads=%lu writable_reads=%lu other_reads=%lu",
         accepted.exchange(0), textured.exchange(0), indexed.exchange(0), blend.exchange(0),
         primitives.exchange(0), small.exchange(0), pipeline_changes.exchange(0), descriptor_changes.exchange(0),
         uploads.exchange(0), pipelines.exchange(0), descriptors.exchange(0), texture_changes.exchange(0),
         passes.exchange(0), flips.exchange(0), locks.exchange(0), syncs.exchange(0), transformed.exchange(0),
-        depth.exchange(0), api_exits.exchange(0));
+        depth.exchange(0), api_exits.exchange(0), flip_reads.exchange(0), readonly_reads.exchange(0),
+        writable_reads.exchange(0), other_reads.exchange(0));
 }
 }

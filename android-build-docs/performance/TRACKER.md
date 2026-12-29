@@ -2,13 +2,13 @@
 
 | ID | Status | Work and evidence |
 | --- | --- | --- |
-| PERF-001 | IN PROGRESS | P0 [device baseline](BASELINE.md) and [collector](PROFILING.md) |
+| PERF-001 | PASSED | P0 [device baseline](BASELINE.md) and [collector](PROFILING.md) |
 | PERF-002 | IN PROGRESS | P1 [native audit](research/BUILD.md) and build comparisons |
 | PERF-003 | IN PROGRESS | P2 frame attribution and overhead |
-| PERF-004 | TODO | P3 color ownership and presentation |
-| PERF-005 | TODO | P4 draw and state costs |
-| PERF-006 | TODO | P5 guest and JIT |
-| PERF-007 | TODO | P6 scheduling and warm stability |
+| PERF-004 | IN PROGRESS | P3 color ownership and presentation |
+| PERF-005 | IN PROGRESS | P4 draw and state costs |
+| PERF-006 | IN PROGRESS | P5 guest and JIT |
+| PERF-007 | IN PROGRESS | P6 scheduling and warm stability |
 | PERF-008 | TODO | Five minutes of combat, extended thermal run and compatibility gates |
 
 Each experiment links its revision, files, hypothesis, method, result,
@@ -23,8 +23,7 @@ with FEX and Vulkan. See PISSUE-002 for variability. Next, replay under the stag
 ## PERF-009 · Synthetic controls · PASSED
 
 [EXP-003](experiments/EXP-003.md) meets the first deterministic native
-fixture gate on the S9. Recalibrate material mix and switch frequency when
-the sampled renderer trace is ready. This native timing excludes x86.
+fixture gate on the S9. See EXP-004b for the calibrated blend mix, indexing and texture groups. This native timing excludes x86.
 
 ## PERF-002 · IN PROGRESS
 
@@ -32,8 +31,8 @@ Control c03de55. Native C++ flags explained in [audit](research/BUILD.md).
 Verified offline Debug and Profile, plus Release with the missing lint
 dependency cached. Profile alone uses debug keys, FULL metadata, NDEBUG
 and force-retained local frames. Against baseline expect no major change
-from optimization level. Need same-scene hardware A/B and independent
-installation validation. New files are in platform/android. Release entry
+from optimization level. Three profile controls ran on hardware. Release
+was build-tested only. New files are in platform/android. Release entry
 points keep their normal signing rules.
 
 ## PERF-003 · IN PROGRESS
@@ -41,13 +40,81 @@ points keep their normal signing rules.
 Files in platform/android supply the profile switch and symbol artifacts.
 The renderer and shared HAL instrumented builds compiled with Werror on JNI.
 On the S9, 3×24 timestamped cases showed large conversion cost (EXP-004).
-Validate the path and texture envelope on live combat. Verification included
+See EXP-004 for live texture pressure. Verification included
 host syntax checks for the shared HAL and DDraw driver. Linux Vulkan host
 tests skipped by their platform guard on Darwin.
 
 ## PERF-004 · IN PROGRESS
 
-The color conversion inside DownloadColor is a measured candidate. Isolate
-RGB565 dither first. Check each sample and pixel, pitched rows and guard
-bytes. Reject a fast path if it changes the guest's output. No downloads
-will be invalidated before the CPU read contract is resolved.
+RGB565 and presenter variants are archived. See the CPU read attribution
+experiment before considering changes in surface ownership.
+
+### PERF-003 · T1280-A · PASSED stage capture
+
+See [interval attribution and calibration](experiments/EXP-004.md).
+Rechecked native timestamps on retail hardware and verified the timed
+APK, guest registration and startup preferences. Symbols and native timing
+cost calibration are both private. Overall P2 remains open for exclusivity,
+guest/GPU overlap and layer correlation. Calibrated renderer_bench.cpp and
+renderer_bench.py after sampling the guest.
+
+## PERF-004 · EXP-005 · Attribution
+
+Timing capture identifies the readback staging, CPU conversion, staging
+preservation and presenter cost. See [RGB565 comparison](experiments/EXP-005.md).
+The first standalone process loaded a stale library. The flight series uses
+the verified APK directly. Control, renderer candidates and S9 inputs in
+build/android/perf. Include cold and restarted cockpit samples separately.
+
+## PERF-004 · EXP-006 · DEFERRED
+
+[Presenter column map](experiments/EXP-006.md) compiles in the symbolized
+APK. A point-sampling CPU benchmark on the actual device reproduced the
+cost of repeated integer divisions. F→S at fixed 1280×1024 decreased second-thread
+CPU demand with a small guest throughput loss. Wait for a standalone retest.
+RSS and variance appear in [flight data](reports/FLIGHT.md). No PSS capture.
+
+## PERF-005 · IN PROGRESS
+
+[Command pressure and output checks](reports/RENDERER.md). Verified the
+fixture against the real submission path and collected synthetic timings on
+the tablet. Trace includes representative sets, pipelines, small draws, blend
+and overlay volume. Per-pixel overdraw and shader blend coverage still need a
+reference capture. Check repeated Vulkan state binds before changing command
+generation. Avoid fixed-size material assumptions. DDraw and Vulkan instrumentation is compiled out of current controls.
+
+### PERF-004 · EXP-005 · FAILED performance gate
+
+ARM64 exactness passed. [Mixed case checksums](reports/RENDERER.md)
+match across 48 cells. Three C and three F flight segments tied within
+scatter. Reverted the specialized code and fast-path-specific test in
+the product. Preserve the patch privately to reproduce the experiment.
+
+## PERF-005 · EXP-007 · DEFERRED
+
+[Redundant binds](experiments/EXP-007.md) on eeec037 plus EXP-006.
+All offscreen outputs matched across 144 cases. Speed threshold failed
+on both typical small and small heavy geometry. Candidate reverted.
+Revisit on controlled driver clocks if bind cost becomes dominant.
+
+## PERF-004 · EXP-008 and EXP-009 · IN PROGRESS
+
+[Color readback source](experiments/EXP-008.md) PASSED one trace with
+an actual read per writable lock. [Synthetic ownership](experiments/EXP-009.md)
+PASSED with 144 output checks on the physical tablet. Compare CPU texture
+restoration changes at constant writable permissions. No Vulkan surface
+synchronization change in the shipping backend.
+
+## PERF-004 · EXP-010 · FAILED gain gate
+
+[Restoration mask](experiments/EXP-010.md) preserved fixture signatures but
+missed the ≥1 ms threshold on all six high-resolution cases. Tested S9
+via 3×24 per arm, tools/host_vulkan.cpp reverted. Inspect CPU edits and
+decode time next. Compatibility of the candidate outside the fixture remains
+untested.
+
+## PERF-007 · IN PROGRESS
+
+Control thermal status 0. [Flight table](reports/FLIGHT.md) includes the
+second-thread tradeoff F→S. No sustained warmed claim. Need CPU/GPU frequency
+alignment and audio continuity during higher command density.

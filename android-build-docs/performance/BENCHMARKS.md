@@ -25,3 +25,26 @@ Even at 800×600, 60 posts/s sometimes coincide with 25 ms intervals.
 
 Keep repeated content and frames not reaching the device visible in the
 accounting. A layer mean of 60 does not pass the unique-frame test.
+
+## Profile series at 1280×1024
+
+[Individual pilots and variance](reports/FLIGHT.md). Medians of three
+cold launches. Parent eeec037. FPS overlay stays on.
+
+| APK | Guest/s | Layer/s | 1% low | p95 ms | Gate |
+| --- | --- | --- | --- | --- | --- |
+| C profile | 52.06 | 52.21 | 32.54 | 25 | FAILED |
+| F color | 52.11 | 52.23 | 32.54 | 25 | FAILED |
+| S color + columns | 51.20 | 51.31 | 39.18 | 25 | FAILED |
+
+T and R are single diagnostics. Layer timing includes visually repeated
+frames. The timings for [fixed renderer loads](reports/RENDERER.md),
+[bindings](reports/BINDS.md) and [writable synchronization](reports/LOCKS.md)
+are independent of game progression. Never convert their reciprocal into
+a combat FPS result.
+
+The stock S9 debug baseline and matched profile have different draw
+distributions. C controls include around 582 calls/frame, B includes an
+816 case with higher fragment and command pressure. Group by scene.
+EXP-009 and EXP-010 each verified 144 offscreen cell signatures. The
+10th experiment missed the throughput gate and the code was removed.

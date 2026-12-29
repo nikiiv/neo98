@@ -11,3 +11,10 @@ Commit only procedures, analysis and aggregate data.
 * [EXP-001 real combat](experiments/EXP-001.md) and [round data](reports/COMBAT.md)
 * [EXP-003 synthetic fixture](experiments/EXP-003.md) and [native flags](research/BUILD.md)
 * [Pipeline and ownership](research/PIPELINE.md) and [translation research](research/FEX.md)
+* [Combat calibration](experiments/EXP-004.md), [fixture comparisons](reports/RENDERER.md) and [color experiment](experiments/EXP-005.md)
+* [Combat A/B](reports/FLIGHT.md) and [sampling study](experiments/EXP-006.md)
+
+* [State binding experiment](experiments/EXP-007.md) and [cell ranges](reports/BINDS.md)
+* [Readback callers](experiments/EXP-008.md), [writable probe](experiments/EXP-009.md) and [timing table](reports/LOCKS.md)
+
+* [Restore selection](experiments/EXP-010.md) and [paired timings](reports/LOCKS.md)

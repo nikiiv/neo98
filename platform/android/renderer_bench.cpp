@@ -19,7 +19,8 @@ namespace
 using Clock = std::chrono::steady_clock;
 struct Vertex { float x, y, z, rhw; unsigned color; float u, v; };
 
-void Run(Gpu::Backend &gpu, int w, int h, int calls, int group, int area, bool mixed = false)
+void Run(Gpu::Backend &gpu, int w, int h, int calls, int group, int area, bool mixed = false,
+         bool writable = false)
 {
     std::vector<unsigned short> image(size_t(w) * h);
     Gpu::Surface target;
@@ -110,7 +111,9 @@ void Run(Gpu::Backend &gpu, int w, int h, int calls, int group, int area, bool m
             gpu.Draw(draw, state);
         }
         gpu.End();
-        gpu.Sync(target, false);
+        // A writable lock must expose current bytes and permit changes before
+        // the next Begin, even if the guest ends up writing nothing.
+        gpu.Sync(target, writable);
         if (frame >= 0)
             samples.push_back(std::chrono::duration<double, std::milli>(Clock::now() - start).count());
     }
@@ -144,7 +147,8 @@ int main(int argc, char **argv)
     auto gpu = HostVulkan::Install();
     if (!gpu) return 1;
     puts(gpu->Name());
-    bool mixed = argc == 2 && !strcmp(argv[1], "mixed");
+    bool writable = argc == 2 && !strcmp(argv[1], "writable");
+    bool mixed = writable || (argc == 2 && !strcmp(argv[1], "mixed"));
     if (argc != 1 && !mixed) return 2;
     for (int width : {640, 800, 1024, 1280})
     {
@@ -153,7 +157,7 @@ int main(int argc, char **argv)
         {
             for (int calls : {568, 820, 1300})
                 for (int side : {24, 96})
-                    Run(*gpu, width, height, calls, (calls + 3) / 4, side, true);
+                    Run(*gpu, width, height, calls, (calls + 3) / 4, side, true, writable);
             continue;
         }
         for (int calls : {1, 560, 820, 1300})

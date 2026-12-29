@@ -24,3 +24,12 @@ with Android thermal status 0. No continuous-thermal assertion follows.
 Startup and restart signatures vary. A common selector, DPI and preserved
 journal are used. Proprietary input stays device-side. C1280-A onward is
 the optimized profile control with frame pointers retained and no timers.
+
+## 1280×1024 controls after calibration
+
+Nine untimed profile-combat flights and two diagnostic windows appear in
+[FLIGHT](reports/FLIGHT.md). Profile controls measured 51.68–52.41 guest frames/s.
+Layer p95 remained at 25 ms.
+S9 baseline APK, 1280×1024 INI and desktop launch restored and verified
+after R1280-A. Guest exited normally and shell GPU probes ran separately.
+See [handoff](HANDOFF.md).

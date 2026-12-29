@@ -3,6 +3,7 @@
 ## S9 performance
 
 [PERF-001 onward](../performance/TRACKER.md) tracks steady combat separately from port acceptance.
+[Writable lock study](../performance/experiments/EXP-008.md) identified the guest synchronization that makes color CPU-visible. See [fixed controls](../performance/reports/LOCKS.md).
 
 Use one row per [plan stage](../planning/PLAN.md). Use TODO, IN PROGRESS, BLOCKED, PASSED, FAILED or DEFERRED. Link the run record for a verified result. A skipped fixture remains unverified.
 

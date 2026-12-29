@@ -316,3 +316,8 @@ PERF-029 follow-up at e328f82 · PASSED for the
 Rechecked 12 Explorer captures and six S9 synthetic trials. The 64
 limit reduced total replay compilation by 24.9–26.9% and increased
 synthetic cold compilation by 42.1–92.7%. Adaptive sizing DEFERRED.
+
+PERF-030 · IN PROGRESS · [EXP-035](experiments/EXP-035.md).
+Investigate driver pipeline cache persistence on android-perf-vulkan-cache
+from 5576626 before Vulkan binding work. Compare fresh processes,
+separate first use from steady flight and verify both Explorer slots.

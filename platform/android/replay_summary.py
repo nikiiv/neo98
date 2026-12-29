@@ -7,12 +7,14 @@ import json
 from pathlib import Path
 import re
 
-from combat_summary import summarize, texture_counts
+from combat_summary import read_dumps, summarize, texture_counts
 
 
 def intervals(log, limit):
     rows = []
     restored = None
+    pipelines = None
+    has_pipeline = "pipeline loaded=" in log
     fex = None
     has_totals = "fex totals " in log
     work, timers = Counter(), Counter()
@@ -21,6 +23,13 @@ def intervals(log, limit):
             restored = float(line.split()[0])
         if "machine paused=1" in line or "button=" in line or "relative source=" in line:
             raise ValueError("Interrupted replay")
+        if "pipeline loaded=" in line:
+            if pipelines is not None:
+                raise ValueError("Duplicate pipeline totals")
+            pipelines = {k: int(v) for k, v in re.findall(r"(\w+)=(\d+)", line.split("pipeline ")[1])}
+            if (set(pipelines) != {"loaded", "load_ns", "created", "create_ns", "valid", "hits"} or
+                    not pipelines["hits"] <= pipelines["valid"] <= pipelines["created"]):
+                raise ValueError("Invalid pipeline totals")
         if "fex totals " in line:
             if fex is not None:
                 raise ValueError("Duplicate FEX totals")
@@ -41,6 +50,13 @@ def intervals(log, limit):
         if last is None or not .97 <= stamp - last <= 1.2 or "mode=1280x1024x16" not in line:
             raise ValueError("Missing or irregular 1280x1024 replay sample")
         counts = {k: int(v) for k, v in re.findall(r"(\w+)=(\d+)", line)}
+        if has_pipeline:
+            if (pipelines is None or
+                    (rows and any(v != rows[-1][1][k] for k, v in pipelines.items() if k in ("loaded", "load_ns"))) or
+                    (rows and any(v < rows[-1][1][k] for k, v in pipelines.items()))):
+                raise ValueError("Missing or inconsistent pipeline totals")
+            counts.update(pipelines)
+            pipelines = None
         if has_totals:
             if fex is None or (rows and any(v < rows[-1][1][k] for k, v in fex.items())):
                 raise ValueError("Missing or decreasing FEX totals")
@@ -53,6 +69,27 @@ def intervals(log, limit):
     raise ValueError("Short replay")
 
 
+def first_gap_max(dumps, times, start, end):
+    """Worst complete first-interval layer gap. Allow a newly created layer."""
+    if dumps[0]["t"] > start or dumps[-1]["t"] < end:
+        raise ValueError("Short first interval capture")
+    prior = None
+    for dump in dumps:
+        stamps = dump["stamps"]
+        if prior is not None and not prior & stamps:
+            raise ValueError("Nonoverlapping early layer history")
+        if stamps:
+            if prior is None and min(stamps) > start * 1e9 and len(stamps) >= 127:
+                raise ValueError("First layer history may have wrapped")
+            prior = stamps
+        if dump["t"] >= end:
+            break
+    history = sorted(t for t in times if start <= t / 1e9 < end)
+    if len(history) < 2 or max(times) < end * 1e9:
+        raise ValueError("Incomplete early layer history")
+    return max(b - a for a, b in zip(history, history[1:])) / 1e6
+
+
 def report(path, start, end, *, launch_mode=None):
     if not 1 <= start < end:
         raise ValueError("Skip at least one warmup interval")
@@ -62,8 +99,17 @@ def report(path, start, end, *, launch_mode=None):
     launches = re.findall(r"guest started mode=(\S+) cpu=(\S+)", log)
     if launch_mode is not None and launches != [(launch_mode, "FEX")]:
         raise ValueError(f"Expected one {launch_mode} FEX launch, found {launches}")
-    rows = intervals(log, end)[start-1:]
+    samples = intervals(log, end)
+    rows = samples[start-1:]
     result = summarize(path, window=(rows[0][0], rows[-1][0]))
+    if "created" in samples[0][1]:
+        keys = ("created", "valid", "hits", "create_ns")
+        first = samples[0][1]
+        pipeline = dict(loaded=first["loaded"], load_ns=first["load_ns"])
+        pipeline["first"] = {k: first[k] for k in keys}
+        pipeline["total"] = {k: rows[-1][1][k] for k in keys}
+        pipeline["window"] = {k: rows[-1][1][k] - rows[0][1][k] for k in keys}
+        result["pipeline"] = pipeline
     if len(launches) == 1:
         result["launch_mode"] = launches[0][0]
     if "textures read=" in log:
@@ -97,6 +143,7 @@ def report(path, start, end, *, launch_mode=None):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--first-gap", action="store_true", help="Include maximum first-sample layer gap")
     parser.add_argument("--start", type=int, default=1)
     parser.add_argument("--end", type=int, default=11)
     parser.add_argument("--launch-mode", choices=("desktop", "direct"),
@@ -104,4 +151,9 @@ if __name__ == "__main__":
     parser.add_argument("paths", type=Path, nargs="+")
     args = parser.parse_args()
     for folder in args.paths:
-        print(folder.name, json.dumps(report(folder, args.start, args.end, launch_mode=args.launch_mode)))
+        result = report(folder, args.start, args.end, launch_mode=args.launch_mode)
+        if args.first_gap:
+            log = (folder / "guest.log").read_text()
+            restored, = [float(line.split()[0]) for line in log.splitlines() if "state probe rebuilt=1" in line]
+            result["first_max_ms"] = first_gap_max(*read_dumps(folder), restored, intervals(log, 1)[0][0])
+        print(folder.name, json.dumps(result))

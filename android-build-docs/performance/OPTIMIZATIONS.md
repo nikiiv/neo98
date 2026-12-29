@@ -86,3 +86,17 @@ See [compilation savings](experiments/EXP-034.md#compilation-savings).
 measure block reuse and the cost of recompiling frequently executed
 code. Any trial should preserve the replay savings while checking
 cold startup, warm execution, invalidation and frame pacing.
+
+## EXP-035 · PASSED for repeat pipeline creation
+
+Retain the private Android driver cache on android-perf-vulkan-cache.
+[Three Explorer pairs per slot](experiments/EXP-035.md) reduced first
+report creation time by 96.7% with light maps and 97.1% without.
+The median worst presentation gap in the first second fell from
+91.67 to 33.33 ms on slot 2 and 91.67 to 41.67 on slot 9.
+No full launch timing inferred. Cache misses on the very first run
+or after cache eviction remain possible.
+
+The 60 FPS flyby target FAILED. No pipeline creation during 6–9 s.
+Investigate the cost of switching existing pipelines and bindings
+in a separate branch. Keep compilation and recurring work separate.

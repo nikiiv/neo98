@@ -78,7 +78,8 @@ public final class MachineActivity extends NativeActivity {
                 Boolean.toString(settings.getBoolean("online", true)),
                 Boolean.toString(settings.getBoolean("lan", false)),
                 Boolean.toString(settings.getBoolean("wifi", false)),
-                Boolean.toString(launchHighResolution), restore == null ? "" : restore};
+                Boolean.toString(launchHighResolution), restore == null ? "" : restore,
+                getCacheDir().getAbsolutePath()};
     }
 
     void send(String action) { send(action, "", false); }

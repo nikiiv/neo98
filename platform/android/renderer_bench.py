@@ -4,6 +4,7 @@
 import argparse
 import json
 import os
+import re
 from pathlib import Path
 import shlex
 import subprocess
@@ -24,12 +25,39 @@ def build(library, binary, source=Path(__file__).with_suffix(".cpp")):
                     source, library, "-llog", "-o", binary], check=True)
 
 
+def pipeline_trial(remote, output):
+    # A new directory starts empty. Each pair gets the same working set in
+    # two different processes. Discard its file before the next pair.
+    try:
+        prior = None
+        for phase in ("cold", "warm"):
+            log = adb("shell", f"cd {remote} && LD_LIBRARY_PATH=. ./renderbench pipeline driver.bin")
+            (output / (phase + ".txt")).write_bytes(log)
+            text = log.decode()
+            image = re.search(r"pixels=(\d+) checksum=([0-9a-f]+) commands=(\d+)", text)
+            stats = re.search(r"^loaded=(.+)$", text, re.M)
+            if not image or not stats:
+                raise ValueError("Missing pipeline trial data")
+            data = dict(item.split("=") for item in stats[0].split())
+            if phase == "cold":
+                if int(data["loaded"]) or not int(data["saved"]) or not int(data["created"]):
+                    raise ValueError("Expected creation and a save from an empty cache")
+                prior = image.groups(), data
+            elif (image.groups() != prior[0] or data["created"] != prior[1]["created"] or
+                  data["loaded"] != prior[1]["saved"]):
+                raise ValueError("Pipeline workload, image or cache size changed")
+            print(phase, stats[0])
+    finally:
+        adb("shell", "rm", "-f", remote + "/driver.bin")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("library", type=Path, help="AGP intermediates/cxx/.../obj/arm64-v8a/libneo98.so")
     parser.add_argument("label", help="Unused output directory")
     parser.add_argument("--against", type=Path, help="Second AGP library for alternating paired trials")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--pipeline", action="store_true", help="Cold and warm pipeline creation in separate processes")
     mode.add_argument("--coverage", action="store_true", help="Isolate coverage, overlap and blending at 1280x1024")
     mode.add_argument("--flyby", action="store_true", help="Isolate blend pipeline and texture switching at 1280x1024")
     mode.add_argument("--particles", action="store_true", help="Sweep additive strip groups at 1280x1024")
@@ -86,6 +114,11 @@ def main():
                 adb("push", str(library), remote + "/libneo98.so")
                 adb("push", str(path / "renderbench"), remote + "/renderbench")
                 adb("shell", "chmod", "700", remote + "/renderbench")
+                if args.pipeline:
+                    output = path / f"trial{i}"
+                    output.mkdir()
+                    pipeline_trial(remote, output)
+                    continue
                 with (path / f"trial{i}.txt").open("xb") as stream:
                     stream.write(adb("shell", "dumpsys thermalservice | grep 'Thermal Status' || true"))
                     stream.flush()

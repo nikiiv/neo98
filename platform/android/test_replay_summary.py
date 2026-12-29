@@ -4,7 +4,7 @@ import tempfile
 from pathlib import Path
 
 from combat_summary import texture_counts
-from replay_summary import intervals, report
+from replay_summary import first_gap_max, intervals, report
 
 
 class ReplayTest(unittest.TestCase):
@@ -24,6 +24,33 @@ class ReplayTest(unittest.TestCase):
         self.assertEqual(b[2]["repeats"], 2)
         self.assertEqual(b[3]["draw"], 100)
         self.assertFalse(c[3])
+
+    def test_pipeline_totals(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)
+            lines, _ = self._capture(path)
+            log = lines[:2]
+            for i, line in enumerate(lines[2:], 1):
+                log.extend([f"pipeline loaded=32 created={i} valid={i} hits=1 create_ns={i * 50} load_ns=12", line])
+            (path / "guest.log").write_text("\n".join(log))
+            pipeline = report(path, 1, 3)["pipeline"]
+            self.assertEqual(pipeline["first"]["create_ns"], 50)
+            self.assertEqual(pipeline["window"]["create_ns"], 100)
+            self.assertEqual(pipeline["total"]["created"], 3)
+            for bad in ("", log[4].replace("hits=1", "hits=3"), log[4].replace("loaded=32", "loaded=0"),
+                        log[4].replace("create_ns=100", "create_ns=20"), log[4] + "\n" + log[4]):
+                log[4] = bad
+                with self.assertRaisesRegex(ValueError, "pipeline"):
+                    intervals("\n".join(log), 3)
+
+    def test_first_gap(self):
+        times = {990000000, 1040000000, 1130000000, 1200000000, 2050000000}
+        dumps = [{"t": .9, "stamps": set()}, {"t": 1.5, "stamps": {1040000000, 1130000000}},
+                 {"t": 2.1, "stamps": times}]
+        self.assertEqual(first_gap_max(dumps, times, 1, 2), 90)
+        dumps[-1]["stamps"] = {2050000000}
+        with self.assertRaisesRegex(ValueError, "Nonoverlapping"):
+            first_gap_max(dumps, times, 1, 2)
 
     def test_topology_attribution(self):
         a, b, c = intervals(self.log, 3)

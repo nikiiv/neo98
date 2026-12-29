@@ -489,3 +489,42 @@ python3 -B platform/android/fex_bench.py "$lib" s9fex34 --limit 64
 This runs x86 code through the app library under the device shell.
 It checks both results and translation activity. No guest drive or
 renderer participates. Keep these numbers separate from APK results.
+
+## EXP-035
+
+For an idle ARM64 target set ANDROID_SERIAL and run the paired
+offscreen workload against the exact AGP unstripped library. Supply a
+new output label each time. The S9 manual equivalent used a different
+file per pair with two successive invocations of renderbench pipeline.
+
+```sh
+v=Debug/5e71w3a5
+lib=build/android/app/intermediates/cxx/$v/obj/arm64-v8a/libneo98.so
+python3 -B platform/android/renderer_bench.py "$lib" cache35trial --pipeline
+```
+
+For S9 replays use the EXP-033 isolated Explorer lab and the matching
+probe APK/layout. Keep trace=measure and FEX maxinst 300. Seed the
+cache by loading 2 then 9 and pausing. The probe checks for
+files/state-lab/cold-pipelines at process start. Create this empty
+marker via run-as for C and move it aside for W before selecting Load.
+Verify loaded=0 for C and loaded>0 for W. Follow the EXP-035 order.
+With the menu closed, an occupied slot and an empty output directory
+for the next trial, run from the worktree root.
+
+```sh
+adb shell -T sh -s "$slot" 35 <platform/android/replay_capture.sh >"$d/raw"
+pid=$(head -1 "$d/raw" | cut -d= -f2)
+adb logcat -v monotonic -v usec -d --pid="$pid" -s Neo98:I >"$d/guest.log"
+python3 -B platform/android/replay_summary.py --launch-mode desktop --first-gap --start 5 --end 9 "$d"
+```
+
+Require the correct active snapshot ID and unchanged EXP-033 hashes.
+Also evaluate 14–16 and 4–19. The pipeline section gives first report
+totals, cumulative totals through end and the difference since start.
+Use hits only with valid feedback. first_max_ms is the largest full
+SurfaceFlinger gap between rebuild and report 1. It excludes time
+before first presentation. Never count layer updates as unique images.
+The Vulkan header-only host test builds with a C++20 compiler and
+Vulkan include path. Run it in a writable scratch directory with
+address and undefined behavior sanitizers enabled.

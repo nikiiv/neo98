@@ -64,3 +64,5 @@ Commit only procedures, analysis and aggregate data.
 * [EXP-033 Explorer snapshot setup and upstream merge](experiments/EXP-033.md)
 
 * [EXP-034 FEX translation size and compilation cost](experiments/EXP-034.md)
+
+* [EXP-035 Vulkan pipeline cache persistence](experiments/EXP-035.md)

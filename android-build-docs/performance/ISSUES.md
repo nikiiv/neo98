@@ -688,6 +688,11 @@ Light maps off still misses the target. Compare the same snapshot at
 6–9 seconds for future profiling. The later explosion has substantially
 different work counts from the previous direct-launch control.
 
+EXP-035 found no driver pipeline creation at 6–9 s in any of 12
+Explorer restores. Despite faster first use, the warm 5–9 s guest
+rate remained 49.02/s with light maps and 54.29/s without them.
+The cost of switching already created pipelines remains in scope.
+
 ## PISSUE-066 · High · PASSED · JIT timer double counting
 
 Reproduce on EXP-034 timed/jit.apk, slot 2, 300. Compare the sum
@@ -725,3 +730,20 @@ Suspect focus or dialog timing across the display-mode switch. No
 evidence of a FEX-specific failure. Closing My Computer and retrying
 from desktop worked. Verify the dialog visually before confirming.
 Investigate separately in a shell/input pass.
+
+## PISSUE-068 · Medium · PASSED · Corrupt Vulkan header can load an invalid enum
+
+EXP-035, initial cache reader on 5576626 plus changes. Set the high
+byte at offset 7 in a valid Vulkan version-one header to 255. Expect
+a cache miss without a typed read. The first implementation copied
+untrusted bytes into a Vulkan struct and compared its enum. Clang
+UBSan reported an invalid load of 4278190081 at vulkan_cache.h:37.
+A corrupt private file could hit this before checksum verification.
+
+Compare the serialized header against a known-good header using
+memcmp with a compile-time size check. Added the exact reproducer to
+platform/android/test_vulkan_cache.cpp. Rechecked with ASan and
+UBSan and -fno-sanitize-recover=all, including file truncation, changed
+device, driver or UUID, length errors, version errors, checksum errors
+and preservation of a previously valid file. PASSED. No change to
+serialized files or Vulkan commands.

@@ -9,6 +9,15 @@ namespace HostVulkan
 // Vulkan provider for Direct3D fixed function, programmable shaders and Glide.
 // Driver capabilities reflect the provider and optional runtime compiler.
 Gpu::Backend *Install();
+// The first installation selects the process-wide cache. Only use a
+// host-private path. Call SavePipelineCache on the renderer owner thread.
+Gpu::Backend *InstallWithCache(const char *path, bool measure);
+struct PipelineStatistics
+{
+    unsigned long long loaded, created, valid, hits, create_ns, load_ns;
+};
+PipelineStatistics PipelineCounters();
+unsigned long long SavePipelineCache();
 #ifdef __ANDROID__
 bool AttachAndroid(ANativeWindow *window);
 struct Statistics

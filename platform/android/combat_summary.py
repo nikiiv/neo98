@@ -53,10 +53,7 @@ def pacing(times, windows=None):
                 over_budget=sum(t > 1000 / 60 + .1 for t in gaps))
 
 
-def summarize(path, *, include_times=False, window=None):
-    log = (path / "guest.log").read_text()
-    if "cpu=FEX" not in log or "gpu=Vulkan:" not in log:
-        raise ValueError("Backend evidence missing")
+def read_dumps(path):
     dumps = []
     times = set()
     for line in (path / "raw").read_text().splitlines():
@@ -80,6 +77,14 @@ def summarize(path, *, include_times=False, window=None):
             dumps[-1]["threads"][tid] = (name[1:], int(fields[11]) + int(fields[12]))
     if not dumps:
         raise ValueError("No uptime samples")
+    return dumps, times
+
+
+def summarize(path, *, include_times=False, window=None):
+    log = (path / "guest.log").read_text()
+    if "cpu=FEX" not in log or "gpu=Vulkan:" not in log:
+        raise ValueError("Backend evidence missing")
+    dumps, times = read_dumps(path)
     if window is None:
         start = dumps[0]["t"] + 2
         end = start + 30

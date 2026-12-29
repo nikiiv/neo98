@@ -6,6 +6,8 @@
 #include "../platform/android/texture_trace.h"
 #endif
 #include "host_vulkan.h"
+#include "vulkan_cache.h"
+#include <chrono>
 #include "../src/render_profile.h"
 #include "host_surface_pixels.h"
 #include "vulkan_fixed.h"
@@ -99,6 +101,11 @@ class Vulkan final : public Gpu::Backend
     VkRenderPass pass = VK_NULL_HANDLE;
     VkFramebuffer framebuffer = VK_NULL_HANDLE;
     VkPipelineCache pipeline_cache = VK_NULL_HANDLE;
+    std::string cache_path;
+    bool measure_pipelines = false, feedback = false;
+    PipelineStatistics cache_stats{};
+    unsigned long long saved_pipelines = 0;
+    using CacheClock = std::chrono::steady_clock;
     Image color, depth_image;
     Buffer pixels, depth_pixels;
     struct CachedColor
@@ -1039,8 +1046,23 @@ class Vulkan final : public Gpu::Backend
         info.layout = layout;
         info.renderPass = pass;
         VkPipeline result = VK_NULL_HANDLE;
+        VkPipelineCreationFeedbackEXT creation{};
+        VkPipelineCreationFeedbackCreateInfoEXT request{VK_STRUCTURE_TYPE_PIPELINE_CREATION_FEEDBACK_CREATE_INFO_EXT};
+        request.pPipelineCreationFeedback = &creation;
+        if (feedback) info.pNext = &request;
+        const auto start = measure_pipelines ? CacheClock::now() : CacheClock::time_point{};
         if (!Good(vkCreateGraphicsPipelines(device, pipeline_cache, 1, &info, nullptr, &result), "pipeline"))
             return VK_NULL_HANDLE;
+        if (measure_pipelines)
+        {
+            cache_stats.create_ns += std::chrono::duration_cast<std::chrono::nanoseconds>(CacheClock::now() - start).count();
+            if (creation.flags & VK_PIPELINE_CREATION_FEEDBACK_VALID_BIT_EXT)
+            {
+                ++cache_stats.valid;
+                if (creation.flags & VK_PIPELINE_CREATION_FEEDBACK_APPLICATION_PIPELINE_CACHE_HIT_BIT_EXT)
+                    ++cache_stats.hits;
+            }
+        }
         pipelines.emplace(key, result);
 #ifdef NEO98_TIMINGS
         ++AndroidProfile::pipelines;
@@ -1464,8 +1486,32 @@ class Vulkan final : public Gpu::Backend
                     "descriptors=%llu\n",
                     submitted, draw_count, pipeline_count, texture_uploads, readbacks, descriptor_count);
     }
-    bool Open()
+    PipelineStatistics PipelineCounters() const
     {
+        auto result = cache_stats;
+        result.created = pipeline_count;
+        return result;
+    }
+
+    size_t SavePipelineCache()
+    {
+        if (cache_path.empty() || pipeline_count == saved_pipelines) return 0;
+        size_t size = 0;
+        if (vkGetPipelineCacheData(device, pipeline_cache, &size, nullptr) != VK_SUCCESS ||
+            size <= sizeof(VkPipelineCacheHeaderVersionOne) || size > CacheFile::MaxSize)
+            return 0;
+        CacheFile::Bytes bytes(size);
+        if (vkGetPipelineCacheData(device, pipeline_cache, &size, bytes.data()) != VK_SUCCESS) return 0;
+        bytes.resize(size);
+        if (!CacheFile::Save(cache_path, properties, bytes)) return 0;
+        saved_pipelines = pipeline_count;
+        return size;
+    }
+
+    bool Open(const char *path, bool measure)
+    {
+        if (path) cache_path = path;
+        measure_pipelines = measure;
         VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
         app.pApplicationName = "NEO98";
         app.apiVersion = VK_API_VERSION_1_0;
@@ -1570,6 +1616,8 @@ class Vulkan final : public Gpu::Backend
         presentation_support &= extension(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
         extensions.clear();
         if (presentation_support) extensions.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
+        feedback = measure && extension(VK_EXT_PIPELINE_CREATION_FEEDBACK_EXTENSION_NAME);
+        if (feedback) extensions.push_back(VK_EXT_PIPELINE_CREATION_FEEDBACK_EXTENSION_NAME);
 #ifndef __ANDROID__
         buffer_support &= std::all_of(std::begin(Presentation::Buffers::DeviceExtensions), std::end(Presentation::Buffers::DeviceExtensions), extension);
         foreign_support = buffer_support && extension(VK_EXT_QUEUE_FAMILY_FOREIGN_EXTENSION_NAME);
@@ -1605,9 +1653,24 @@ class Vulkan final : public Gpu::Backend
         VkFenceCreateInfo fi{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
         if (!Good(vkCreateFence(device, &fi, nullptr, &fence), "fence"))
             return false;
-        VkPipelineCacheCreateInfo pci{VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO};
-        if (!Good(vkCreatePipelineCache(device, &pci, nullptr, &pipeline_cache), "pipeline cache"))
-            return false;
+        {
+            const auto start = measure ? CacheClock::now() : CacheClock::time_point{};
+            auto bytes = CacheFile::Load(cache_path, properties);
+            VkPipelineCacheCreateInfo pci{VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO};
+            pci.initialDataSize = bytes.size();
+            pci.pInitialData = bytes.empty() ? nullptr : bytes.data();
+            VkResult status = vkCreatePipelineCache(device, &pci, nullptr, &pipeline_cache);
+            if (status != VK_SUCCESS && !bytes.empty())
+            {
+                pci.initialDataSize = 0;
+                pci.pInitialData = nullptr;
+                status = vkCreatePipelineCache(device, &pci, nullptr, &pipeline_cache);
+            }
+            if (!Good(status, "pipeline cache")) return false;
+            cache_stats.loaded = pci.initialDataSize;
+            if (measure)
+                cache_stats.load_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(CacheClock::now() - start).count();
+        }
         VkShaderModuleCreateInfo si{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
         si.codeSize = sizeof Vulkan_clip_vert;
         si.pCode = Vulkan_clip_vert;
@@ -2807,12 +2870,24 @@ Vulkan *installed = nullptr;
 } // namespace
 Gpu::Backend *Install()
 {
+    return InstallWithCache(nullptr, false);
+}
+PipelineStatistics PipelineCounters()
+{
+    return installed ? installed->PipelineCounters() : PipelineStatistics{};
+}
+unsigned long long SavePipelineCache()
+{
+    return installed ? installed->SavePipelineCache() : 0;
+}
+Gpu::Backend *InstallWithCache(const char *path, bool measure)
+{
     // Register our destructor after the loader/layers initialized their globals.
     // Otherwise RADV's mapping support can shut down before vkUnmapMemory.
-    static std::unique_ptr<Vulkan> backend = []
+    static std::unique_ptr<Vulkan> backend = [path, measure]
     {
         auto value = std::make_unique<Vulkan>();
-        if (!value->Open())
+        if (!value->Open(path, measure))
             value.reset();
         return value;
     }();

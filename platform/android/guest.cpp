@@ -1053,7 +1053,16 @@ struct Guest
         auto &wireless = controls.wireless;
         if (!options.safe_mode) HostDevices::current = &wireless;
         LinuxHost::Session session(int(std::size(args)) - 1, args, options);
-        auto *gpu = HostVulkan::Install();
+        std::string cache = controls.cache_dir;
+        if (!cache.empty()) cache += "/neo98-vulkan.bin";
+#ifdef NEO98_STATE_PROBE
+        if (std::ifstream(lab + "/cold-pipelines")) cache.clear();
+#endif
+        auto *gpu = HostVulkan::InstallWithCache(cache.c_str(), measure);
+        auto save_cache = [&] {
+            auto bytes = HostVulkan::SavePipelineCache();
+            if (measure) __android_log_print(ANDROID_LOG_INFO, "Neo98", "pipeline saved=%llu", bytes);
+        };
         X86::Application::SetGpuBackend(gpu);
         X86::Application::SetRefreshRate(refresh);
         auto blocks = GuestTranslations();
@@ -1184,6 +1193,11 @@ struct Guest
                                 "fex totals compile_ns=%llu clears=%llu invalidations=%llu drops=%llu",
                                 GuestCompileNs(), GuestCacheClears(), AndroidFex::invalidations, AndroidFex::drops);
 #endif
+            auto pipelines = HostVulkan::PipelineCounters();
+            __android_log_print(ANDROID_LOG_INFO, "Neo98",
+                                "pipeline loaded=%llu created=%llu valid=%llu hits=%llu create_ns=%llu load_ns=%llu",
+                                pipelines.loaded, pipelines.created, pipelines.valid, pipelines.hits,
+                                pipelines.create_ns, pipelines.load_ns);
             auto stats = HostVulkan::Counters();
             int width, height, depth;
             User::ScreenMode(width, height, depth);
@@ -1320,6 +1334,7 @@ struct Guest
                 paused = !active;
                 X86::Application::PauseMachine(paused);
                 HostDosVm::Pause(paused);
+                if (paused) save_cache();
                 if (measure) __android_log_print(ANDROID_LOG_INFO, "Neo98", "machine paused=%d", paused);
             }
             audio.Active(active);
@@ -1418,6 +1433,7 @@ struct Guest
             HostDosVm::Pause(false);
         }
         if (measure) report();
+        save_cache();
         Registry::Flush();
         __android_log_print(ANDROID_LOG_INFO, "Neo98", "guest stop status=%u calls=%u windows=%u error=%s",
                             app.Status(), app.ApiCalls(), User::LiveWindows(), app.Error());

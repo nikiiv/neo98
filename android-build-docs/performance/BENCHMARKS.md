@@ -254,3 +254,33 @@ Layer 1% lows use SurfaceFlinger intervals, which may include repeats.
 | 4–19 | 2 on | 64 | 55.65 | 56.57 | 37.24 | 25 | 25 | 0.286 | 200.1 |
 | 4–19 | 9 off | 300 | 56.90 | 57.94 | 38.57 | 25 | 25 | 0.345 | 135.4 |
 | 4–19 | 9 off | 64 | 57.17 | 57.87 | 38.51 | 25 | 25 | 0.250 | 189.0 |
+
+## EXP-035 · S9 driver pipeline reuse
+
+5576626 plus [EXP-035](experiments/EXP-035.md), same APK with and
+without a persisted cache. Medians of three Explorer restores per cell.
+1280×1024, FEX 300. First report measures cumulative driver creation.
+Gap is the median of each run's worst complete first-report layer gap.
+
+| Slot | File | Hits / valid | Create ms | Init ms | Gap ms | Creation through report 19 ms |
+|---|---|---:|---:|---:|---:|---:|
+| 2 on | cold | 7/12 | 99.702 | 0.003 | 91.67 | 103.157 |
+| 2 on | warm | 12/12 | 3.336 | 0.243 | 33.33 | 6.712 |
+| 9 off | cold | 6/9 | 82.889 | 0.004 | 91.67 | 85.718 |
+| 9 off | warm | 9/9 | 2.420 | 0.226 | 41.67 | 5.472 |
+
+| Interval | Slot | File | Guest/s | Layer/s | Layer 1% low | p95 ms | p99 ms |
+|---|---|---|---:|---:|---:|---:|---:|
+| 5–9 | 2 on | cold | 48.23 | 50.00 | 34.29 | 25 | 25 |
+| 5–9 | 2 on | warm | 49.02 | 50.50 | 30.00 | 25 | 25 |
+| 5–9 | 9 off | cold | 53.24 | 54.77 | 36.00 | 25 | 25 |
+| 5–9 | 9 off | warm | 54.29 | 55.63 | 36.00 | 25 | 25 |
+| 4–19 | 2 on | cold | 55.46 | 56.44 | 36.00 | 25 | 25 |
+| 4–19 | 2 on | warm | 55.80 | 56.67 | 36.00 | 25 | 25 |
+| 4–19 | 9 off | cold | 56.79 | 57.57 | 35.97 | 25 | 25 |
+| 4–19 | 9 off | warm | 57.22 | 58.07 | 34.84 | 25 | 25 |
+
+The layer can repeat frames. These are replay rates, with no unique
+image or sustained combat claim. The first second is outside both FPS
+windows. No creation in any 6–9 s window. Light-mapped 5–9 s lows
+varied from 30 to 40 warm and 34.29 to 40 cold.

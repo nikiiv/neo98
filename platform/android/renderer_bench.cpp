@@ -8,7 +8,13 @@
 // Resolve the optional reporter only when linked to the timed variant.
 namespace AndroidProfile { void Report() __attribute__((weak)); }
 // Also link against pre-batching control libraries.
-namespace HostVulkan { unsigned long long MergedDraws() __attribute__((weak)); }
+namespace HostVulkan
+{
+unsigned long long MergedDraws() __attribute__((weak));
+Gpu::Backend *InstallWithCache(const char *, bool) __attribute__((weak));
+PipelineStatistics PipelineCounters() __attribute__((weak));
+unsigned long long SavePipelineCache() __attribute__((weak));
+}
 #endif
 #include <chrono>
 #include <cstdio>
@@ -251,6 +257,20 @@ int main(int argc, char **argv)
 #ifdef __ANDROID__
     __android_log_set_logger(__android_log_stderr_logger);
 #endif
+    if (argc == 3 && !strcmp(argv[1], "pipeline"))
+    {
+        if (!HostVulkan::InstallWithCache || !HostVulkan::SavePipelineCache || !HostVulkan::PipelineCounters)
+            return 2;
+        auto gpu = HostVulkan::InstallWithCache(argv[2], true);
+        if (!gpu) return 1;
+        Run(*gpu, 1280, 1024, 480, 1, 3, false, true, true, false, false, false,
+            {Layout::None, false, Flyby::Batched});
+        auto info = HostVulkan::PipelineCounters();
+        auto saved = HostVulkan::SavePipelineCache();
+        printf("loaded=%llu created=%llu valid=%llu hits=%llu create_ns=%llu load_ns=%llu saved=%llu\n",
+               info.loaded, info.created, info.valid, info.hits, info.create_ns, info.load_ns, saved);
+        return HostVulkan::SavePipelineCache() ? 1 : 0;
+    }
     auto gpu = HostVulkan::Install();
     if (!gpu) return 1;
     puts(gpu->Name());

@@ -392,9 +392,17 @@ and Java UI changed. See [integration checks](../execution/TRACKER.md#android-in
 for coverage and limits. Next verify the updated APK on the S9 before
 collecting new timing data.
 
-## PERF-036 · IN PROGRESS · Warm FEX execution
+## PERF-036 · PASSED for warm execution · Warm FEX execution
 
 Roadmap 4 on android-perf-fex-execution from 0295642. [EXP-039](experiments/EXP-039.md)
 uses private Explorer slot 2, light maps on and pipeline persistence off.
 Separate generated guest PCs and dispatcher PCs from JIT compilation and host work.
 Preserve scheduling precision and compare ordinary builds for FPS.
+
+Instrumentation 86b32a6 and shared FEX patch 0019. [Measurements](BENCHMARKS.md#exp-039--fex-block-exits).
+Both S9 six-pair batches improved every warm budgeted pair. The AVD
+corroborated the direction. 34 Android host tests and 13 Mac CPU
+scripts passed. Cold and invalidated cases mixed. Six S9 restores per
+build and interval showed 52.29 → 52.53 guest FPS at 6–9 s. The sign
+changed across batches. PISSUE-073 resolved. PISSUE-069 remains open.
+Stop for review. No sustained-combat claim.

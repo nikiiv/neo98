@@ -122,3 +122,13 @@ scalar reference agree across the regression tests. The matched S9
 StarLancer. FPS improvement is small, pacing mixed and the 60 FPS
 gate remains open. See [measurements](experiments/EXP-038.md),
 PISSUE-069 and PISSUE-071 before wider adoption.
+
+## EXP-039 · Retain out-of-line block exits on the step 4 branch
+
+Shared patch 0019 preserves block accounting, flags and resume PCs.
+Six alternating S9 pairs per workload produced lower warm execution
+time in all pairs for the budgeted cases, corroborated on the emulator.
+The unlimited calls case was less consistent and its invalidated
+S9 run was slower. No default cap, SMC, x87, scheduling or cache
+change. The replay does not establish a general FPS improvement.
+Keep the CPU saving and review independently of the 60 FPS gate.

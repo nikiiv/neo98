@@ -326,3 +326,26 @@ All median p95 and p99 layer intervals 25 ms. Conversion −34.7% in
 separate timed 6–9 s trials. Small replay gains with variable draw
 load and mixed tail results. See [EXP-038](experiments/EXP-038.md)
 and PISSUE-069, PISSUE-071. No sustained-combat claim.
+
+## EXP-039 · FEX block exits
+
+0295642 plus the [step 4 patch](experiments/EXP-039.md). S9 Adreno 740
+Explorer slot 2, 1280×1024, Lmaps=1, FEX 300, persistence disabled.
+First six valid plain replays per build and interval, median per metric.
+A1–3 then B1–6 then A4–7, diagnostic batches outside the comparison.
+A7 replaces A1 only at 14–16 and 4–19 s (PISSUE-054). Thermal status
+0 at each capture end. The control builds have identical native runtimes.
+
+| Seconds | Guest FPS A → B | Layer/s A → B | Layer 1% low A → B | Logical draws/frame |
+|---|---|---|---|---|
+| 5–9 | 51.34 → 52.05 | 52.41 → 53.37 | 36.00 → 36.00 | 1,082 → 1,063 |
+| 6–9 | 52.29 → 52.53 | 52.96 → 53.48 | 34.29 → 37.14 | 1,068 → 1,071 |
+| 14–16 | 59.28 → 59.14 | 59.37 → 59.62 | 40.00 → 40.00 | 917 → 940 |
+| 4–19 | 56.78 → 56.88 | 57.52 → 57.74 | 37.86 → 36.62 | 735 → 735 |
+
+All median P95/P99 layer gaps 25 ms. Layer updates can repeat.
+Pooled 1% lows using only within-run gaps were 35.29 → 36.36 at
+6–9 s and 37.35 → 36.75 at 4–19 s. Guest FPS increased by 0.46%
+in the flyby and 0.18% over the combined interval. Changes are small
+relative to run variation. No reliable sustained FPS or pacing win.
+The S9 budgeted warm CPU controls took 38.1% and 40.7% less time.

@@ -2,9 +2,21 @@
 
 ## Current state · android-perf-fex-execution
 
-PERF-036 IN PROGRESS. See [EXP-039](experiments/EXP-039.md). The S9
-started with the EXP-038 plain APK and matching table. Use paired
-builds only. Leave slot 9 and the public installation untouched.
+PERF-036 PASSED for warm CPU workloads. Stop for owner review after
+roadmap step 4. Branch base 0295642, instrumentation 86b32a6 and
+shared FEX patch 0019. [EXP-039](experiments/EXP-039.md) and
+[results](BENCHMARKS.md#exp-039--fex-block-exits). Budgeted warm
+synthetics 33–41% less time. Some cold and invalidation cases were
+slower. No reliable game FPS or pacing gain. Keep the 300 instruction
+limit, 256-block checks and full guest protection.
+
+S9 at handoff PID 2382 paused at the cockpit after slot 2 via Explorer
+(20261229-170741-00), 1280×1024, Lmaps=1, FEX 300, Adreno 740, FPS on,
+pipeline persistence off. Use build/android/perf/state25/exp39/B/cache.apk
+and B/cache.layout together. The final/ rebuild has a different embedded
+revision and layout ID. Verify live state first. The protected public
+and snapshot files matched. Continue to exclude slot 9. If approved,
+try roadmap 7 on its own branch and record PISSUE-069 on every run.
 
 ## Previous state · android-perf-intro
 

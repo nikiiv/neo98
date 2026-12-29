@@ -847,3 +847,11 @@ zero new translations and zero compile time across six pairs per device.
 A1 has nonoverlapping SurfaceFlinger history in the later segment.
 Keep the complete 5–9 and 6–9 s windows. Exclude 14–16 and 4–19 s
 from this run and require replacement coverage before comparison.
+
+### PISSUE-069 · EXP-039 · IN PROGRESS
+
+The six-run flyby layer low increased to 37.14 from 34.29, but the
+combined 4–19 s low slipped from 37.86 to 36.62. Gaps over 26 ms
+increased from 10/5,191 to 14/5,201 in that longer window. No confirmed
+change in missed latches attributable to FEX. P95/P99 stayed at 25 ms.
+The late coverage loss in A1 was replaced by A7 per PISSUE-054.

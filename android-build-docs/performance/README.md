@@ -10,17 +10,17 @@ Commit only procedures, analysis and aggregate data.
 
 ## Optimization roadmap
 
-Status at 7a5b201 on android-perf-intro. Steps 1–6 keep the branch
-numbers. Rows 7–10 carry over the other workstreams. Numbers identify
-topics, not execution order. **Next is 4**, with a separate branch
-and review before continuing. Potential is a hypothesis unless measured.
+Step 4 tested on android-perf-fex-execution from 0295642. Stop for
+review before the next branch. The next suggested experiment is 7.
+Steps 1–6 keep the earlier branch numbers. Potential is a hypothesis
+unless measured.
 
 | # | Focus | Status | Evidence and remaining opportunity |
 |---|---|---|---|
 | 1 | FEX JIT compilation and block size | PASSED for investigation | [EXP-034](experiments/EXP-034.md) · 64 saved 24.9% of replay compilation time but lost on cold synthetic tests and gave no flyby gain. Keep 300. Low sustained potential. |
 | 2 | Vulkan draw preparation and bindings | PASSED | [EXP-036](experiments/EXP-036.md) and [EXP-037](experiments/EXP-037.md) · 63% fewer binding calls in the timed replay. Combined changes raised warm guest FPS from 48.55 to 52.40 and persistence-off FPS from 48.48 to 51.52. |
 | 3 | GPU readback and framebuffer synchronization | PASSED for conversion, IN PROGRESS for synchronization | [EXP-038](experiments/EXP-038.md) · Conversion and retention fell from 1.555 to 1.016 ms. The roughly 4 ms wait overlaps GPU work. Preserve writable locks and measure how much can be hidden. |
-| 4 | FEX translated-code execution | TODO · next | [FEX research](research/FEX.md) · Medium–high potential to investigate. Attribute warm translated CPU time, block dispatch and exits separately from compilation, native callbacks and waits. Earlier budget polling trial gave no meaningful gain. |
+| 4 | FEX translated-code execution | PASSED for warm CPU workloads | [EXP-039](experiments/EXP-039.md) · Out-of-line budget exits reduced warm S9 CPU test times by 33–41% across two batches at a 256-block budget. The game difference was inconclusive. |
 | 5 | Persistent Vulkan pipeline cache | PASSED | [EXP-035](experiments/EXP-035.md) and [Video control](experiments/EXP-037.md) · Repeat-launch pipeline creation in the first report fell from 99.70 to 3.34 ms. No creations during the 6–9 s dip. |
 | 6 | Persistent FEX translations and AOT | DEFERRED | [Adapter audit](research/FEX.md) · Mainly a startup candidate. Guest memory access, relocation and invalidation need validation before a trial. |
 | 7 | Vulkan pipeline switching and advanced batching | IN PROGRESS | [Guarded batching](experiments/EXP-019.md), [strip joins](experiments/EXP-030.md) and [disjoint fans](experiments/EXP-032.md) landed. Measure remaining real switches and compatible runs before expanding batching. Preserve order and blending. |
@@ -28,14 +28,15 @@ and review before continuing. Potential is a hypothesis unless measured.
 | 9 | Android scheduling and frame pacing | IN PROGRESS | [Bounded polling](experiments/EXP-021.md) landed. Investigate missed latches and inconsistent 1% lows in [PISSUE-069](ISSUES.md). High priority for smoothness. |
 | 10 | Native DirectX runtime replacement | DEFERRED | [Intro CPU samples](native-directx/BENCHMARKS.md) attributed 0.23–0.28 ms/frame to translated DDRAW and D3DIM700. [SDK control](native-directx/CONTROL.md) gave no demonstrated advantage. Low priority. |
 
-**Latest S9 comparison** · [EXP-038](BENCHMARKS.md#exp-038--s9-fused-rgb555-conversion)
-used six restores per build, Explorer slot 2 at 1280×1024, light maps on,
-FEX 300 and persistence off. In the 6–9 s flyby guest FPS went from
-52.27 to 52.53. Median layer 1% low went from 40.00 to 37.14 FPS.
+**Latest S9 comparison** · [EXP-039](BENCHMARKS.md#exp-039--fex-block-exits)
+used six valid restores per build and interval, Explorer slot 2 at
+1280×1024, light maps on, FEX 300 and persistence off. Flyby guest
+FPS went from 52.29 to 52.53 at 6–9 s. Median layer 1% low went
+from 34.29 to 37.14 FPS, but fell from 37.86 to 36.62 over 4–19 s.
 Layer events can repeat. The 19.04 ms guest interval leaves about
 2.37 ms to recover for 60 FPS. Separate experiments have different
-controls and their gains cannot be added. The installer merge has no
-new S9 results. Sustained combat and thermal acceptance remain open.
+controls and their gains cannot be added. Sustained combat and
+thermal acceptance remain open.
 
 ## Experiment index
 
@@ -103,3 +104,5 @@ new S9 results. Sustained combat and thermal acceptance remain open.
 * [EXP-037 Descriptor preparation and the cache-disabled comparison](experiments/EXP-037.md)
 
 * [EXP-038 Vulkan framebuffer conversion and retained colors](experiments/EXP-038.md)
+
+* [EXP-039 FEX execution and block exits](experiments/EXP-039.md)

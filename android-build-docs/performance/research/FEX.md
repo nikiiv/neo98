@@ -72,3 +72,26 @@ would move 48.51 to about 49.52 guest/s at identical work, before
 paying for lookup or relocation. This bound only concerns compilation
 during the flyby. It says nothing about improving translated execution
 itself or reducing cold startup time.
+
+## EXP-039 · Budget checks in generated code
+
+The 32-bit guest multiblock counts every real guest block head. FEX
+uses a dedicated ARM64 register and tests its sign after decrementing
+without setting flags. In patch 0002 the common case took a TBZ to
+skip a copy of the complete exit sequence at every head. Patch 0019
+uses TBNZ to reach an out-of-line exit on exhaustion. No changes to
+the adapter's returned count, pending stop checks or clock polling.
+Each cold entry selects a constant guest RIP. Because the spill
+allocation is per translation, all heads can share one ResetStack
+and the existing dispatcher stop handler. The store of RIP precedes
+the stack reset, which only adjusts host SP and may use TMP1.
+
+A bit-test branch can exceed 32 KiB. Use tbnz_OrRestart and
+BindOrRestart so FEX widens the branch and re-emits the translation.
+Discard offsets from the previous attempt. Verify with a forced
+large synthetic translation ending in a write-protected guest store.
+See [EXP-039](../experiments/EXP-039.md). No persistent translations
+or changes to executable page policy. The budget benchmark recompiles
+many more overlapping entry points than the game. It is intentionally
+sensitive to instruction footprint. No hardware I-cache miss metric
+was collected, so the exact cause of the synthetic gain remains open.

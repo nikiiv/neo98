@@ -1,0 +1,92 @@
+NEO98: let the common block-budget path fall through and share one exit per translation.
+
+--- a/FEXCore/Source/Interface/Core/JIT/JIT.cpp
++++ b/FEXCore/Source/Interface/Core/JIT/JIT.cpp
+@@ -835,24 +835,23 @@
+ // the spill slots of the region go, and the dispatcher's exit spills the
+ // static registers as at any block boundary.
+-void Arm64JITCore::EmitNEO98Budget(uint64_t GuestRIP) {
+-  ARMEmitter::ForwardLabel l_BudgetLeft;
+-  sub(ARMEmitter::Size::i32Bit, BUDGET.R(), BUDGET.R(), 1);
+-  (void)tbz(BUDGET.R(), 31, &l_BudgetLeft);
+-  if (SpillSlots) {
+-    const auto TotalSpillSlotsSize = SpillSlots * MaxSpillSlotSize;
+-    if (ARMEmitter::IsImmAddSub(TotalSpillSlotsSize)) {
+-      add(ARMEmitter::Size::i64Bit, ARMEmitter::Reg::rsp, ARMEmitter::Reg::rsp, TotalSpillSlotsSize);
+-    } else {
+-      LoadConstant(ARMEmitter::Size::i64Bit, TMP1, TotalSpillSlotsSize);
+-      add(ARMEmitter::Size::i64Bit, ARMEmitter::XReg::rsp, ARMEmitter::XReg::rsp, TMP1, ARMEmitter::ExtendedType::LSL_64, 0);
+-    }
+-  }
+-  LoadConstant(ARMEmitter::Size::i64Bit, TMP2.R(), GuestRIP);
+-  str(TMP2, STATE_PTR(CpuStateFrame, State.rip));
+-  LoadConstant(ARMEmitter::Size::i32Bit, TMP2.R(), 1);
+-  strb(TMP2.W(), STATE_PTR(CpuStateFrame, State.NEO98Exit));
+-  ldr(TMP2, STATE, offsetof(FEXCore::Core::CpuStateFrame, Pointers.ThreadStopHandlerSpillSRA));
+-  br(TMP2);
+-  (void)Bind(&l_BudgetLeft);
++void Arm64JITCore::EmitNEO98BudgetExits() {
++  // The stack allocation is shared by all heads in this translation.
++  // Only the address to resume differs. Keep the cold code out of line.
++  ARMEmitter::BackwardLabel Restore {};
++  for (auto& Exit : PendingBudgetExits) {
++    BindOrRestart(&Exit.Label);
++    LoadConstant(ARMEmitter::Size::i64Bit, TMP2.R(), Exit.GuestRIP);
++    if (Restore.Location) {
++      b_OrRestart(&Restore);
++      continue;
++    }
++    (void)Bind(&Restore);
++    str(TMP2, STATE_PTR(CpuStateFrame, State.rip));
++    LoadConstant(ARMEmitter::Size::i32Bit, TMP2.R(), 1);
++    strb(TMP2.W(), STATE_PTR(CpuStateFrame, State.NEO98Exit));
++    ResetStack();
++    ldr(TMP2, STATE, offsetof(FEXCore::Core::CpuStateFrame, Pointers.ThreadStopHandlerSpillSRA));
++    br(TMP2);
++  }
+ }
+
+@@ -954,4 +953,9 @@
+   CallReturnTargets.clear();
+   PendingJumpThunks.clear();
++  PendingBudgetExits.clear();
++  // A distant bit test can restart emission with long branches. Discard
++  // stale host offsets before recording the new signal recovery table.
++  DebugData->GuestOpcodes.clear();
++  DebugData->Subblocks.clear();
+   JumpTargets.resize(IR->GetHeader()->BlockCount, {});
+   Relocations.resize(PrevNumAllocations, FEXCore::CPU::Relocation::Default()); // Discard any relocations generated from a previous attempt
+@@ -1064,5 +1068,7 @@
+       BindOrRestart(Target);
+       if (GuestMemBaseActive && BlockIROp->NEO98GuestHead) {
+-        EmitNEO98Budget(Entry + BlockIROp->GuestEntryOffset);
++        PendingBudgetExits.push_back({Entry + BlockIROp->GuestEntryOffset, {}});
++        sub(ARMEmitter::Size::i32Bit, BUDGET.R(), BUDGET.R(), 1);
++        tbnz_OrRestart(BUDGET.R(), 31, &PendingBudgetExits.back().Label);
+       }
+     }
+@@ -1096,4 +1102,6 @@
+   }
+   PendingTargetLabel = nullptr;
++
++  EmitNEO98BudgetExits();
+
+   ARMEmitter::ForwardLabel l_ExitLink;
+--- a/FEXCore/Source/Interface/Core/JIT/JITClass.h
++++ b/FEXCore/Source/Interface/Core/JIT/JITClass.h
+@@ -110,4 +110,9 @@
+   };
+   fextl::vector<PendingJumpThunk> PendingJumpThunks;
++  struct BudgetExit {
++    uint64_t GuestRIP;
++    ARMEmitter::ForwardLabel Label;
++  };
++  fextl::vector<BudgetExit> PendingBudgetExits;
+
+   Utils::PoolBufferWithTimedRetirement<uint8_t*, 5000, 500> TempCodeBufferAllocator;
+@@ -691,4 +696,4 @@
+   void EmitSuspendInterruptCheck();
+
+-  void EmitNEO98Budget(uint64_t GuestRIP);
++  void EmitNEO98BudgetExits();
+   void EmitEntryPoint(ARMEmitter::BackwardLabel& HeaderLabel, bool CheckTF, uint64_t GuestRIP);

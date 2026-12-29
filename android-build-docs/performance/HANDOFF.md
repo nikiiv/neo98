@@ -4,7 +4,10 @@
 
 Stop for owner review after roadmap step 2. Branch from f98ed16,
 b84b886 binding reuse, 483245a descriptor key storage, then Video
-preference. Local only. [EXP-037](experiments/EXP-037.md) includes
+preference. Local only. At the 19:02 follow-up the owner had restored slot 2
+with persistence off. PID 19819 loaded zero bytes. Left the session
+untouched. The enabled state below describes the earlier handoff.
+[EXP-037](experiments/EXP-037.md) includes
 the APK digest and full comparison. S9 PID 17617 paused in slot 2,
 Explorer, 1280×1024, Lmaps=1, FEX 300. The default **Video →
 Persistent Vulkan pipeline cache** is enabled again. No marker.

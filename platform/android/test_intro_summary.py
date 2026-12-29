@@ -60,6 +60,10 @@ class IntroTest(unittest.TestCase):
                     details(self.path, 47, stats)
             else:
                 self.assertIn("posts=51.00/s guest=49.00/s", details(self.path, 47, stats))
+                log.write_text(header + "".join(
+                    f"{t}.100 sample ms=1000 displayed=51 frames={rate*t} draws={490*t} "
+                    f"merged={980*t} readbacks={49*t} mode=1280x1024x16\n" for t in range(10, 59)))
+                self.assertIn("draws=10.0/frame logical=30.0/frame", details(self.path, 47, stats))
 
     def test_overlay_rounding(self):
         self.history(65000)

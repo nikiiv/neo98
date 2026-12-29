@@ -36,6 +36,7 @@ inline Timer draw, vertices, bindings, wait, submit, download, convert, retain, 
 inline Counter accepted, textured, indexed, blend, primitives, small, pipeline_changes,
                descriptor_changes, uploads, pipelines, descriptors, texture_changes, passes,
                flips, locks, syncs, transformed, depth, api_exits;
+inline Counter lists, fans, strips, points, lines, line_strips, same_bindings;
 inline Counter distinct_posts, replaced, repeats;
 inline Timer decode, restore, stage_copy;
 inline Counter full_clears, restored, budget_exits, gate_calls;
@@ -82,6 +83,10 @@ inline void Report()
     report("pacing", pacing);
     __android_log_print(ANDROID_LOG_INFO, "Neo98", "snapshot distinct=%lu repeats=%lu replaced=%lu",
                         distinct_posts.exchange(0), repeats.exchange(0), replaced.exchange(0));
+    __android_log_print(ANDROID_LOG_INFO, "Neo98",
+        "topology lists=%lu fans=%lu strips=%lu points=%lu lines=%lu line_strips=%lu same_bindings=%lu",
+        lists.exchange(0), fans.exchange(0), strips.exchange(0), points.exchange(0),
+        lines.exchange(0), line_strips.exchange(0), same_bindings.exchange(0));
     report("draw", draw);
     report("vertices", vertices);
     report("bindings", bindings);

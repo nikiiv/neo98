@@ -7,6 +7,8 @@
 #include <android/log.h>
 // Resolve the optional reporter only when linked to the timed variant.
 namespace AndroidProfile { void Report() __attribute__((weak)); }
+// Also link against pre-batching control libraries.
+namespace HostVulkan { unsigned long long MergedDraws() __attribute__((weak)); }
 #endif
 #include <chrono>
 #include <cstdio>
@@ -20,7 +22,8 @@ using Clock = std::chrono::steady_clock;
 struct Vertex { float x, y, z, rhw; unsigned color; float u, v; };
 
 void Run(Gpu::Backend &gpu, int w, int h, int calls, int group, int area, bool mixed = false,
-         bool writable = false, bool clear_first = false, bool packet = false, bool compact = false)
+         bool writable = false, bool clear_first = false, bool packet = false, bool compact = false,
+         bool dense = false)
 {
     std::vector<unsigned short> image(size_t(w) * h);
     Gpu::Surface target;
@@ -69,7 +72,9 @@ void Run(Gpu::Backend &gpu, int w, int h, int calls, int group, int area, bool m
     std::vector<Vertex> source(packet ? calls * 9 : 0), scratch(source.size());
     std::vector<double> samples;
     unsigned checksum = 0;
+    auto merged = [] { return HostVulkan::MergedDraws ? HostVulkan::MergedDraws() : 0ull; };
     auto initial = HostVulkan::Counters();
+    auto initial_merged = merged();
     for (int frame = -15; frame < 60; ++frame)
     {
         if (frame == 0)
@@ -78,6 +83,7 @@ void Run(Gpu::Backend &gpu, int w, int h, int calls, int group, int area, bool m
             if (AndroidProfile::Report) AndroidProfile::Report();
 #endif
             initial = HostVulkan::Counters();
+            initial_merged = merged();
         }
         auto start = Clock::now();
         bool begun = clear_first ? gpu.BeginColorClear(target, nullptr) : gpu.Begin(target, nullptr);
@@ -112,7 +118,23 @@ void Run(Gpu::Backend &gpu, int w, int h, int calls, int group, int area, bool m
                 draw.index_count = i == 0 ? 3 : 0;
                 draw.indices = i == 0 ? order : nullptr;
             }
+            // EXP-019. Fixed star field, then small fans with increasing
+            // blend pressure. Periodic indexed draws interrupt compatible runs.
+            const Vertex fan[] = {geometry[0], geometry[1], geometry[5], geometry[2]};
             draw.vertices = reinterpret_cast<const unsigned char *>(geometry);
+            if (dense)
+            {
+                const bool line = i < 165;
+                const bool star = i < 219;
+                const bool indexed = !star && i % 127 == 0;
+                state.render[27] = i >= 268;
+                draw.primitive = line ? Gpu::LineList : star ? Gpu::PointList : Gpu::TriangleFan;
+                draw.primitive_count = 1 + (!star && !indexed && (i * 13) % 25 < 12);
+                draw.vertex_count = line ? 2 : star ? 1 : draw.primitive_count + 2;
+                draw.indices = indexed ? order : nullptr;
+                draw.index_count = indexed ? 3 : 0;
+                draw.vertices = reinterpret_cast<const unsigned char *>(fan);
+            }
             if (packet)
             {
                 const unsigned count = draw.vertex_count;
@@ -134,7 +156,8 @@ void Run(Gpu::Backend &gpu, int w, int h, int calls, int group, int area, bool m
             samples.push_back(std::chrono::duration<double, std::milli>(Clock::now() - start).count());
     }
     auto final = HostVulkan::Counters();
-    if (final.draws - initial.draws != samples.size() * calls ||
+    auto commands = final.draws - initial.draws;
+    if (!commands || commands + (merged() - initial_merged) != samples.size() * calls ||
         final.readbacks - initial.readbacks != samples.size()) std::abort();
     unsigned changed = 0;
     for (auto pixel : image)
@@ -144,8 +167,8 @@ void Run(Gpu::Backend &gpu, int w, int h, int calls, int group, int area, bool m
     }
     if (changed < 128) std::abort();
     std::sort(samples.begin(), samples.end());
-    printf("width=%d height=%d calls=%d group=%d side=%d median=%.3f p95=%.3f pixels=%u checksum=%08x\n",
-           w, h, calls, group, area, (samples[29] + samples[30]) / 2, samples[56], changed, checksum);
+    printf("width=%d height=%d calls=%d group=%d side=%d median=%.3f p95=%.3f pixels=%u checksum=%08x commands=%llu\n",
+           w, h, calls, group, area, (samples[29] + samples[30]) / 2, samples[56], changed, checksum, commands / samples.size());
     fflush(stdout);
 #ifdef __ANDROID__
     if (AndroidProfile::Report) AndroidProfile::Report();
@@ -165,16 +188,24 @@ int main(int argc, char **argv)
     puts(gpu->Name());
     const bool target_only = argc > 1 && !strcmp(argv[argc - 1], "--1280");
     if (target_only) --argc;
+    bool dense = argc == 2 && !strcmp(argv[1], "dense");
     bool compact = argc == 2 && !strcmp(argv[1], "compact");
     bool packet = compact || (argc == 2 && !strcmp(argv[1], "prefix"));
     bool clear_first = packet || (argc == 2 && !strcmp(argv[1], "clear"));
     bool writable = clear_first || (argc == 2 && !strcmp(argv[1], "writable"));
     bool mixed = writable || (argc == 2 && !strcmp(argv[1], "mixed"));
-    if (argc != 1 && !mixed) return 2;
+    if (argc != 1 && !mixed && !dense) return 2;
     for (int width : {640, 800, 1024, 1280})
     {
         if (target_only && width != 1280) continue;
         int height = width == 1280 ? 1024 : width * 3 / 4;
+        if (dense)
+        {
+            for (int calls : {550, 850, 1250, 2000})
+                for (int side : {24, 96})
+                    Run(*gpu, width, height, calls, 64, side, false, true, true, false, false, true);
+            continue;
+        }
         if (mixed)
         {
             for (int calls : {568, 820, 1300})

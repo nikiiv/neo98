@@ -77,3 +77,7 @@ after launch. FPS overlay preference unchanged. Windows shortcut tests
 are the priority. Use --overlay to check for sub-50 readings and retain
 direct tests separately. Three normal returns to Explorer. PISSUE-018
 and combat acceptance remain open.
+
+PERF-013 in progress. See [EXP-019](experiments/EXP-019.md).
+S9 desktop control APK deadline18.apk, selector desktop. No change to
+game settings or original installation. Keep combat and intro separate.

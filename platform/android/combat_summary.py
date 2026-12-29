@@ -85,6 +85,12 @@ def summarize(path):
     if out["frames"] <= 0 or out["draws"] <= 0:
         raise ValueError("Inactive guest")
     out["per_frame"] = {k:out[k]/out["frames"] for k in ("draws","readbacks","submits")}
+    # Keep draws comparable to older logs (actual Vulkan commands). Use
+    # logical draws to match workload even with timing probes compiled out.
+    if all("merged" in row for _, row in rows):
+        out["merged"] = (int(rows[-1][1]["merged"]) - int(rows[0][1]["merged"])) / duration
+        out["per_frame"]["merged"] = out["merged"] / out["frames"]
+    out["per_frame"]["logical"] = (out["draws"] + out.get("merged", 0)) / out["frames"]
     return out
 
 

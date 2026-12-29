@@ -336,3 +336,42 @@ PISSUE-018 still applies to Android presentation.
 pending display deadline. Guest median 57.29/s and layer 57.19/s.
 All three SDK-independent Microsoft runtime trials exited the game
 back to Windows. Remaining frame pacing work is tracked in PISSUE-018.
+
+## PISSUE-034 · IN PROGRESS · High · Dense combat drops into the low 40s
+
+S9, 1280×1024, Explorer → StarLancer → Instant Action. Fly and fire
+with multiple ships in view. User sees low 40s against a 59+ unique
+FPS goal. Older B1280-2a also slows with more draws. Suspect command
+cost, fill and/or guest work. Association does not establish cause.
+See [EXP-019](experiments/EXP-019.md) for reproduction and controls.
+
+## PISSUE-035 · FAILED first prototype · High · Restart fan corruption
+
+EXP-019. Run 240 frames of D16M.EXE still hal 16 1280x1024 on
+API 36 ARM64 AVD Apple M2 Max with batch19.apk. Compare M19 and M19r
+with M8 in dxlayout. Expected same floor pixels. Both show a dark
+triangular region on the lower right, 18,084 changed pixels including
+timing digits. Suspect fan restart emulation or index handling. Reject
+this version even though it ends normally. Isolate with explicit triangles.
+
+PISSUE-035 · PASSED with explicit triangle expansion. M19l vs M8
+changes only 113 timing pixels in x37..108 y779..786. Same test and
+emulator, 27,840 emitted, 39,360 merged, 240 readbacks. No restart
+feature needed. The failure is isolated to the discarded implementation,
+not proven to be a driver defect.
+
+## PISSUE-036 · IN PROGRESS · Low · Multi-stage interpolation
+
+With list19, compare still hal via the AVD DEMO3D.EXE 640×480×32
+to deadline18 below the FPS region. Expect identical static geometry.
+Seven pixels at x13..66, y1154..1272 differ by ≤7 channel values after
+scaling. The suite passes its original thresholds. A cyclic permutation
+of each triangle (cycle19) yields the same differences. Keeping the
+original fan topology for multiple texture stages (simple19) restores
+exact agreement below the text. Likely rounding during interpolated
+multi-stage texture reads, precise driver behavior unknown. Keep that
+path intact and recheck in combat.
+
+PISSUE-036 · PASSED for stage19. At 640×480×32 still hal changes
+only x87..219, y818..832 (text). At 1280×1024×16 only x44..108,
+y779..786. All other still images exact. Rejected the cyclic change.

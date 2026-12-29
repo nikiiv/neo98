@@ -6,7 +6,7 @@ import statistics
 from pathlib import Path
 
 
-def runs(directory, target_only=False):
+def runs(directory, target_only=False, dense=False):
     trials = []
     for path in sorted(directory.glob("trial*.txt")):
         cases = {}
@@ -19,7 +19,11 @@ def runs(directory, target_only=False):
                 raise ValueError(f"{path}: duplicate or blank case {key}")
             cases[key] = row
         sizes = {(1280, 1024)} if target_only else {(640, 480), (800, 600), (1024, 768), (1280, 1024)}
-        if {key[:2] for key in cases} != sizes or len(cases) != 6 * len(sizes):
+        if dense:
+            expected = {(w, h, n, 64, s) for w, h in sizes for n in (550, 850, 1250, 2000) for s in (24, 96)}
+            if cases.keys() != expected:
+                raise ValueError(f"{path}: incomplete dense sweep")
+        elif {key[:2] for key in cases} != sizes or len(cases) != 6 * len(sizes):
             raise ValueError(f"{path}: incomplete sweep")
         trials.append(cases)
     if len(trials) < 3:
@@ -48,6 +52,7 @@ if __name__ == "__main__":
     parser.add_argument("control", type=Path)
     parser.add_argument("variant", type=Path)
     parser.add_argument("--1280", action="store_true", dest="target_only", help="Expect only 1280x1024")
+    parser.add_argument("--dense", action="store_true")
     opts = parser.parse_args()
     print("width height draws group side before_ms after_ms change p95_before_ms p95_after_ms")
-    compare(runs(opts.control, opts.target_only), runs(opts.variant, opts.target_only))
+    compare(runs(opts.control, opts.target_only, opts.dense), runs(opts.variant, opts.target_only, opts.dense))

@@ -131,8 +131,11 @@ def details(path, duration, stats):
     if all("displayed" in values for _, values in rows[1:]):
         count = sum(int(values["displayed"]) for _, values in rows[1:])
         posts = f"posts={count/seconds:.2f}/s "
+    batching = ""
+    if all("merged" in values for _, values in rows):
+        batching = f"logical={(delta('draws') + delta('merged'))/frames:.1f}/frame "
     return (f"{posts}guest={frames/seconds:.2f}/s over {seconds:.3f}s "
-            f"draws={delta('draws')/frames:.1f}/frame reads={delta('readbacks')/frames:.3f}/frame "
+            f"draws={delta('draws')/frames:.1f}/frame {batching}reads={delta('readbacks')/frames:.3f}/frame "
             f"layer p95={stats['p95']:.2f}ms p99={stats['p99']:.2f}ms "
             f"over_budget={stats['over_budget']}/{stats['intervals']}")
 

@@ -28,7 +28,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("library", type=Path, help="AGP intermediates/cxx/.../obj/arm64-v8a/libneo98.so")
     parser.add_argument("label", help="Unused output directory")
+    parser.add_argument("--against", type=Path, help="Second AGP library for alternating paired trials")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--dense", action="store_true", help="Sweep point and triangle fan pressure through 2000 calls")
     mode.add_argument("--mixed", action="store_true", help="Use the measured tiny primitive and blend mix")
     mode.add_argument("--writable", action="store_true", help="Use mixed draws with writable color synchronization")
     mode.add_argument("--clear", action="store_true", help="Use the writable workload with a full-clear hint")
@@ -44,13 +46,18 @@ def main():
         parser.error("Exit the guest before submitting offscreen work")
     folder = OUT / "perf" / args.label
     folder.mkdir(parents=True, exist_ok=False)
-    exe = folder / "renderbench"
-    build(args.library, exe)
+    cases = [(args.library, folder)] if not args.against else [
+        (args.library, folder / "control"), (args.against, folder / "candidate")]
+    for library, path in cases:
+        path.mkdir(exist_ok=True)
+        build(library, path / "renderbench")
     remote = adb("shell", "mktemp -d /data/local/tmp/neo98-bench.XXXXXXXX").decode().strip()
     if not remote.startswith("/data/local/tmp/neo98-bench.") or not remote.rsplit(".", 1)[1].isalnum():
         raise ValueError("Unexpected device scratch location")
     job = "renderbench"
-    if args.prefix:
+    if args.dense:
+        job += " dense"
+    elif args.prefix:
         job += " prefix"
     elif args.compact:
         job += " compact"
@@ -63,14 +70,19 @@ def main():
     if args.target_only:
         job += " --1280"
     try:
-        adb("push", str(args.library), remote + "/libneo98.so")
-        adb("push", str(exe), remote + "/renderbench")
-        adb("shell", "chmod", "700", remote + "/renderbench")
         for i in range(3):
-            with (folder / f"trial{i}.txt").open("xb") as stream:
-                subprocess.run(["adb", "-s", os.environ["ANDROID_SERIAL"], "shell",
-                                "cd " + remote + " && LD_LIBRARY_PATH=. ./" + job],
-                               stdout=stream, stderr=subprocess.STDOUT, timeout=300, check=True)
+            for library, path in (cases if i % 2 == 0 else reversed(cases)):
+                if adb("shell", "pidof " + PACKAGE + " || true").strip():
+                    raise RuntimeError("Guest started during the sweep")
+                adb("push", str(library), remote + "/libneo98.so")
+                adb("push", str(path / "renderbench"), remote + "/renderbench")
+                adb("shell", "chmod", "700", remote + "/renderbench")
+                with (path / f"trial{i}.txt").open("xb") as stream:
+                    stream.write(adb("shell", "dumpsys thermalservice | grep 'Thermal Status' || true"))
+                    stream.flush()
+                    subprocess.run(["adb", "-s", os.environ["ANDROID_SERIAL"], "shell",
+                                    "cd " + remote + " && LD_LIBRARY_PATH=. ./" + job],
+                                   stdout=stream, stderr=subprocess.STDOUT, timeout=300, check=True)
     finally:
         adb("shell", "rm", "-f", remote + "/renderbench", remote + "/libneo98.so")
         adb("shell", "rmdir", remote)

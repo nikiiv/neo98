@@ -633,6 +633,7 @@ class Vulkan final : public Gpu::Backend
         render.renderArea.extent = {unsigned(width), unsigned(height)};
 #ifdef NEO98_TIMINGS
         ++AndroidProfile::passes;
+        prior_pipeline = VK_NULL_HANDLE;
 #endif
         vkCmdBeginRenderPass(command, &render, VK_SUBPASS_CONTENTS_INLINE);
     }
@@ -646,7 +647,6 @@ class Vulkan final : public Gpu::Backend
         if (!Good(vkBeginCommandBuffer(command, &info), "command begin"))
             return false;
 #ifdef NEO98_TIMINGS
-        prior_pipeline = VK_NULL_HANDLE;
         prior_descriptor = VK_NULL_HANDLE;
         prior_texture = nullptr;
         if (stamps)
@@ -2124,6 +2124,16 @@ class Vulkan final : public Gpu::Backend
         }
         VkDeviceSize offset = 0;
 #ifdef NEO98_TIMINGS
+        if (!indexed && !packed && !shader_input && !glide)
+        {
+            if (topology == VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST) ++AndroidProfile::lists;
+            if (topology == VK_PRIMITIVE_TOPOLOGY_TRIANGLE_FAN) ++AndroidProfile::fans;
+            if (topology == VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP) ++AndroidProfile::strips;
+            if (topology == VK_PRIMITIVE_TOPOLOGY_POINT_LIST) ++AndroidProfile::points;
+            if (topology == VK_PRIMITIVE_TOPOLOGY_LINE_LIST) ++AndroidProfile::lines;
+            if (topology == VK_PRIMITIVE_TOPOLOGY_LINE_STRIP) ++AndroidProfile::line_strips;
+            if (prior_pipeline == pipeline && prior_descriptor == set) ++AndroidProfile::same_bindings;
+        }
         if (prior_pipeline != pipeline) ++AndroidProfile::pipeline_changes;
         if (prior_descriptor != set) ++AndroidProfile::descriptor_changes;
         prior_pipeline = pipeline;

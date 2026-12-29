@@ -148,3 +148,42 @@ python3 -B platform/android/intro_summary.py --overlay build/android/perf/DESK17
 python3 -B platform/android/intro_summary.py --overlay --details build/android/perf/FIX17[abc]
 python3 -B platform/android/intro_summary.py --overlay --details build/android/perf/WAKE18[abc]
 ```
+
+## EXP-019 · Compare like workloads
+
+Use combat.py at Instant Action selection on S9 with the Explorer
+desktop, 1280×1024×16 in game, 60 target, FPS enabled. Look at pre.png
+and end.png. Steer and fire per the script. After capture press Esc
+and select Leave, then Quit from the game title and return to Explorer.
+Keep full logcat history for FEX and Adreno verification. Use fresh game
+starts. Record both the whole 30 s layer sample and the subset of complete
+log intervals with 1,150–1,550 input calls per guest update. This range
+surrounds the original 1,250 observation and the busy plateau of C19a.
+Inspect the blend and primitive rates for comparability. Do not select
+by observed FPS or post-batch command count. Report seconds covered.
+
+```sh
+python3 -B platform/android/combat_summary.py build/android/perf/C19b
+python3 -B platform/android/stage_summary.py build/android/perf/C19b --draw-band 1150 1550
+```
+
+The latter requires Profile with -Ptimings. Per-second rows cover the
+entire window. The band affects totals only. Use draws for incoming
+calls in work records, commands for emitted Vulkan draws. The cumulative
+sample fields draws and merged add to the number of logical draws.
+Serial changes posted are a proxy. The panel may still repeat frames.
+
+For offscreen runs, close the guest. Set ANDROID_SERIAL, put adb on
+PATH and retain each library with its AGP configuration/hash/obj/arm64-v8a
+path suffix so the matching compile_commands.json is available.
+
+```sh
+p=build/android/perf
+lib=Debug/685r3o1s/obj/arm64-v8a/libneo98.so
+python3 -B platform/android/renderer_bench.py "$p/control19/$lib" paired19 --against "$p/list19/$lib" --dense --1280
+python3 -B platform/android/renderer_summary.py "$p/paired19/control" "$p/paired19/candidate" --dense --1280
+```
+
+Use a fresh output name for repeats. Three pairs in AB, BA, AB order.
+Each process warms 15 frames and measures 60 per cell including writable
+synchronization. Reject incomplete case sets or different final surfaces.

@@ -180,3 +180,16 @@ Compare child17 and deadline18, both with child reporting enabled.
 [EXP-018 results](experiments/EXP-018.md). Three fresh launches on S9,
 three normal returns to Windows. Nine tests and three Android builds.
 Next correlate unique guest events with SurfaceFlinger and test combat.
+
+## PERF-013 · IN PROGRESS · Dense combat
+
+Parent 4cffa3f. [EXP-019](experiments/EXP-019.md) separates guest
+workload, emitted commands and Android frame delivery at 1280×1024.
+First collect a timed S9 control, then test one isolated change.
+
+PERF-013 calibration PASSED. Parent 4cffa3f. Three Explorer launches,
+C19a–c, sustained 46.52–48.22 guest updates/s in the busy band at
+1,317–1,337 incoming calls. Added topology, paired synthetic comparison
+and workload selection. Eleven Python checks pass. EXP-019 reports
+the failed restart candidate and multi-stage guard. Validate the final
+guard on S9 before selecting runtime changes.

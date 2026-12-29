@@ -32,3 +32,5 @@ Commit only procedures, analysis and aggregate data.
 * [Explorer game scheduling and DX overlay](experiments/EXP-017.md)
 
 * [Idle waits and guest frame deadlines](experiments/EXP-018.md)
+
+* [Dense combat and small Vulkan draws](experiments/EXP-019.md)

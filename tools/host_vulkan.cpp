@@ -2,6 +2,9 @@
 #ifdef NEO98_TIMINGS
 #include "../platform/android/performance.h"
 #endif
+#ifdef NEO98_TEXTURE_TRACE
+#include "../platform/android/texture_trace.h"
+#endif
 #include "host_vulkan.h"
 #include "../src/render_profile.h"
 #include "host_surface_pixels.h"
@@ -189,6 +192,9 @@ class Vulkan final : public Gpu::Backend
             }
         return false;
     }
+#ifdef NEO98_TEXTURE_TRACE
+    AndroidProfile::TextureTrace texture_trace;
+#endif
     bool color_initialized = false;
     bool staging_current = false;
     char name[320] = {};
@@ -470,6 +476,9 @@ class Vulkan final : public Gpu::Backend
                                 "first color read %dx%d bits=%u masks=%x/%x/%x/%x dither=%d",
                                 width, height, target.bit_count, target.r_mask, target.g_mask, target.b_mask,
                                 target.a_mask, int(Dithers(target, dither)));
+#ifdef NEO98_TEXTURE_TRACE
+        texture_trace.Report(readbacks + 1);
+#endif
         AndroidProfile::RecordColorRead();
         AndroidProfile::Scope timingConvert(AndroidProfile::convert);
 #endif
@@ -2026,6 +2035,9 @@ class Vulkan final : public Gpu::Backend
                                : 1;
             converted.push_back(v);
         }
+#ifdef NEO98_TEXTURE_TRACE
+        texture_trace.Observe(draw, state, f, texture_stages, textured, bound, count);
+#endif
         if (state.render[9] == 1 && !programmable_vertex)
         {
             flat_vertices.clear();

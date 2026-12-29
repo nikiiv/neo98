@@ -6,7 +6,7 @@ import re
 import statistics
 from pathlib import Path
 
-from combat_summary import pacing
+from combat_summary import pacing, texture_counts
 
 
 INTRO_SECONDS = 47
@@ -134,6 +134,12 @@ def details(path, duration, stats):
     batching = ""
     if all("merged" in values for _, values in rows):
         batching = f"logical={(delta('draws') + delta('merged'))/frames:.1f}/frame "
+    log = (path / "guest.log").read_text()
+    if "textures read=" in log:
+        trace = texture_counts(log, int(rows[0][1]["readbacks"]), int(rows[-1][1]["readbacks"]))
+        for key in ("dual", "add", "different"):
+            batching += f"{key}={trace[key]/frames:.2f}/frame "
+        batching += f"dual_reads={trace['dual_reads']}/{delta('readbacks')} "
     return (f"{posts}guest={frames/seconds:.2f}/s over {seconds:.3f}s "
             f"draws={delta('draws')/frames:.1f}/frame {batching}reads={delta('readbacks')/frames:.3f}/frame "
             f"layer p95={stats['p95']:.2f}ms p99={stats['p99']:.2f}ms "

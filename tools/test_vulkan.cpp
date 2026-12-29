@@ -584,6 +584,83 @@ static void TestDither(Gpu::Backend &gpu)
         gpu.Release(s.bits, bytes.size() * 4);
     }
 }
+
+// A base texture and light map with independent coordinates must give
+// the same RGB in one draw or two passes. Exercise both ADD and MODULATE.
+static void TestLightMap(Gpu::Backend &gpu)
+{
+    unsigned pixels[64 * 64] = {};
+    Gpu::Surface target;
+    target.bits = reinterpret_cast<unsigned char *>(pixels);
+    target.width = target.height = 64;
+    target.pitch = 256;
+    target.bit_count = 32;
+    target.r_mask = 0xff0000; target.g_mask = 0xff00; target.b_mask = 0xff;
+    unsigned base[] = {0xffff8040, 0xff000000, 0xff000000, 0xff000000};
+    unsigned light[] = {0xff000000, 0xff000000, 0xff000000, 0xff80ff00};
+    Gpu::Surface texture = target;
+    texture.width = texture.height = 2;
+    texture.pitch = 8;
+    texture.a_mask = 0xff000000;
+    texture.bits = reinterpret_cast<unsigned char *>(base);
+    Gpu::Surface map = texture;
+    map.bits = reinterpret_cast<unsigned char *>(light);
+    struct Vertex { float x, y, z, rhw; unsigned color; float u, v, s, t; };
+    struct Case { unsigned op, src, dst, rgb; };
+    for (Case test : {Case{4, 9, 1, 0x808000},  // MODULATE or DESTCOLOR/ZERO
+                      Case{7, 2, 2, 0xffff40}}) // ADD or ONE/ONE
+    for (bool single : {true, false})
+    {
+        Vertex vertices[] = {{4,4,0,1,0xffffffff,.25f,.25f,.75f,.75f},
+                             {60,4,0,1,0xffffffff,.25f,.25f,.75f,.75f},
+                             {4,60,0,1,0xffffffff,.25f,.25f,.75f,.75f}};
+        Gpu::Draw d;
+        d.primitive = Gpu::TriangleFan;
+        d.primitive_count = 1;
+        d.vertex_count = 3;
+        d.fvf = 0x244;
+        d.stride = sizeof(Vertex);
+        d.vertices = reinterpret_cast<unsigned char *>(vertices);
+        Gpu::State state;
+        state.viewport_width = state.viewport_height = 64;
+        state.render[22] = 1;
+        for (unsigned i = 0; i < 2; ++i)
+        {
+            auto *stage = state.stage[i];
+            stage[1] = i == 0 ? 2 : single ? test.op : 1;
+            stage[2] = 2; stage[3] = 1;
+            stage[4] = 2; stage[5] = 2;
+            stage[11] = i;
+            stage[13] = stage[14] = stage[16] = stage[17] = 1;
+        }
+        state.stage[2][1] = 1;
+        assert(gpu.Begin(target, nullptr));
+        gpu.Clear(1, 0xff0000ff, 1, 0, nullptr, 0, state);
+        gpu.SetTexture(0, &texture);
+        gpu.SetTexture(1, single ? &map : nullptr);
+        gpu.Draw(d, state);
+        if (!single)
+        {
+            for (auto &v : vertices) v.u = v.v = .75f;
+            state.render[27] = 1;
+            state.render[19] = test.src;
+            state.render[20] = test.dst;
+            gpu.SetTexture(0, &map);
+            gpu.Draw(d, state);
+        }
+        gpu.End();
+        gpu.Sync(target, false);
+        assert(pixels[16 * 64 + 16] == test.rgb);
+        assert(pixels[62 * 64 + 62] == 0xff);
+    }
+    gpu.SetTexture(0, nullptr);
+    gpu.SetTexture(1, nullptr);
+    gpu.Release(texture.bits, sizeof base);
+    gpu.Release(map.bits, sizeof light);
+    gpu.Release(target.bits, sizeof pixels);
+    puts("VULKAN LIGHT MAP PASS: two UV sets, one and two passes, ADD and MODULATE");
+}
+
 int main()
 {
     Test16(5);
@@ -595,6 +672,7 @@ int main()
         fprintf(stderr, "No Vulkan device is available for this test.\n");
         return 77;
     }
+    TestLightMap(*gpu);
     TestSignedBytesShader(*gpu);
     TestClippedSky(*gpu);
     TestBatches(*gpu);

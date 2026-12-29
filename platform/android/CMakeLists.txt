@@ -80,6 +80,13 @@ if((NEO98_PROFILE OR NEO98_STATE_OPT) AND NEO98_TIMINGS)
     endforeach()
 endif()
 
+if(NEO98_TEXTURE_TRACE)
+    if(NOT NEO98_TIMINGS)
+        message(FATAL_ERROR "Use -PtextureTrace with -Ptimings")
+    endif()
+    target_compile_definitions(renderer PRIVATE NEO98_TEXTURE_TRACE)
+endif()
+
 # One replacement object precedes the static archive in diagnostic builds.
 # Leave the pinned FEX tree and all ordinary builds untouched.
 if(NEO98_PROFILE AND NEO98_TIMINGS AND NEO98_DX_PROBE)

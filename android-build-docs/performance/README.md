@@ -48,3 +48,5 @@ Commit only procedures, analysis and aggregate data.
 * [Reported frame drops and repeatable S9 profiling](experiments/EXP-025.md)
 
 * [ARM64 RGB555 conversion and S9 switchback](experiments/EXP-026.md)
+
+* [Hardware light maps and layered draws on S9](experiments/EXP-027.md)

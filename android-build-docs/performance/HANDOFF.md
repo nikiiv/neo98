@@ -2,8 +2,8 @@
 
 ## Current state · android-perf-intro
 
-[EXP-026](experiments/EXP-026.md) · S9 paused with Machine over
-the cockpit in the optimized state-enabled build. Load latest state
+[EXP-027](experiments/EXP-027.md) · S9 paused with Machine over
+the latest restored ship sequence in EXP-026's optimized state build. Load latest state
 replays the user's marked ten seconds. Both user saves checked by
 hash before and after the batch. Approved Mac backups under ignored
 build/android/perf/state25/private, directory mode 0700. Keep private.
@@ -19,6 +19,13 @@ using the ordinary Debug APK built from the optimized revision.
 That hides the lab and leaves the private state files in place.
 
 PERF-018/019 · PASSED for this replay. See EXP-025 and EXP-026.
+PERF-021 · See [EXP-027](experiments/EXP-027.md) and PISSUE-052–054.
+Do not test Lmaps by editing an INI under a running snapshot.
+Use fresh processes. No change to rendering defaults. Read logs under
+state25/L1–3 for the saved dip and Off1–3, On1–3 for Instant Action.
+The second texture stage is active. Repeated positions are not proof
+of redundant draws. Preserve blend, depth, texture and readback semantics.
+
 PERF-020 · TODO. Separate GPU execution from fence/scheduling
 and quantify redundant state transitions in the 5–10 s interval.
 Use matched work counts and confirm on a separate combat route.

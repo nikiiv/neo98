@@ -532,3 +532,32 @@ PISSUE-050 · PASSED for RGB555. All-channel phase test passed
 on S9, Apple Silicon and emulator. EXP-026 median conversion
 4.65→1.81 ms. Four untimed A/D runs each confirm higher guest
 throughput. PISSUE-040 still lacks a causal scheduling explanation.
+
+## PISSUE-052 · Medium · PASSED for diagnosis
+
+Test the hypothesis that unavailable light mapping forces multiple
+passes during the saved dip. Follow EXP-027. Expected if unsupported
+would be no usable second stage. The S9 handled independent UVs and
+the real replay used hundreds of stage-1 ADD operations per frame.
+Reject missing multitexture capability as the explanation. The game
+also submits repeated geometry with other blends. The specific reason
+and cost for those additional draws are still unknown.
+
+## PISSUE-053 · Medium · PASSED for test isolation
+
+Opening StarLancer's main video options with a private 1280×1024
+INI and accepting a light-map change also rewrote the resolution
+to 640×480. That would silently invalidate the comparison. The menu
+cycles through only 640, 800 and 1024 widths on this installation.
+Set Xres and Yres in the closed game's private layer, start a fresh
+process and check every intro sample. Reject any other render mode.
+See EXP-027. No changes to game or platform resolution support.
+
+## PISSUE-054 · Low · DEFERRED
+
+L1 raw layer samples measured at 93540.23 s and the following poll
+contained one and 68 valid timestamps without a shared stamp.
+Run replay_summary.py --start 1 --end 5 on L1. It correctly rejects
+the early history. Expected overlap at every poll. Possible layer
+startup or refresh switch, cause unconfirmed. L2/L3 quiet histories
+and all three 5–10 s histories pass. Retain the coverage guard.

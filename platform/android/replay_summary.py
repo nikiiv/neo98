@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 import re
 
-from combat_summary import summarize
+from combat_summary import summarize, texture_counts
 
 
 def intervals(log, limit):
@@ -42,8 +42,11 @@ def intervals(log, limit):
 def report(path, start, end):
     if not 1 <= start < end:
         raise ValueError("Skip at least one warmup interval")
-    rows = intervals((path / "guest.log").read_text(), end)[start-1:]
+    log = (path / "guest.log").read_text()
+    rows = intervals(log, end)[start-1:]
     result = summarize(path, window=(rows[0][0], rows[-1][0]))
+    if "textures read=" in log:
+        result["textures"] = texture_counts(log, rows[0][1]["readbacks"], rows[-1][1]["readbacks"])
     work, timers = Counter(), Counter()
     frames = rows[-1][1]["frames"] - rows[0][1]["frames"]
     result["guest_counts"] = []

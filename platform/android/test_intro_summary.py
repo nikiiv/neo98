@@ -65,6 +65,22 @@ class IntroTest(unittest.TestCase):
                     f"merged={980*t} readbacks={49*t} mode=1280x1024x16\n" for t in range(10, 59)))
                 self.assertIn("draws=10.0/frame logical=30.0/frame", details(self.path, 47, stats))
 
+    def test_texture_details(self):
+        self.history(65000)
+        log = self.path / "guest.log"
+        log.write_text("9.100 cpu=FEX gpu=Vulkan: test\n"
+                       "9.800 sample ms=1000 mode=640x480x16\n"
+                       "10.000 button=1 guest=311,181 exclusive=1\n" + "".join(
+            f"{t}.090 textures read={t} draws=8 dual=3 add=2 different=4 repeat_other=0\n"
+            f"{t}.100 sample ms=1000 frames={2*t} draws={8*t} readbacks={t} mode=1280x1024x16\n"
+            for t in range(10, 59)))
+        _, stats = measure(self.path)
+        self.assertIn("dual=1.50/frame add=1.00/frame different=2.00/frame",
+                      details(self.path, 47, stats))
+        log.write_text(log.read_text().replace("textures read=21", "textures read=20"))
+        with self.assertRaisesRegex(ValueError, "repeated texture"):
+            details(self.path, 47, stats)
+
     def test_overlay_rounding(self):
         self.history(65000)
         log = self.path / "guest.log"

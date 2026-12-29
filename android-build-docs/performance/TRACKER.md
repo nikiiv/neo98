@@ -259,3 +259,9 @@ Parent ca3b8c4. [EXP-026](experiments/EXP-026.md) includes controls,
 timings, switchback, 18 Android tests, native tests and remaining risk.
 PERF-020 · TODO. Profile GPU execution versus waits and CPU draw
 state changes before choosing a further optimization.
+
+PERF-021 · PASSED for diagnosis at 7da38eb. [EXP-027](experiments/EXP-027.md)
+traced three restores and isolated the Light Maps setting on cold
+starts. S9 uses two-stage ADD. Three cold runs per setting showed
+no intro improvement from disabling light maps. Both saves checked.
+Optimized build and private configuration restored. Continue PERF-020.

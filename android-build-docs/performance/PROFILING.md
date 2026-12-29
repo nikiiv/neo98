@@ -340,3 +340,22 @@ Use -Ptimings alongside -PstateOpt for matching diagnostics.
 Regenerate the layout for each library. Verify machine, journal
 and metadata hashes before and after the batch. Keep raw captures
 and any approved machine backups private.
+
+## EXP-027
+
+Use EXP-024's state build with both -Ptimings and -PtextureTrace.
+Build a fresh matching layout. This diagnostic hashes small transformed
+fans, keeps local pointers for equality only and logs aggregate counts
+once per Vulkan color download. It perturbs execution. Never use as a
+release benchmark. Start the collector before the press and stream
+logcat with -v monotonic filtered to the new PID and Neo98:I to avoid
+ring-buffer loss. Keep the existing raw SurfaceFlinger history.
+
+For replay, use replay_summary.py --start 5 --end 10. Divide textures
+by the sum of guest_counts. For a fresh game launch use the private
+manual lab with no boot override. Close the game before changing INI.
+Verify the layer file and use intro_summary.py --details with the 47 s
+window. Stage counts cover only complete guest intervals in this window.
+Both parsers require every serial in (first readbacks, last readbacks].
+A bound stage is evidence of a request. The ADD counter additionally
+requires texture and current arguments. It cannot identify art assets.

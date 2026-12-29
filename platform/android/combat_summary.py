@@ -2,11 +2,36 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Summarize combat.py captures. Never infer unique images from layer posts."""
 import argparse
+from collections import Counter
 import json
 import math
 import re
 import statistics
 from pathlib import Path
+
+
+def texture_counts(log, first, last):
+    """Match fixed-function observations by completed color download number."""
+    result = Counter()
+    expected = first + 1
+    for line in log.splitlines():
+        if "textures read=" not in line:
+            continue
+        row = {k: int(v) for k, v in re.findall(r"(\w+)=(\d+)", line)}
+        serial = row.pop("read", None)
+        if serial is None:
+            raise ValueError("Invalid texture trace serial")
+        if first < serial <= last:
+            if serial != expected:
+                raise ValueError("Missing or repeated texture trace")
+            if not {"draws", "dual", "add", "different", "repeat_other"} <= row.keys():
+                raise ValueError("Truncated texture trace")
+            expected += 1
+            result.update(row)
+            result['dual_reads'] += int(row['dual'] > 0)
+    if expected != last + 1 or last <= first:
+        raise ValueError("Incomplete texture trace")
+    return dict(result)
 
 
 def pacing(times, windows=None):

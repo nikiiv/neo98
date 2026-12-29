@@ -160,3 +160,15 @@ switchback. [Results and limitations](experiments/EXP-026.md).
 Median 5–10 s guest rate 41.85→43.73, layer 1% low 19.00→26.70.
 Ten-second guest rate 50.66→51.83, layer low 19.47→28.25.
 No change to the sustained 60 FPS acceptance status.
+
+### [EXP-027](experiments/EXP-027.md) · 7da38eb plus optional texture trace
+
+S9, 1280×1024, median of three per row. Layer averages and lows
+include the 47 s intro transition or the 5–10 s replay interval.
+These workloads differ. No exact pixel uniqueness measurement.
+
+| Workload | Guest/s | Layer/s | Layer 1% low | Vulkan draws/f | Two-stage ADD/f |
+|---|---:|---:|---:|---:|---:|
+| Saved dip, enabled | 42.82 | 44.67 | 24.00 | 599.6 | 267.1 |
+| Cold intro, enabled | 58.81 | 59.70 | 33.46 | 47.8 | 5.81 |
+| Cold intro, disabled | 58.80 | 59.66 | 33.46 | 44.7 | 0.00 |

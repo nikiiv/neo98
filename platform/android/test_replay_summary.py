@@ -3,6 +3,7 @@ import unittest
 import tempfile
 from pathlib import Path
 
+from combat_summary import texture_counts
 from replay_summary import intervals, report
 
 
@@ -44,6 +45,16 @@ class ReplayTest(unittest.TestCase):
             (path / "raw").write_text("\n".join(raw))
             with self.assertRaisesRegex(ValueError, "first layer"):
                 report(path, 1, 3)
+
+    def test_texture_trace_boundaries(self):
+        fields = "dual=1 add=1 different=2 repeat_other=0"
+        log = "\n".join(f"textures read={i} draws={i} {fields}" for i in range(1, 6))
+        self.assertEqual(texture_counts(log, 1, 4), {
+            "draws": 9, "dual": 3, "add": 3, "different": 6, "repeat_other": 0, "dual_reads": 3})
+        for bad in (log.replace("read=3", "read=2"), log.replace("read=3", "skip=3"),
+                    log.split("textures read=4")[0], log.replace("repeat_other=0", "")):
+            with self.assertRaises(ValueError):
+                texture_counts(bad, 1, 4)
 
     def test_invalid_capture(self):
         for old, new in (("rebuilt=1", "rebuilt=0"), ("13.0 sample", "13.5 sample"),

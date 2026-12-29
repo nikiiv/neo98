@@ -628,3 +628,11 @@ rows. This obscured strip pressure without affecting FPS calculations.
 test_topology_attribution reproduced 0 instead of 420 with a synthetic
 log. Added the topology row and verified 19 summary tests and 1,006.8
 strips per guest frame from TA, matching the raw report deltas.
+
+## PISSUE-061 · IN PROGRESS · High · First flyby still misses 60
+
+Replay EXP-030 5–9 s on S9 at 1280×1024. Expected near 60 guest/s.
+Observed 44.31 in slot 1 and 48.80 in slot 10. EXP-029 traces show
+489/479 pipeline changes per guest present with zero strips. Suspect
+alternating blend modes, texture changes or screen coverage. EXP-031
+will test those independently.

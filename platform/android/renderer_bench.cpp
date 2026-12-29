@@ -22,10 +22,12 @@ using Clock = std::chrono::steady_clock;
 struct Vertex { float x, y, z, rhw; unsigned color; float u, v; };
 
 enum class Layout { None, Small, Spread, Stacked };
+enum class Flyby { None, Indexed, FixedTexture, Batched };
 struct Layers
 {
     Layout layout = Layout::None;
     bool blend = false;
+    Flyby flyby = Flyby::None;
 };
 
 void Run(Gpu::Backend &gpu, int w, int h, int calls, int group, int area, bool mixed = false,
@@ -39,8 +41,9 @@ void Run(Gpu::Backend &gpu, int w, int h, int calls, int group, int area, bool m
     target.height = h;
     target.pitch = w * 2;
     target.bit_count = 16;
-    target.r_mask = particles ? 0x7c00 : 0xf800;
-    target.g_mask = particles ? 0x3e0 : 0x7e0;
+    const bool flyby = layers.flyby != Flyby::None;
+    target.r_mask = particles || flyby ? 0x7c00 : 0xf800;
+    target.g_mask = particles || flyby ? 0x3e0 : 0x7e0;
     target.b_mask = 31;
     Gpu::State state;
     state.viewport_width = w;
@@ -59,6 +62,8 @@ void Run(Gpu::Backend &gpu, int w, int h, int calls, int group, int area, bool m
     std::vector<unsigned> atlas(16 * 64 * 64);
     for (unsigned i = 0; i < atlas.size(); ++i)
         atlas[i] = 0xff000000 | ((i * 7333u) & 0xffffff);
+    // Identical texels across two different bindings isolate descriptor changes.
+    if (flyby) std::copy_n(atlas.begin(), 4096, atlas.begin() + 4096);
     Gpu::Surface texture;
     texture.width = texture.height = 64;
     texture.pitch = 256;
@@ -99,9 +104,12 @@ void Run(Gpu::Backend &gpu, int w, int h, int calls, int group, int area, bool m
         unsigned cursor = 0;
         for (int i = 0; i < calls; ++i)
         {
-            if (!(i % group))
+            // EXP-031. Disjoint tiles keep per-pixel pass order identical.
+            const int pass = (i / group) % 2;
+            const int tile_index = (i / (2 * group)) * group + i % group;
+            if (!(i % group) && (layers.flyby != Flyby::FixedTexture || !i))
             {
-                texture.handle = 1 + (i / group) % 16;
+                texture.handle = 1 + (flyby ? pass : (i / group) % 16);
                 texture.bits = reinterpret_cast<unsigned char *>(atlas.data() + (texture.handle - 1) * 4096);
                 gpu.SetTexture(0, &texture);
             }
@@ -110,6 +118,13 @@ void Run(Gpu::Backend &gpu, int w, int h, int calls, int group, int area, bool m
             state.render[27] = mixed ? i % 142 < 78 : (i / 8) % 2;
             float x = float((i * 97 + frame + 15) % (w - area));
             float y = float((i * 53 + frame + 15) % (h - area));
+            if (flyby)
+            {
+                x = float(64 * (tile_index % 20) + 4);
+                y = float(80 * (tile_index / 20) + 4);
+                state.render[27] = 1;
+                state.render[20] = pass ? 6 : 2;
+            }
             float r = x + area, b = y + area;
             // EXP-022: keep 32 final fans and their texture groups fixed.
             // Change only the destination rectangles or their blend enable.
@@ -126,6 +141,7 @@ void Run(Gpu::Backend &gpu, int w, int h, int calls, int group, int area, bool m
             // Repeated identical layers would converge to the opaque RGB565
             // result after quantization. Give every overlay a different tint.
             if (overlay) c = 0x80000000u | ((i * 0x9e3779u) & 0xffffffu);
+            if (flyby) c = pass ? 0x8040ff80 : 0x80ff4080;
             const Vertex geometry[] = {
                 {x,y,.2f,1,c,0,0}, {r,y,.2f,1,c,1,0}, {x,b,.2f,1,c,0,1},
                 {x,b,.2f,1,c,0,1}, {r,y,.2f,1,c,1,0}, {r,b,.2f,1,c,1,1},
@@ -144,6 +160,15 @@ void Run(Gpu::Backend &gpu, int w, int h, int calls, int group, int area, bool m
             const Vertex fan[] = {geometry[0], geometry[1], geometry[5], geometry[2]};
             draw.vertices = reinterpret_cast<const unsigned char *>(geometry);
             const Vertex strip[] = {geometry[0], geometry[1], geometry[2], geometry[5]};
+            const unsigned short identity[] = {0, 1, 2, 3};
+            if (flyby)
+            {
+                draw.primitive = Gpu::TriangleFan;
+                draw.vertex_count = 4;
+                draw.vertices = reinterpret_cast<const unsigned char *>(fan);
+                draw.indices = layers.flyby == Flyby::Batched ? nullptr : identity;
+                draw.index_count = draw.indices ? 4 : 0;
+            }
             if (particles)
             {
                 state.render[27] = 1;
@@ -202,6 +227,13 @@ void Run(Gpu::Backend &gpu, int w, int h, int calls, int group, int area, bool m
                            layers.layout == Layout::Spread ? "spread" : "stacked";
         printf("layers=%s alpha=%d ", name, int(layers.blend));
     }
+    if (flyby)
+    {
+        if (commands % samples.size()) std::abort();
+        const char *name = layers.flyby == Flyby::Batched ? "batched" :
+                           layers.flyby == Flyby::Indexed ? "indexed" : "fixed";
+        printf("flyby=%s ", name);
+    }
     std::sort(samples.begin(), samples.end());
     printf("width=%d height=%d calls=%d group=%d side=%d median=%.3f p95=%.3f pixels=%u checksum=%08x commands=%llu\n",
            w, h, calls, group, area, (samples[29] + samples[30]) / 2, samples[56], changed, checksum, commands / samples.size());
@@ -224,6 +256,19 @@ int main(int argc, char **argv)
     puts(gpu->Name());
     const bool target_only = argc > 1 && !strcmp(argv[argc - 1], "--1280");
     if (target_only) --argc;
+    if (argc == 3 && !strcmp(argv[1], "flyby"))
+    {
+        const int trial = std::atoi(argv[2]);
+        if (trial < 0 || trial > 2) return 2;
+        constexpr Flyby modes[] = {Flyby::Indexed, Flyby::FixedTexture, Flyby::Batched};
+        for (int pair = 0; pair < 3; ++pair)
+            for (int size = 0; size < 2; ++size)
+                for (int order = 0; order < 2; ++order)
+                    Run(*gpu, 1280, 1024, 480, (order + trial) % 2 ? 240 : 1,
+                        (size + trial) % 2 ? 48 : 3, false, true, true, false, false, false,
+                        {Layout::None, false, modes[(pair + trial) % 3]});
+        return 0;
+    }
     if (argc == 2 && !strcmp(argv[1], "particles"))
     {
         // EXP-030. Hold additive strip count fixed. Group 1 prevents merging.

@@ -288,3 +288,5 @@ at 106cb6a plus shared Vulkan strip batching. 31.94 → 53.39 and
 Paired synthetic images, S9 and AVD Vulkan tests, visual checks,
 19 summary tests and save checks passed. PISSUE-059/060 resolved.
 PERF-020 remains open for the 5–9 s dip and sustained combat.
+
+PERF-026 · PASSED for diagnosis at 9ebdd32. EXP-031. Separate projected fill, state switching and guest work at 5–9 s in the instructor saves.

@@ -56,3 +56,5 @@ Commit only procedures, analysis and aggregate data.
 * [Instructor sequence with light maps enabled and disabled](experiments/EXP-029.md)
 
 * [Triangle strip batching and the explosion workload](experiments/EXP-030.md)
+
+* [Flyby geometry and state changes](experiments/EXP-031.md)

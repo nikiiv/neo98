@@ -411,3 +411,14 @@ textures every draw, 16 and 64 keep textures for longer runs. Expect
 Check both sizes and all trials. Use the EXP-029 procedure separately
 for S9 game replays. Avoid treating the synthetic fill as a calibrated
 estimate of the pixels covered by game particles.
+
+## EXP-031
+
+Run the EXP-030 paired procedure with --flyby --1280 using the
+plain state build as control and state build with -Ptimings as
+candidate (no texture trace). Check NEO98_TIMINGS in the actual
+CMakeCache. Debug needs -PstateOpt for the timing flag to apply.
+Use python3 -B platform/android/flyby_summary.py build/android/perf/s9fly31.
+Validate common images, command counts, warmup boundaries, timings
+and switches. For diagnostic guest replays enable -PtextureTrace
+as well. The area counters and caveats are in EXP-031.

@@ -31,6 +31,7 @@ def main():
     parser.add_argument("--against", type=Path, help="Second AGP library for alternating paired trials")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--coverage", action="store_true", help="Isolate coverage, overlap and blending at 1280x1024")
+    mode.add_argument("--flyby", action="store_true", help="Isolate blend pipeline and texture switching at 1280x1024")
     mode.add_argument("--particles", action="store_true", help="Sweep additive strip groups at 1280x1024")
     mode.add_argument("--dense", action="store_true", help="Sweep point and triangle fan pressure through 2000 calls")
     mode.add_argument("--mixed", action="store_true", help="Use the measured tiny primitive and blend mix")
@@ -59,6 +60,8 @@ def main():
     job = "renderbench"
     if args.coverage:
         job += " coverage {trial}"
+    elif args.flyby:
+        job += " flyby {trial}"
     elif args.particles:
         job += " particles"
     elif args.dense:

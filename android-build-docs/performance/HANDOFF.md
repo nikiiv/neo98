@@ -2,8 +2,17 @@
 
 ## Current state · android-perf-intro
 
+[EXP-033](experiments/EXP-033.md) · 221fc2a deployed to S9.
+User has the tablet for an Explorer snapshot. Wait for handback.
+New desktop lab at files/state-lab, old direct lab at files/state-lab-original33.
+Both INIs verified at 1280×1024 with Lmaps=1. Use exp33/s9-after
+for public checks and exp33/explorer.apk with explorer.layout.
+See EXP-033 before switching labs. Verify the new slot before replay.
+
+## Prior direct-launch sessions
+
 [EXP-032](experiments/EXP-032.md) · Disjoint fan runs retained.
-S9 paused in slot 1 on dual32, Lmaps=1. All six saves verified.
+S9 was paused in slot 1 on dual32, Lmaps=1. All six saves verified.
 See [EXP-031](experiments/EXP-031.md) for the shader investigation.
 Slots 1/10 now reach 49.54/49.79 guest/s in the flyby with fewer
 pipeline switches. No new pipelines in 5–9 s. Check indexed controls
@@ -21,7 +30,7 @@ files/state-lab belongs to org.neo98.android. The usual files/launch
 still says desktop. No shared configuration changes. See
 [replay procedure](PROFILING.md#exp-024) before touching the device.
 Use the exact tested APK and layout. Never uninstall or clear app data.
-Current APK and layout are build/android/perf/state25/dual32.*.
+Direct-launch APK and layout are build/android/perf/state25/dual32.*.
 Use strip30.* for the EXP-030 particle-only control.
 Use media28.* in that directory for the pre-batching control.
 Control files are build/android/perf/state24/tested.*.

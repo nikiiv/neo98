@@ -60,3 +60,5 @@ Commit only procedures, analysis and aggregate data.
 * [Flyby geometry and state changes](experiments/EXP-031.md)
 
 * [Bounded batching across disjoint fans](experiments/EXP-032.md)
+
+* [EXP-033 Explorer snapshot setup and upstream merge](experiments/EXP-033.md)

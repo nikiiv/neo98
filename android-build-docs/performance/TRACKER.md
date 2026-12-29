@@ -296,3 +296,7 @@ Dual-stage binding reuse across disjoint fans. Three replays per slot,
 44.31 → 49.54 guest/s on slot 1, 48.80 → 49.79 on slot 10. S9 and
 AVD tests and APK builds in [EXP-032](experiments/EXP-032.md).
 PISSUE-061 remains below target. PISSUE-065 needs isolated profiling.
+
+PERF-028 · IN PROGRESS · [EXP-033](experiments/EXP-033.md).
+221fc2a merged upstream. Build, layout guards and S9 cold desktop boot
+PASSED. Explorer snapshot capture and matched replays pending.

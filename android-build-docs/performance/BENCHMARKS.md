@@ -220,3 +220,8 @@ include repeats. Headers use frames per second or milliseconds.
 | 14–16 | 10 | 56.49 → 57.25 | 56.47 → 57.48 | 40.00 → 40.00 | 25.00 → 25.00 | 25.00 → 25.00 | 322.09 → 324.36 | 1327.67 → 1347.70 |
 | 4–19 | 1 | 53.26 → 54.97 | 54.21 → 55.24 | 29.19 → 37.24 | 25.00 → 25.00 | 33.33 → 25.00 | 288.88 → 285.43 | 815.15 → 856.42 |
 | 4–19 | 10 | 55.67 → 56.61 | 56.07 → 57.03 | 33.75 → 38.57 | 25.00 → 25.00 | 25.00 → 25.00 | 296.45 → 267.32 | 839.62 → 894.04 |
+
+## EXP-033 · 221fc2a
+
+Explorer baseline pending. [Setup and controls](experiments/EXP-033.md).
+Keep EXP-032 direct-launch results separate. No new FPS measurement yet.

@@ -561,3 +561,29 @@ Run replay_summary.py --start 1 --end 5 on L1. It correctly rejects
 the early history. Expected overlap at every poll. Possible layer
 startup or refresh switch, cause unconfirmed. L2/L3 quiet histories
 and all three 5–10 s histories pass. Retain the coverage guard.
+
+## PISSUE-055 · High · PASSED
+
+On the original private build, requesting a load discarded the
+selected ID across process death and called Last(). Selecting an
+older row would restart the latest instead. Pass the exact ID via
+the restart activity. After saving slots 10 then 3, loading slot 10
+returned to 20261229-150515-00 and the earlier frame on ARM64 AVD.
+Preserve boot 3 without an ID for command-line latest-state probes.
+
+## PISSUE-056 · High · PASSED
+
+Open Machine under EXP-024. Expected D: and E: controls. Java returned
+before both sections and native code rejected both actions to isolate
+the fixed replay roots. EXP-028 restores the shared picker and media
+swap. Internal D: reattaches its layered provider after remapping.
+AVD verified ISO and CUE, D: read-only and read/write, return, eject,
+save, load and completion. Session-only external drives stay outside
+the snapshot. Ordinary install preferences are separate.
+
+## PISSUE-057 · Low · PASSED
+
+The seventh tab clipped on the 1080×2400 emulator and mixed auto-sized
+labels had uneven baselines. Shorten Save states on narrow windows,
+fit labels within their cells and center tabs independently. Verified
+all ten rows and tab labels in avproduction28s.png and s9state28s.png.

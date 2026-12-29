@@ -50,3 +50,5 @@ Commit only procedures, analysis and aggregate data.
 * [ARM64 RGB555 conversion and S9 switchback](experiments/EXP-026.md)
 
 * [Hardware light maps and layered draws on S9](experiments/EXP-027.md)
+
+* [Ten Windows state slots and private-session mounts](experiments/EXP-028.md)

@@ -265,3 +265,9 @@ traced three restores and isolated the Light Maps setting on cold
 starts. S9 uses two-stage ADD. Three cold runs per setting showed
 no intro improvement from disabling light maps. Both saves checked.
 Optimized build and private configuration restored. Continue PERF-020.
+
+PERF-022 · PASSED at 2f45c19 plus [EXP-028](experiments/EXP-028.md).
+Ten private Windows slots, exact restart selection, restored D/E
+mounts. AVD overwrite and non-latest load passed after media changes.
+S9 cold launch with private Lmaps=0 and 1280×1024 INI. All five
+quick saves preserved. Instructor comparison awaits a new capture.

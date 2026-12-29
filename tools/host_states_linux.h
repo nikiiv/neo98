@@ -138,6 +138,7 @@ class States
   public:
 #ifdef __ANDROID__
     std::function<void(const std::string &, const std::string &, bool)> notify;
+    std::vector<HostSaveState::Entry> Entries() const { return HostSaveState::List(Context()); }
 #endif
     explicit States(std::string game) : folder(std::move(game)) {}
 #ifndef __ANDROID__

@@ -26,7 +26,8 @@ public final class RestartActivity extends Activity {
     private void launch() {
         if (isFinishing() || isDestroyed()) return;
         startActivity(new Intent(this, MachineActivity.class)
-                .putExtra("boot", getIntent().getIntExtra("boot", 1)));
+                .putExtra("boot", getIntent().getIntExtra("boot", 1))
+                .putExtra("restore", getIntent().getStringExtra("restore")));
         finish();
     }
 

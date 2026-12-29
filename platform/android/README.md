@@ -2,9 +2,20 @@
 
 The optional [machine state experiment](../../android-build-docs/performance/PROFILING.md#exp-024)
 requires a separate Debug build and private writable layers. Its
-Machine menu has **Save state** and **Load latest state** for a
-running Windows session. Ordinary APKs use the standard installation
-and do not expose these experimental actions.
+**Save states** tab (**States** on narrow screens) has ten numbered
+slots with local timestamps. Existing quick saves appear newest first.
+Use **Save N** in an empty row, or confirm replacement in an occupied
+row. **Load N** backs up the session and restarts into that snapshot.
+Loading restores memory, private drives and registry, including game
+settings at capture time. Removing app data destroys private snapshots.
+Ordinary APKs use the standard installation and hide this tab.
+
+In the private build, **Machine** still mounts a folder on D: and an
+image or folder on CD-ROM E:. External mounts last for the session.
+Writes to a read/write folder are real and cannot be undone by loading
+a snapshot. Use **Return to Internal D:** and **Eject CD-ROM** before
+saving or loading. This reattaches the private D: layer. Ordinary builds
+retain their saved mount preferences.
 
 Use JDK 17 and Gradle 8.11.1 on Apple Silicon or Linux x86-64.
 Set ANDROID_HOME to the SDK root and put platform-tools on PATH.

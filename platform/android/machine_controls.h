@@ -28,7 +28,7 @@ struct Controls
     bool online = true, lan = false, wifi = false;
     bool auto_pause = true, shortcut = true, readonly = false;
     bool manual = false, menu = false, released = false;
-    std::string drive, disc;
+    std::string drive, disc, restore_id;
     jmethodID update = nullptr;
 
     // Android paths use UTF-8. JNI's modified UTF-8 splits supplementary
@@ -129,11 +129,12 @@ struct Controls
         if (!config || !update || !peer) return false;
         env->SetLongField(a->clazz, peer, reinterpret_cast<jlong>(this));
         auto args = static_cast<jobjectArray>(env->CallObjectMethod(a->clazz, config, jboolean(launch_fps)));
-        if (!args || env->GetArrayLength(args) != 11) return false;
+        if (!args || env->GetArrayLength(args) != 12) return false;
         auto value = [&](int i) {
             return String(env, static_cast<jstring>(env->GetObjectArrayElement(args, i)));
         };
         boot = atoi(value(0).c_str());
+        restore_id = value(11);
         drive = value(1);
         disc = value(2);
         readonly = value(3) == "true";

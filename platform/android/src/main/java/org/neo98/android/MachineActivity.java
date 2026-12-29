@@ -68,6 +68,8 @@ public final class MachineActivity extends NativeActivity {
         launchHighResolution = settings.getBoolean("desktop1280", false);
         int boot = getIntent().getIntExtra("boot", 0);
         getIntent().removeExtra("boot");
+        String restore = getIntent().getStringExtra("restore");
+        getIntent().removeExtra("restore");
         return new String[]{Integer.toString(boot), settings.getString("drive", ""),
                 settings.getString("disc", ""), Boolean.toString(settings.getBoolean("readonly", false)),
                 Boolean.toString(settings.getBoolean("focus", true)),
@@ -76,7 +78,7 @@ public final class MachineActivity extends NativeActivity {
                 Boolean.toString(settings.getBoolean("online", true)),
                 Boolean.toString(settings.getBoolean("lan", false)),
                 Boolean.toString(settings.getBoolean("wifi", false)),
-                Boolean.toString(launchHighResolution)};
+                Boolean.toString(launchHighResolution), restore == null ? "" : restore};
     }
 
     void send(String action) { send(action, "", false); }
@@ -91,7 +93,8 @@ public final class MachineActivity extends NativeActivity {
                 panel.close();
                 Bundle extras = new Bundle();
                 extras.putBinder("lifetime", lifetime);
-                extras.putInt("boot", text.equals("state") ? 3 : value ? 2 : 1);
+                extras.putInt("boot", !text.isEmpty() ? 3 : value ? 2 : 1);
+                if (!text.isEmpty()) extras.putString("restore", text);
                 startActivity(new Intent(this, RestartActivity.class).putExtras(extras));
                 finish();
             } else if (event.equals("wifiScan")) {

@@ -7,6 +7,7 @@
 #include "../../tools/linux_session.h"
 #ifdef NEO98_STATE_PROBE
 #include "../../tools/host_states_linux.h"
+#include "state_slots.h"
 #endif
 #include "../../tools/guest_screen_scale.h"
 #include "../../tools/host_vulkan.h"
@@ -783,7 +784,8 @@ struct Guest
     }
 
 #ifdef NEO98_STATE_PROBE
-    std::string state_action;
+    std::string state_action, state_slot;
+    bool replacing = false;
 #endif
     std::string queued_key;
     std::chrono::steady_clock::time_point key_after{};
@@ -854,10 +856,12 @@ struct Guest
         else if (action == "saveState" || action == "loadState")
         {
             state_action = action;
+            state_slot = event.text;
+            replacing = event.value;
             controls.menu = controls.manual = false;
         }
-        else if (action == "drive" || action == "disc" || action == "boot")
-            controls.Notify(activity, "error", "Storage and boot options are fixed during replay testing.");
+        else if (action == "boot")
+            controls.Notify(activity, "error", "Boot options are fixed during replay testing.");
 #endif
         else if (action == "online")
         {
@@ -964,7 +968,6 @@ struct Guest
         if ((operation != "save" && operation != "load" && operation != "manual") ||
             !HostGameMachine::LoadSettings(lab, settings) || settings.game_source != machine ||
             settings.game_program != program || settings.drives[3] != internal ||
-            !controls.drive.empty() || !controls.disc.empty() ||
             !HostSaveState::ReadFile(lab + "/runtime.layout", layout) ||
             !MachineState::SetLayout(layout.data(), layout.size(), reason, sizeof reason))
         {
@@ -972,12 +975,27 @@ struct Guest
             ANativeActivity_finish(activity);
             return;
         }
+        // Private sessions start on the layered D: and an empty E:.
+        // Leave the normal installation's remembered media alone.
+        controls.drive.clear();
+        controls.disc.clear();
         LinuxHost::States states(lab);
+        AndroidMachine::StateSlots slots;
+        auto publish_slots = [&] {
+            slots.Refresh(states.Entries());
+            controls.Notify(activity, "stateLab", slots.Times());
+        };
         states.notify = [&](const std::string &title, const std::string &message, bool failed) {
-            controls.Notify(activity, "notice", failed ? title + " " + message : "Machine state saved");
+            if (failed) return controls.Notify(activity, "notice", title + " " + message);
+            std::string notice = "Machine state saved · " + message;
+            if (!slots.RetirePrevious(lab, message)) notice += " · Previous copy retained";
+            controls.Notify(activity, "notice", notice);
         };
         const bool loading = operation == "load" || controls.boot == 3;
-        const auto restore = loading ? states.Last() : std::string{};
+        // Pass the exact selection across process death. The automatic
+        // backup made before restarting changes the store's current ID.
+        const auto restore = !loading ? std::string{} :
+                             controls.restore_id.empty() ? states.Last() : controls.restore_id;
         if (loading && restore.empty())
         {
             __android_log_print(ANDROID_LOG_ERROR, "Neo98", "state probe has no usable state");
@@ -1071,10 +1089,14 @@ struct Guest
 #ifdef NEO98_STATE_PROBE
         states.Attach(app, [](bool value, const char *) { X86::Application::PauseMachine(value); },
                       [&](const std::string &id) {
-                          if (!id.empty()) reboot = 3;
+                          if (!id.empty())
+                          {
+                              controls.restore_id = id;
+                              reboot = 3;
+                          }
                           end.requested = true;
                       });
-        controls.Notify(activity, "stateLab", "", !states.Last().empty());
+        publish_slots();
         if (states.Rebuilt()) controls.Notify(activity, "notice", "Machine state loaded");
         bool requested = false;
         __android_log_print(ANDROID_LOG_INFO, "Neo98", "state probe rebuilt=%d", states.Rebuilt());
@@ -1306,22 +1328,29 @@ struct Guest
 #ifdef NEO98_STATE_PROBE
                 if (!state_action.empty())
                 {
-                    if (states.NeedsRun() || app.DosVmProcess())
+                    const auto index = slots.Index(state_slot);
+                    if (!media.SnapshotReady())
+                        controls.Notify(activity, "notice", "Return to Internal D: and eject E: before using states.");
+                    else if (states.NeedsRun() || app.DosVmProcess() || index == slots.Count)
                         controls.Notify(activity, "notice", "Wait for a running Windows session.");
-                    else if (state_action == "saveState")
-                        states.Save("");
-                    else if (auto latest = states.Last(); !latest.empty())
-                        // Back up the current machine before asking Android
-                        // for a fresh process. Never fall back to a files-only save.
-                        states.Save("", latest);
                     else
-                        controls.Notify(activity, "notice", "No usable machine state.");
+                    {
+                        const auto &entry = slots.entries[index];
+                        if (state_action == "saveState")
+                        {
+                            if (entry.id.empty() || replacing) states.Save(state_slot);
+                            else controls.Notify(activity, "notice", "Slot occupied. Reopen Save states.");
+                        }
+                        else if (entry.usable && !entry.id.empty())
+                            states.Save("", entry.id); // Back up before restarting.
+                        else controls.Notify(activity, "notice", "No usable machine state.");
+                    }
                     state_action.clear();
                 }
 #endif
                 app.Pump(8);
 #ifdef NEO98_STATE_PROBE
-                if (!requested && operation == "save" && X86::Application::SessionHalPresents() >= 90)
+                if (!requested && operation == "save" && media.SnapshotReady() && X86::Application::SessionHalPresents() >= 90)
                 {
                     requested = true;
                     states.Save("Replay");
@@ -1329,7 +1358,7 @@ struct Guest
                 const bool pending = states.NeedsRun();
                 states.Poll();
                 if (pending && !states.NeedsRun() && !end.requested)
-                    controls.Notify(activity, "stateLab", "", !states.Last().empty());
+                    publish_slots();
 #endif
 #ifdef NEO98_TIMINGS
                 AndroidProfile::pump.Record((AndroidProfile::Clock::now() - pumpStart).count());
@@ -1502,7 +1531,7 @@ bool StartGuest(ANativeActivity *activity)
         guest->Run();
         // Flush and release the old session and volume lock before boot.
         if (!guest->stop && guest->reboot)
-            guest->controls.Notify(guest->activity, "restart", guest->reboot == 3 ? "state" : "", guest->reboot == 2);
+            guest->controls.Notify(guest->activity, "restart", guest->reboot == 3 ? guest->controls.restore_id : "", guest->reboot == 2);
     });
     return true;
 }

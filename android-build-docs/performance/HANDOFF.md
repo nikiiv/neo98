@@ -2,17 +2,20 @@
 
 ## Current state · android-perf-intro
 
-[EXP-027](experiments/EXP-027.md) · S9 paused with Machine over
-the latest restored ship sequence in EXP-026's optimized state build. Load latest state
-replays the user's marked ten seconds. Both user saves checked by
-hash before and after the batch. Approved Mac backups under ignored
+[EXP-028](experiments/EXP-028.md) · S9 handed back to the user at the
+StarLancer title after a cold launch, private Lmaps=0, 1280×1024.
+No further input until the user finishes capturing the comparison.
+Save states > Load 1 restores the original marked sequence, Lmaps=1.
+Five original quick saves verified. Slot 6 was first empty at handoff.
+Check its timestamp and configuration before assuming a capture.
+Approved Mac backups of the instructor pair under ignored
 build/android/perf/state25/private, directory mode 0700. Keep private.
 No uninstallation, no replacing the base installation. Private folder
 files/state-lab belongs to org.neo98.android. The usual files/launch
 still says desktop. No shared configuration changes. See
 [replay procedure](PROFILING.md#exp-024) before touching the device.
 Use the exact tested APK and layout. Never uninstall or clear app data.
-Current APK and layout are build/android/perf/state25/candidate.*.
+Current APK and layout are build/android/perf/state25/media28.*.
 Control files are build/android/perf/state24/tested.*.
 Restore ordinary Debug only when the user has finished testing,
 using the ordinary Debug APK built from the optimized revision.

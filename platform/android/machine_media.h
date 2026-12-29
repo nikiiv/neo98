@@ -17,6 +17,11 @@ struct Media
     std::unique_ptr<HostVolume::Drive> fixed, cd;
     std::unique_ptr<HostCdImage::Image> image;
 
+    bool SnapshotReady() const
+    {
+        return Volume::Mounted('D') == HostVolume::Layer('D') && !Volume::Mounted('E');
+    }
+
     std::string Swap(LinuxHost::Session &session, char letter, const std::string &path, bool protect,
                      bool announce = true)
     {
@@ -40,7 +45,12 @@ struct Media
         const bool writable = !optical && !protect;
         std::unique_ptr<HostVolume::Drive> directory;
         std::unique_ptr<HostCdImage::Image> disc_image;
-        if (!path.empty())
+        // Reattach the original layered provider on return. Opening the
+        // lower directory writable would bypass the private D: layer.
+        auto *layer = !optical ? HostVolume::Layer(letter) : nullptr;
+        if (layer && path.rfind(internal + "/", 0) == 0)
+            return "Choose a folder outside the private session's Internal D:.";
+        if (!path.empty() && (!layer || path != internal))
         {
             struct stat status{};
             if (stat(path.c_str(), &status)) return "The selected location is unavailable.";
@@ -60,13 +70,14 @@ struct Media
             }
             else return "Choose an accessible folder.";
         }
-        else if (!optical) return "D: needs a folder.";
+        else if (!optical && path.empty()) return "D: needs a folder.";
 
         auto *old = Volume::Mounted(letter);
         const auto old_type = Volume::Type(letter);
         const bool old_write = Volume::Writable(letter);
         if (announce) store.Flush();
         Volume::Backend *provider = directory.get();
+        if (layer && path == internal) provider = layer;
         if (disc_image) provider = disc_image.get();
         Volume::Mount(letter, provider, optical ? Volume::Cdrom : Volume::Fixed, writable);
         if (!session.app->ChangeMedium(letter, announce))

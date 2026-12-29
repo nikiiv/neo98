@@ -1,8 +1,11 @@
 #!/system/bin/sh
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Run via adb shell -T sh on a ready S9 (2960x1848), menu closed.
-# Coordinates select Load latest state in the experimental Machine menu.
+# Save states > Load N in the private lab. Use an occupied slot.
+# adb shell -T sh -s 1 < platform/android/replay_capture.sh
 set -e
+slot=${1:-1}
+case "$slot" in [1-9]|10) ;; *) echo "Expected slot 1–10" >&2; exit 1 ;; esac
 a=org.neo98.android
 old=$(pidof $a)
 test "$(getprop ro.product.model)" = SM-X910
@@ -12,7 +15,9 @@ input keyevent BACK
 sleep .65
 test "$(pidof $a)" = "$old"
 dumpsys window | grep mCurrentFocus | grep -q MachineActivity
-input tap 1224 682
+input tap 1875 464
+sleep .45
+input tap 1360 "$((592 + (slot - 1) * 75))"
 for j in $(seq 1 50); do
   sleep .25
   pid=$(pidof $a || true)

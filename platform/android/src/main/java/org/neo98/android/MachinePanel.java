@@ -25,11 +25,15 @@ import java.util.ArrayList;
 
 final class MachinePanel extends Dialog {
     private static final int SILVER = 0xffc0c0c0, BLUE = 0xff000080;
-    private static final String[] TABS = {"Machine", "DOS", "Network", "View", "Video", "Gamepad"};
+    private static final String[] TABS = {"Machine", "DOS", "Network", "View", "Video", "Gamepad", "Save states"};
     final MachineActivity host;
     private final SharedPreferences settings;
     private final ArrayList<View> rows = new ArrayList<>();
-    private boolean stateLab, hasState;
+    private long[] slotTimes;
+    private String sessionDrive = "", sessionDisc = "";
+    private boolean sessionReadonly;
+
+    private int tabCount() { return slotTimes == null ? TABS.length - 1 : TABS.length; }
     private boolean paused, exclusive, missingD, missingE, busy;
     private int tab;
     private LinearLayout frame, body;
@@ -133,7 +137,8 @@ final class MachinePanel extends Dialog {
         TextView view = label(text, selected);
         view.setGravity(Gravity.CENTER);
         view.setSingleLine();
-        view.setAutoSizeTextTypeUniformWithConfiguration(10, 15, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        view.setHorizontallyScrolling(false);
+        view.setAutoSizeTextTypeUniformWithConfiguration(9, 15, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
         view.setMinimumHeight(dp(40));
         view.setPadding(0, 0, 0, 0);
         view.setOnClickListener(v -> { if (!busy) click.run(); });
@@ -201,9 +206,12 @@ final class MachinePanel extends Dialog {
         title.addView(close, dp(42), dp(36));
         frame.addView(title);
         LinearLayout tabs = box(LinearLayout.HORIZONTAL);
-        for (int i = 0; i < TABS.length; i++) {
+        tabs.setBaselineAligned(false);
+        for (int i = 0; i < tabCount(); i++) {
             int index = i;
-            fixed(tabs, TABS[i], () -> select(index), tab == index);
+            String text = i == 6 && host.getResources().getConfiguration().screenWidthDp < 510
+                    ? "States" : TABS[i];
+            fixed(tabs, text, () -> select(index), tab == index);
         }
         frame.addView(tabs);
         ScrollView scroll = new ScrollView(host);
@@ -233,6 +241,8 @@ final class MachinePanel extends Dialog {
             option("Show FPS counter", "fps", "fps", host.launchFps);
         } else if (tab == 5) {
             gamepad();
+        } else if (tab == 6) {
+            saveStates();
         } else {
             heading("Coming soon");
         }
@@ -380,14 +390,74 @@ final class MachinePanel extends Dialog {
         note("Network adapter: " + adapter);
     }
 
+    private void cell(LinearLayout line, String text, Runnable click, float weight, boolean header) {
+        TextView view = label(text, header);
+        view.setGravity(Gravity.CENTER);
+        view.setSingleLine();
+        view.setHorizontallyScrolling(false);
+        view.setAutoSizeTextTypeUniformWithConfiguration(10, 15, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        if (header) view.setTextColor(BLUE);
+        else if (click != null) action(view, click);
+        else if (weight == 1) {
+            bevel(view, false);
+            view.setMinimumHeight(dp(43));
+            view.setEnabled(false);
+            view.setTextColor(0xff626262);
+        }
+        line.addView(view, new LinearLayout.LayoutParams(0, -2, weight));
+    }
+
+    private void slotAction(String action, String slot, boolean replace) {
+        close();
+        paused = false;
+        host.send(action, slot, replace);
+    }
+
+    private void saveSlot(String slot, String stamp, boolean occupied) {
+        if (!occupied) {
+            slotAction("saveState", slot, false);
+            return;
+        }
+        clearBody();
+        heading("Replace " + slot + "?");
+        note("The state from " + stamp + " will be replaced by the current session.");
+        button("Cancel", this::render).requestFocusFromTouch();
+        button("Replace", () -> slotAction("saveState", slot, true));
+    }
+
+    private void saveStates() {
+        if (!sessionDrive.isEmpty() || !sessionDisc.isEmpty()) {
+            heading("Return to the saved drives first");
+            note("Snapshots include the private C: and D: drives. External media remains outside the snapshot.");
+            if (!sessionDrive.isEmpty()) button("Return to Internal D:", () -> request("drive", "", false));
+            if (!sessionDisc.isEmpty()) button("Eject CD-ROM", () -> request("disc", "", true));
+            if (!message.isEmpty()) note(message);
+            return;
+        }
+        LinearLayout header = box(LinearLayout.HORIZONTAL);
+        cell(header, "Save", null, 1, true);
+        cell(header, "Load", null, 1, true);
+        cell(header, "Timestamp", null, 2, true);
+        body.addView(header);
+        java.text.SimpleDateFormat format = new java.text.SimpleDateFormat(
+                "yyyy-MM-dd HH:mm:ss", java.util.Locale.ROOT);
+        for (int i = 0; i < slotTimes.length; ++i) {
+            String slot = "Slot " + (i + 1);
+            long time = slotTimes[i];
+            String stamp = time == 0 ? "Empty" : format.format(new java.util.Date(Math.abs(time) * 1000));
+            LinearLayout line = box(LinearLayout.HORIZONTAL);
+            line.setGravity(Gravity.CENTER_VERTICAL);
+            line.setBaselineAligned(false);
+            cell(line, "Save " + (i + 1), () -> saveSlot(slot, stamp, time != 0), 1, false);
+            cell(line, "Load " + (i + 1), time > 0 ? () -> slotAction("loadState", slot, false) : null, 1, false);
+            cell(line, time < 0 ? stamp + " · Unavailable" : stamp, null, 2, false);
+            body.addView(line);
+        }
+        note("Private session. Loading restarts Neo98 and restores the saved drives.");
+    }
+
     private void machine() {
-        if (stateLab) {
-            heading("Machine states · Experimental");
-            button("Save state", () -> finish("saveState"));
-            button("Load latest state", () -> finish("loadState")).setEnabled(hasState);
-            if (!hasState) rows.remove(rows.size() - 1);
-            note("Private session. Loading restarts Neo98 and restores the saved drives.");
-        } else {
+        if (slotTimes == null) {
             button("Restart…", () -> confirm(false));
             button("Restart in safe mode…", () -> confirm(true));
         }
@@ -400,19 +470,21 @@ final class MachinePanel extends Dialog {
         if (!exclusive) rows.remove(rows.size() - 1);
         button("Send Ctrl+Alt+Delete", () -> finish("delete"));
         button("Send Alt+F4", () -> finish("closeApp"));
-        if (stateLab) return;
+        if (slotTimes != null) note("Media changes last for this session. Writes to external folders are permanent.");
         heading("CD-ROM E:");
-        String disc = settings.getString("disc", "");
+        String disc = slotTimes == null ? settings.getString("disc", "") : sessionDisc;
         note(missingE ? "Unavailable · " + disc : disc.isEmpty() ? "Empty" : disc + " · Read-only");
         button(missingE ? "Locate CD-ROM…" : "Mount image or folder…", () -> browse(false));
         if (!disc.isEmpty()) button("Eject CD-ROM", () -> request("disc", "", true));
         heading("Drive D:");
-        String drive = settings.getString("drive", "");
+        String drive = slotTimes == null ? settings.getString("drive", "") : sessionDrive;
+        boolean readonly = slotTimes == null ? settings.getBoolean("readonly", false) : sessionReadonly;
         note(missingD ? "Using Internal D: · Unavailable folder " + drive :
                 drive.isEmpty() ? "Internal D: · Documents/Neo98/D" :
-                        drive + (settings.getBoolean("readonly", false) ? " · Read-only" : " · Read/write"));
+                        drive + (readonly ? " · Read-only" : " · Read/write"));
         button(missingD ? "Locate folder…" : "Choose folder…", () -> browse(true));
         if (!drive.isEmpty()) button("Return to Internal D:", () -> request("drive", "", false));
+        if (slotTimes != null) return;
         heading("Power");
         button("Shut down Windows…", () -> finish("shutdown"));
     }
@@ -460,8 +532,9 @@ final class MachinePanel extends Dialog {
 
     void update(String event, String text, boolean value) {
         if (event.equals("stateLab")) {
-            stateLab = true;
-            hasState = value;
+            String[] times = text.split(",");
+            slotTimes = new long[times.length];
+            for (int i = 0; i < times.length; ++i) slotTimes[i] = Long.parseLong(times[i]);
             if (isShowing() && body != null) render();
             return;
         }
@@ -490,9 +563,14 @@ final class MachinePanel extends Dialog {
             boolean drive = event.equals("drive");
             if (drive) missingD = false;
             else missingE = false;
-            SharedPreferences.Editor edit = settings.edit().putString(event, text);
-            if (drive) edit.putBoolean("readonly", value);
-            edit.apply();
+            if (slotTimes == null) {
+                SharedPreferences.Editor edit = settings.edit().putString(event, text);
+                if (drive) edit.putBoolean("readonly", value);
+                edit.apply();
+            } else if (drive) {
+                sessionDrive = text;
+                sessionReadonly = value;
+            } else sessionDisc = text;
             message = drive ? "Drive D: updated." : text.isEmpty() ? "CD-ROM ejected." : "CD-ROM mounted on E:.";
         } else if (event.equals("report")) {
             message = "Report saved in " + text;
@@ -547,7 +625,7 @@ final class MachinePanel extends Dialog {
         }
         if (key == KeyEvent.KEYCODE_BUTTON_L1 || key == KeyEvent.KEYCODE_BUTTON_R1) {
             if (body != null)
-                select(Math.floorMod(tab + (key == KeyEvent.KEYCODE_BUTTON_L1 ? -1 : 1), TABS.length));
+                select(Math.floorMod(tab + (key == KeyEvent.KEYCODE_BUTTON_L1 ? -1 : 1), tabCount()));
             return true;
         }
         if (key == KeyEvent.KEYCODE_ESCAPE) back();
@@ -559,7 +637,7 @@ final class MachinePanel extends Dialog {
                 slider.incrementProgressBy(key == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1);
                 return true;
             }
-            select(Math.floorMod(tab + (key == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1), TABS.length));
+            select(Math.floorMod(tab + (key == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1), tabCount()));
         } else if (!rows.isEmpty()) {
             int current = rows.indexOf(getWindow().getCurrentFocus());
             if (key == KeyEvent.KEYCODE_DPAD_UP || key == KeyEvent.KEYCODE_DPAD_DOWN) {

@@ -299,10 +299,10 @@ On S9 use PROGRAM='C:\Program Files\Microsoft Games\StarLancer\Lancer.exe'.
 Copy the installed game INI into the same relative path under
 C-Schicht and adjust only that copy for 1280×1024 before launching.
 Leave files/launch unchanged. Launch Neo98, start Instant Action,
-open Machine with Back or three-finger tap just before the target
-event. Save state, wait for the notification. Advance past it, Load
-latest state and confirm a new PID, rebuilt=1, FEX, Vulkan, matching
-guest frame progression and imagery. Store the quick state's exact
+open the menu with Back or three-finger tap just before the target
+event. In Save states use Save N and wait for confirmation. Advance
+past it, Load N and confirm a new PID, rebuilt=1, FEX, Vulkan, matching
+guest frame progression and imagery. Store the selected state's exact
 folder ID and protect the private lab from changes to the underlying
 installation. App data removal destroys all these snapshots.
 
@@ -316,7 +316,8 @@ capture is performed in manual mode.
 
 ## EXP-025
 
-Run EXP-024 manual mode and check the intended current quick ID.
+Run EXP-024 manual mode. Check the desired slot is occupied and note its ID.
+Use Internal D: with E: empty. EXP-028 selects slot 1 by default.
 Use an already running guest, closed overlay and the S9 landscape
 layout. Confirm the button location before using the coordinate
 script. Each run restarts the guest with a backup. No manual input.
@@ -325,7 +326,7 @@ Use a fresh folder in build/android/perf/state25 for every run.
 ```sh
 set -e
 mkdir "$run"
-adb shell -T sh < platform/android/replay_capture.sh > "$run/raw"
+adb shell -T sh -s 1 < platform/android/replay_capture.sh > "$run/raw"
 pid=$(head -1 "$run/raw" | cut -d= -f2)
 adb logcat -v monotonic -d --pid="$pid" -s Neo98:I > "$run/guest.log"
 python3 -B platform/android/replay_summary.py "$run"

@@ -181,7 +181,7 @@ executing JIT PCs and a separate control before assessing runtime changes.
 single-process protocol. Three PC runs separated executed translations
 from host time. Median DDRAW and D3DIM700 CPU 0.265 ms/frame.
 
-## PISSUE-020 · IN PROGRESS · Medium · Repeated vertex copies
+## PISSUE-020 · PASSED · Medium · Repeated vertex copies
 
 Run dx_summary.py on PC14a. At 536 draws/frame the HAL reads 10.28 MB
 of vertices, 10.23 MB already copied in that packet. HalDrawPrimitives2
@@ -189,6 +189,10 @@ grows the scratch buffer and rereads from vertex zero for each new high
 index. Expect bounded work proportional to the vertices needed. Test a
 selective change against equivalent geometry, access failures, reordered
 and indexed draws. Do not relax guest memory checks.
+
+[EXP-015](experiments/EXP-015.md) kept prefix validation, staged spans and
+preserved indexed origin. PC15abc median 124,572 bytes and 1.608 ms DP2.
+Seven emulator scenes and the sanitizer control passed.
 
 ## PISSUE-021 · PASSED · High · Missing device methods
 

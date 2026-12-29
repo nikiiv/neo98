@@ -88,3 +88,9 @@ saw 46.24→52.64 changed DirectDraw serials posted/s. See PISSUE-018.
 Parent d367c4a. PC14a/b/c, 47 s intro median 58.51 layer/s, 28.47 low,
 58.02 guest/s. DDRAW and D3DIM700 together ~0.265 ms/frame on CPU.
 Measurements only. No optimization or unique-display claim.
+
+## EXP-015 · [Selective staging](experiments/EXP-015.md)
+
+f74b945 → candidate. S9 47 s intro medians of three, 1280×1024. Debug
+layer 58.57→58.81, 1% low 26.88→27.10, guest 58.71→58.41. Separate
+profiles DP2 1.913→1.608 ms. Retain the lower cost. No proven FPS gain.

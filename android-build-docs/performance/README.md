@@ -24,3 +24,5 @@ Commit only procedures, analysis and aggregate data.
 * [Full color clears](experiments/EXP-012.md) and [FEX clock polling](experiments/EXP-013.md)
 
 * [Native DirectX investigation](native-directx/README.md)
+
+* [Selective HAL vertex staging](experiments/EXP-015.md)

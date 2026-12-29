@@ -58,3 +58,11 @@ steady sample contained 1,020 XYZ and 60 XYZRHW for 1,080 indexed calls,
 so the all-XYZRHW game result is not a constant classifier. The AVD was
 restored after exit. Debug, unsigned Release and Profile without timings
 contained none of the sampling, method or stage markers.
+## SDK interface names
+
+Use python3 -B platform/android/dx_summary.py build/android/perf/COM15
+--device7 027f9c30 for this trace. Inspect each new run first. The address
+is process-specific. Decode the confirmed table with tools/arm64_dx.py
+and sdk/dx/d3d.itf. Reject a table lacking scene and draw calls. Four
+analyzer tests and two window tests pass. PC15abc reported no cache clears
+or in-window image turnover. The analyzer rejects changes in later samples.

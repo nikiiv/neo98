@@ -56,3 +56,12 @@ not evidence of an API-level VB call.
 
 Private dx14pc.apk SHA256 1c4e87d1bfae70025e2e5d124932a5bd15f0c0b45ac8c7ee0c689283dc211b80.
 TC14a reused dv12g.apk. Untimed digests in EXP-012.
+## [EXP-015](../experiments/EXP-015.md) confirmation
+
+S9 PC15a/b/c recorded 200/164/156 DDRAW + D3DIM700 samples out of
+8657/8736/8721 worker samples (0.301/0.246/0.234 ms per Flip). COM15
+identified SRD3D as caller for IDirect3D7 and HAL again. 626.345 Device7
+methods/frame including 549.997 DrawPrimitive, 10.594 DrawIndexedPrimitive,
+all XYZRHW. 16.544 SetTexture, 18.448 SetTextureStageState, 13.640
+SetRenderState and 14.117 PreLoad. No observed draws from a vertex buffer.
+Do not infer no internal buffers. Timing and method runs are separate.

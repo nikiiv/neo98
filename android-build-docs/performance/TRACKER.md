@@ -155,3 +155,7 @@ Next investigate PISSUE-018 and exclusive execution costs.
 
 EXP-014 starts from d367c4a after EXP-012 and the EXP-013 revert. Attribute
 guest CPU separately from nested host work before designing a bridge.
+
+* PASSED · EXP-014 CPU attribution and interface audit. [Results](native-directx/BENCHMARKS.md).
+* PASSED · EXP-015 [shared HAL staging](experiments/EXP-015.md). Three timed and three untimed S9 runs, matched synthetic and emulator controls. Verify PISSUE-018 separately.
+* IN PROGRESS · EXP-016. Compare the SDK recompiled for x86 on isolated DEMO3D fixtures. Production routing stays unchanged.

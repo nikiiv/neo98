@@ -32,6 +32,8 @@ def main():
     mode.add_argument("--mixed", action="store_true", help="Use the measured tiny primitive and blend mix")
     mode.add_argument("--writable", action="store_true", help="Use mixed draws with writable color synchronization")
     mode.add_argument("--clear", action="store_true", help="Use the writable workload with a full-clear hint")
+    mode.add_argument("--prefix", action="store_true", help="Copy the vertex prefix for each mixed draw")
+    mode.add_argument("--compact", action="store_true", help="Copy only each mixed draw's vertex span")
     parser.add_argument("--1280", action="store_true", dest="target_only", help="Only run 1280x1024")
     args = parser.parse_args()
     if Path(args.label).name != args.label or args.label in {"", ".", ".."}:
@@ -48,7 +50,11 @@ def main():
     if not remote.startswith("/data/local/tmp/neo98-bench.") or not remote.rsplit(".", 1)[1].isalnum():
         raise ValueError("Unexpected device scratch location")
     job = "renderbench"
-    if args.clear:
+    if args.prefix:
+        job += " prefix"
+    elif args.compact:
+        job += " compact"
+    elif args.clear:
         job += " clear"
     elif args.writable:
         job += " writable"

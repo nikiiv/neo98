@@ -52,5 +52,6 @@ assume the user is still on the same APK next session.
 ## PERF-010 · [Native DirectX](native-directx/HANDOFF.md)
 
 EXP-014 measured about 0.265 ms/frame of executing Microsoft graphics
-translations in the S9 intro. No runtime replacement. Investigating
-PISSUE-020 in the shared HAL as EXP-015.
+translations in the S9 intro. No runtime replacement. [EXP-015](experiments/EXP-015.md)
+reduced DP2 cost. Keep the span fix on the branch. Before any new bridge,
+review EXP-016, an isolated x86 SDK comparison.

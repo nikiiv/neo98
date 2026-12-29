@@ -20,7 +20,7 @@ using Clock = std::chrono::steady_clock;
 struct Vertex { float x, y, z, rhw; unsigned color; float u, v; };
 
 void Run(Gpu::Backend &gpu, int w, int h, int calls, int group, int area, bool mixed = false,
-         bool writable = false, bool clear_first = false)
+         bool writable = false, bool clear_first = false, bool packet = false, bool compact = false)
 {
     std::vector<unsigned short> image(size_t(w) * h);
     Gpu::Surface target;
@@ -64,6 +64,9 @@ void Run(Gpu::Backend &gpu, int w, int h, int calls, int group, int area, bool m
     draw.stride = sizeof(Vertex);
     draw.vertex_count = 6;
     draw.primitive_count = 2;
+    // EXP-015: replay successive draws from one DP2-style vertex buffer.
+    // Isolate only the host copy and draw range. No FEX or guest page walk.
+    std::vector<Vertex> source(packet ? calls * 9 : 0), scratch(source.size());
     std::vector<double> samples;
     unsigned checksum = 0;
     auto initial = HostVulkan::Counters();
@@ -80,6 +83,7 @@ void Run(Gpu::Backend &gpu, int w, int h, int calls, int group, int area, bool m
         bool begun = clear_first ? gpu.BeginColorClear(target, nullptr) : gpu.Begin(target, nullptr);
         if (!begun) std::abort();
         gpu.Clear(1, 0xff183c45, 1, 0, nullptr, 0, state);
+        unsigned cursor = 0;
         for (int i = 0; i < calls; ++i)
         {
             if (!(i % group))
@@ -109,6 +113,17 @@ void Run(Gpu::Backend &gpu, int w, int h, int calls, int group, int area, bool m
                 draw.indices = i == 0 ? order : nullptr;
             }
             draw.vertices = reinterpret_cast<const unsigned char *>(geometry);
+            if (packet)
+            {
+                const unsigned count = draw.vertex_count;
+                memcpy(source.data() + cursor, geometry, count * sizeof(Vertex));
+                const unsigned first = compact && !draw.indices ? cursor : 0;
+                draw.first_vertex = cursor - first;
+                draw.vertex_count = draw.first_vertex + count;
+                memcpy(scratch.data(), source.data() + first, draw.vertex_count * sizeof(Vertex));
+                draw.vertices = reinterpret_cast<const unsigned char *>(scratch.data());
+                cursor += count;
+            }
             gpu.Draw(draw, state);
         }
         gpu.End();
@@ -150,7 +165,9 @@ int main(int argc, char **argv)
     puts(gpu->Name());
     const bool target_only = argc > 1 && !strcmp(argv[argc - 1], "--1280");
     if (target_only) --argc;
-    bool clear_first = argc == 2 && !strcmp(argv[1], "clear");
+    bool compact = argc == 2 && !strcmp(argv[1], "compact");
+    bool packet = compact || (argc == 2 && !strcmp(argv[1], "prefix"));
+    bool clear_first = packet || (argc == 2 && !strcmp(argv[1], "clear"));
     bool writable = clear_first || (argc == 2 && !strcmp(argv[1], "writable"));
     bool mixed = writable || (argc == 2 && !strcmp(argv[1], "mixed"));
     if (argc != 1 && !mixed) return 2;
@@ -162,7 +179,7 @@ int main(int argc, char **argv)
         {
             for (int calls : {568, 820, 1300})
                 for (int side : {24, 96})
-                    Run(*gpu, width, height, calls, (calls + 3) / 4, side, true, writable, clear_first);
+                    Run(*gpu, width, height, calls, (calls + 3) / 4, side, true, writable, clear_first, packet, compact);
             continue;
         }
         for (int calls : {1, 560, 820, 1300})

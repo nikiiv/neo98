@@ -24,3 +24,5 @@ any costs on the timing variant. Deploy only the compatible local signature.
   warmed combat and platform gates independently. PISSUE-018 remains.
 * EXP-013 · FAILED. Retain the 256-block FEX poll. Longer intervals
   produced no repeatable throughput or low-FPS gain.
+
+* EXP-015 · PASSED for copied bytes and DP2 time. Keep the span change on the performance branch. No change to lock or Flip.

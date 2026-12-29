@@ -6,7 +6,7 @@
   samples out of 8,694 worker samples, about 0.284 ms per Flip.
   PC14b and PC14c confirmed the small contribution.
 * PASSED · Audit ARM64 SDK, dynamic API and device trace.
-* IN PROGRESS · Test selective acceleration if supported by measurements.
+* PASSED · [EXP-015](../experiments/EXP-015.md) selective HAL staging. Reduced DP2 cost on three S9 traces. No proven change to FPS.
 * PASSED · EXP-014 attribution and SDK audit. Parent d367c4a, changed
   platform/android build switches, dx_probe.*, dx_summary.py, worker and
   CPU reporting, tools/host_fex_cpu.cpp and src/x86_modules.cpp plus

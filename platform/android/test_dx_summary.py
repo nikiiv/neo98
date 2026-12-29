@@ -20,7 +20,7 @@ class SampleTest(unittest.TestCase):
             rows.extend([f"{t}.099 dxcache clears=0",
                          f"{t}.099 dxpc cpu_ns=500000000 samples=120 jit_pc=10 blocks=24",
                          f"{t}.099 dxhit ddraw.dll 4", f"{t}.099 dxhit OTHER 6",
-                         f"{t}.099 dxdp packets=80", f"{t}.099 dxcom table=1000 m25=90",
+                         f"{t}.099 dxdp packets=80", f"{t}.099 dxcom table=1000 m5=50 m6=50 m25=90",
                          f"{t}.100 sample ms=1000 frames={50*t} draws={90*t} readbacks={50*t} mode=1280x1024x16"])
         self.log = self.path / "guest.log"
         self.log.write_text("\n".join(rows))
@@ -37,6 +37,12 @@ class SampleTest(unittest.TestCase):
         self.assertEqual(modules["DDRAW.DLL"], 46 * 4)
         self.assertEqual(methods["1000", "m25"], 46 * 90)
         self.assertIn("DX=0.333 ms/f", self.output.getvalue())
+
+    def test_sdk_slots(self):
+        summarize(self.path, "1000")
+        self.assertIn("DrawPrimitive 4140 1.800/frame", self.output.getvalue())
+        with self.assertRaisesRegex(ValueError, "no matching device"):
+            summarize(self.path, "2000")
 
     def test_missing_hits(self):
         self.log.write_text(self.log.read_text().replace("dxhit OTHER 6", "dxhit OTHER 5"))

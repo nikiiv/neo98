@@ -3565,24 +3565,29 @@ unsigned Application::HalDrawPrimitives2(unsigned data)
     // State-only flushes do not define vertex data (D3DIM leaves ddrval in
     // the size union). The driver contract requires a vertex buffer only
     // when a primitive actually refers to it.
-    unsigned vertex_count = 0;
-    bool vertices_loaded = false;
-    auto read_vertices = [&](unsigned needed) {
-        if (vertices_loaded && needed <= vertex_count) return true;
-        if (!vertex_base || !needed || needed > vertex_length) return false;
+    // A packet may contain hundreds of adjacent non-indexed draws.
+    // Validate the same guest prefix as before, but stage just the range
+    // consumed by this draw. Preserve the index origin for indexed draws.
+    unsigned first_loaded = 0, vertex_count = 0;
+    auto read_vertices = [&](unsigned first, unsigned needed) {
+        if (!vertex_base || first >= needed || needed > vertex_length) return false;
+        if (first >= first_loaded && needed <= vertex_count) return true;
         const unsigned long long wide_bytes = (unsigned long long)needed * stride;
         if (wide_bytes > ~0u - 64) return false;
-        const unsigned bytes = (unsigned)wide_bytes;
-        if (!virtual_memory.Access(vertex_base, bytes, false) ||
-            !Grow(h.vertices, h.vertex_capacity, bytes + 64) || !Read(vertex_base, h.vertices, bytes))
+        const unsigned offset = first * stride;
+        const unsigned bytes = unsigned(wide_bytes) - offset;
+        if (!virtual_memory.Access(vertex_base, unsigned(wide_bytes), false) ||
+            !Grow(h.vertices, h.vertex_capacity, bytes + 64) || !Read(vertex_base + offset, h.vertices, bytes))
             return false;
 #ifdef NEO98_DX_PROBE
         ++profile.copies;
         profile.vertex_bytes += bytes;
-        profile.prefix_bytes += uint64_t(vertex_count) * stride;
+        const unsigned lo = first > first_loaded ? first : first_loaded;
+        const unsigned hi = needed < vertex_count ? needed : vertex_count;
+        if (hi > lo) profile.prefix_bytes += uint64_t(hi - lo) * stride;
 #endif
+        first_loaded = first;
         vertex_count = needed;
-        vertices_loaded = true;
         return true;
     };
     const unsigned char *cmd = h.commands;
@@ -3615,11 +3620,13 @@ unsigned Application::HalDrawPrimitives2(unsigned data)
                                   d.primitive == Gpu::TriangleList ? count * 3 : count + 2;
             needed = d.first_vertex + elements;
         }
-        if (needed > ~0u || !read_vertices(unsigned(needed)) || !begin()) return false;
+        const unsigned first = d.indices ? 0 : d.first_vertex;
+        if (needed > ~0u || !read_vertices(first, unsigned(needed)) || !begin()) return false;
         d.fvf = fvf;
         d.stride = stride;
-        d.vertices = h.vertices;
-        d.vertex_count = vertex_count;
+        d.vertices = h.vertices + (first - first_loaded) * stride;
+        d.vertex_count = unsigned(needed) - first;
+        d.first_vertex = 0;
         HalBindTextures(c);
         if (log && trace_calls)
         {
@@ -3813,11 +3820,13 @@ unsigned Application::HalDrawPrimitives2(unsigned data)
             char text[200];
             snprintf(text, sizeof text, "DDHAL DP2 op=%u count=%u at=%u fvf=%08x stride=%u vertices=%u", op, count, start, fvf, stride, vertex_count);
             log(text);
-            if (vertex_count && (op == H::DP2::TriangleList || op == H::DP2::IndexedTriangleList2 || op == H::DP2::TriangleFan) && at + 2 <= command_length)
+            if ((op == H::DP2::TriangleList || op == H::DP2::IndexedTriangleList2 || op == H::DP2::TriangleFan) &&
+                at + 2 <= command_length && word(at) >= first_loaded && word(at) < vertex_count && stride >= 20)
             {
-                float v[4]; memcpy(v, h.vertices + word(at) * stride, 16);
-                unsigned color = 0, specular = 0; memcpy(&color, h.vertices + word(at) * stride + 16, 4);
-                if (stride >= 24) memcpy(&specular, h.vertices + word(at) * stride + 20, 4);
+                const auto *vertex = h.vertices + (word(at) - first_loaded) * stride;
+                float v[4]; memcpy(v, vertex, 16);
+                unsigned color = 0, specular = 0; memcpy(&color, vertex + 16, 4);
+                if (stride >= 24) memcpy(&specular, vertex + 20, 4);
                 snprintf(text, sizeof text, "DDHAL DP2 first vertex %u: x=%.2f y=%.2f z=%.4f rhw=%.4f color=%08x specular=%08x", word(at), v[0], v[1], v[2], v[3], color, specular);
                 log(text);
             }

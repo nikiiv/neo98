@@ -172,3 +172,18 @@ These workloads differ. No exact pixel uniqueness measurement.
 | Saved dip, enabled | 42.82 | 44.67 | 24.00 | 599.6 | 267.1 |
 | Cold intro, enabled | 58.81 | 59.70 | 33.46 | 47.8 | 5.81 |
 | Cold intro, disabled | 58.80 | 59.66 | 33.46 | 44.7 | 0.00 |
+
+### [EXP-029](experiments/EXP-029.md) · c3e46fc media28
+
+S9 instructor sequence, 1280×1024, three uninstrumented replays
+per slot with ordinary counter logging. Medians. Different camera
+timing. Layer lows include repeated presentations.
+
+| Window | Light maps | Guest/s | Layer/s | Layer 1% low | p95 ms | Vulkan/f |
+|---|---|---:|---:|---:|---:|---:|
+| 5–9 s | On | 42.79 | 45.56 | 24.00 | 33.33 | 612 |
+| 5–9 s | Off | 48.60 | 48.81 | 30.00 | 25.00 | 513 |
+| 14–16 s | On | 31.94 | 45.38 | 24.00 | 33.33 | 1200 |
+| 14–16 s | Off | 34.35 | 44.18 | 24.00 | 33.33 | 1134 |
+| 4–19 s | On | 47.51 | 51.59 | 24.62 | 33.33 | 443 |
+| 4–19 s | Off | 48.30 | 51.71 | 25.26 | 33.33 | 501 |

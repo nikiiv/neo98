@@ -587,3 +587,21 @@ The seventh tab clipped on the 1080×2400 emulator and mixed auto-sized
 labels had uneven baselines. Shorten Save states on narrow windows,
 fit labels within their cells and center tabs independently. Verified
 all ten rows and tab labels in avproduction28s.png and s9state28s.png.
+
+## PISSUE-058 · Medium · IN PROGRESS
+
+The second slot 10 request in EXP-029 did not change PID. On
+media28, PID 2010 paused at 15:40:41.202 and resumed at 41.310.
+Both coordinates then became in-game presses at 42.079 and 42.586.
+Expected a new process and slot 10 rebuilt. No new sample recorded.
+The collector assumed Back opened a stable dialog. The reason for
+the immediate dismissal is unknown. Retain the failed B2 attempt,
+require a stable pause before using coordinates and check the new
+PID, current ID and rebuilt flag. B2r succeeded with the first guard.
+
+PISSUE-058 · PASSED for collector mitigation. The final script
+checks the pause log again before the load tap and permits 35 polls.
+TA and TB both ran through the revised script and passed new PID,
+rebuilt, ID and complete-window validation. Shell syntax and rejection
+of invalid slot and poll counts verified. The guard checks pause
+state, not dialog identity. Start with a running, focused guest.

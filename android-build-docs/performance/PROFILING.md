@@ -360,3 +360,31 @@ window. Stage counts cover only complete guest intervals in this window.
 Both parsers require every serial in (first readbacks, last readbacks].
 A bound stage is evidence of a request. The ADD counter additionally
 requires texture and current arguments. It cannot identify art assets.
+
+## EXP-029
+
+Use the EXP-028 slots build in manual mode with measurement logging,
+Internal D:, empty E: and the menu closed. Record save IDs first.
+Run slot order 1, 10, 10, 1, 1, 10. For each fresh run directory:
+
+```sh
+set -e
+adb shell -T sh -s "$slot" 35 < platform/android/replay_capture.sh > "$run/raw"
+pid=$(head -1 "$run/raw" | cut -d= -f2)
+adb logcat -v monotonic -d --pid="$pid" -s Neo98:I > "$run/guest.log"
+grep 'state probe rebuilt=1' "$run/guest.log"
+current=$(adb shell run-as org.neo98.android find files/state-lab -maxdepth 2 -type f -name aktuell)
+test -n "$current"
+adb shell run-as org.neo98.android cat "$current"
+for range in '5 9' '14 16' '4 19'; do
+    set -- $range
+    python3 -B platform/android/replay_summary.py --start "$1" --end "$2" "$run"
+done
+```
+
+Check the returned ID against the intended one. The second argument
+35 extends the ordinary 23 polls to include the recovery after the
+second dip. The pause log check requires measurement logging. If
+restart or coverage fails keep the failed attempt separate.
+Report the median for each metric across valid runs. Use separate
+replays for screenshots and for texture diagnostics.

@@ -2,7 +2,11 @@
 
 ## Current state · android-perf-intro
 
-[EXP-029](experiments/EXP-029.md) · Both instructor sequences captured.
+[EXP-029](experiments/EXP-029.md) · Instructor comparison complete.
+S9 left paused just inside slot 10 on media28, Lmaps=0. All six
+states verified. Keep external mounts clear for replay. The second
+dip is an explosion with heavy additive blending even with light
+maps off. Prioritize that workload for PERF-020.
 Save states > Load 1 restores Lmaps=1. Load 10 restores Lmaps=0.
 Verified the slot 10 archive against S9 including a second stream
 digest. See EXP-029 for IDs and comparison windows. Use the
@@ -29,7 +33,7 @@ The second texture stage is active. Repeated positions are not proof
 of redundant draws. Preserve blend, depth, texture and readback semantics.
 
 PERF-020 · TODO. Separate GPU execution from fence/scheduling
-and quantify redundant state transitions in the 5–10 s interval.
+and quantify redundant state transitions at 5–9 and 14–16 seconds.
 Use matched work counts and confirm on a separate combat route.
 Layer timestamps include repeats. Exact unique pixels unverified.
 [EXP-023](experiments/EXP-023.md) kept. 86.5% lower scale time in

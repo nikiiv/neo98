@@ -277,7 +277,7 @@ Verified backup SHA-256, machine stream, metadata and journal.
 Pair slot 1 (Lmaps=1) and slot 10 (Lmaps=0), both 1280×1024.
 Pilot guest logs show offset camera timing.
 
-PERF-024 · BLOCKED pending availability of the live S9 for restarts.
-Use the same inner
-5–9 and 14–16 s windows and a common 4–19 s envelope. Report both
-guest rate and layer 1% lows when device capture is available.
+PERF-024 · PASSED for comparison on media28, target unmet.
+[EXP-029](experiments/EXP-029.md) covers all six measured replays,
+two visual checks, TA/TB trace pair, PISSUE-058 and slot 10 restore.
+Next PERF-020 focus on additive draws in the second dip.

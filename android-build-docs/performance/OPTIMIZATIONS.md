@@ -68,3 +68,21 @@ most 64 vertices. Allow a matching solid single-stage fan to pass
 only if padded, validated screen bounds miss every deferred fan.
 Keep multi-stage fans as separate draws sharing bindings, preserving
 PISSUE-036. See [measurements and remaining risks](experiments/EXP-032.md).
+
+## EXP-034 · FEX translation size
+
+**PASSED for StarLancer compilation cost.** On the S9, reducing the
+limit from 300 to 64 saved about 79 ms of compilation over the
+15-second Explorer replay with either lighting setting. The reduction
+was 24.9% with light maps on and 26.9% off.
+
+**FAILED as a general default.** Light-mapped flyby throughput was
+48.51 → 48.37 guest/s. Cold compilation in the two synthetic cases
+rose 92.7% and 42.1%. Keep 300 and retain the corrected profiler,
+private test override and benchmarks from e328f82.
+See [compilation savings](experiments/EXP-034.md#compilation-savings).
+
+**DEFERRED** · Adaptive translation size remains untested. First
+measure block reuse and the cost of recompiling frequently executed
+code. Any trial should preserve the replay savings while checking
+cold startup, warm execution, invalidation and frame pacing.

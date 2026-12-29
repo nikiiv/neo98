@@ -310,3 +310,9 @@ Explorer saves against the same-build control before retaining a change.
 EXP-034 completed on the S9. Rejected 64, retained 300. Three runs
 per cap per slot. PISSUE-066 PASSED, PISSUE-067 DEFERRED. The
 next proposed branch is Vulkan preparation after user review.
+
+PERF-029 follow-up at e328f82 · PASSED for the
+[compilation savings analysis](experiments/EXP-034.md#compilation-savings).
+Rechecked 12 Explorer captures and six S9 synthetic trials. The 64
+limit reduced total replay compilation by 24.9–26.9% and increased
+synthetic cold compilation by 42.1–92.7%. Adaptive sizing DEFERRED.

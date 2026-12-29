@@ -1,5 +1,18 @@
 # S9 performance handoff
 
+## Current state · android-perf-intro
+
+Keep cf27468 batching and [EXP-021](experiments/EXP-021.md) polling.
+S9 left at Windows 98 desktop with the FPS overlay enabled. Normal
+Debug phase21.apk, checksum verified after launch. No timers or
+temporary selector. Test evidence is in phase21t.apk runs W21a–c.
+Use mixed steering labels on all EXP-019 to EXP-021 combat samples.
+Manual and injected steering occurred together. Enemy spawns and
+nebula exposure varied. PISSUE-038 needs coverage telemetry.
+Median 54.30 changed posts/s over the dense samples and 57.95/s
+over the full windows. Five-minute and thermal acceptance incomplete.
+Do not install poll20.apk. History and local artifacts below.
+
 ## Active workload · android-perf-intro
 
 Test 1280×1024 combat with movement and firing via Explorer on SM-X910.
@@ -96,3 +109,11 @@ Use stage19.apk or stage19t.apk (instrumented) for the guarded
 renderer. PISSUE-018 remains material. Private build/android/perf holds
 G19a–c, C19a–c, guarded19 and paired19. Do not deploy the obsolete
 batch19, list19 or cycle19 candidates.
+
+EXP-019 runtime committed as cf27468. PERF-014 tests P20a–c via
+poll20t.apk. The rejected experiment is preserved in the private
+poll20.diff under build/android/perf. G19abc are the controls.
+
+P20 did not meet its dense pacing criterion. PERF-014 continues with
+EXP-021 on cf27468, local phase21.apk and phase21t.apk. Reuse W21abc
+logs and screenshots. Do not select by FPS.

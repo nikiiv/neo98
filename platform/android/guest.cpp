@@ -1070,6 +1070,8 @@ struct Guest
                                 GuestTranslations() - blocks, width, height, depth);
         };
         unsigned serial = 0;
+        unsigned published_present = previous_presents;
+        bool expect_present = false;
         auto next = std::chrono::steady_clock::now();
         bool paused = false;
         while (!stop && !end.requested && !session.Finished())
@@ -1142,9 +1144,21 @@ struct Guest
                         if (controls.menu) { active = false; break; }
                     }
                     if (active) TickButton(app);
-                    if (std::chrono::steady_clock::now() >= next)
+                    // Align one host poll with the next exclusive DirectDraw
+                    // update. A 16 ms poll can sample scanout just before a
+                    // paced flip, then miss that flip during the next Pump.
+                    // Allow half an interval of jitter either way. Always
+                    // fall back to periodic sampling for direct primary writes.
+                    constexpr auto interval = std::chrono::milliseconds(16);
+                    const auto now = std::chrono::steady_clock::now();
+                    const bool changed = published_present != X86::Application::SessionHalPresents();
+                    const bool ready = changed && serial != User::FrameSerial() && User::ExclusiveMode();
+                    const bool defer = expect_present && !ready && !redraw && User::ExclusiveMode() &&
+                                       now < next + interval / 2;
+                    if ((now >= next && !defer) || (ready && now >= next - interval / 2))
                     {
-                        next = std::chrono::steady_clock::now() + std::chrono::milliseconds(16);
+                        next = now + interval;
+                        expect_present = false;
                         const bool exclusive = X86::Application::DinputMouseExclusive();
                         if (!exclusive) controls.released = false;
                         capture.Set(active && focused && !controls.released && exclusive);
@@ -1166,9 +1180,11 @@ struct Guest
                         if (dirty || redraw || first_sample || presenter->retry.exchange(false) || serial != User::FrameSerial())
                         {
                             serial = User::FrameSerial();
+                            expect_present = ready;
+                            published_present = X86::Application::SessionHalPresents();
                             const bool desktop_mode = !User::ScreenModeActive() && !User::ExclusiveMode();
 #ifdef NEO98_TIMINGS
-                            presenter->latest = X86::Application::SessionHalPresents();
+                            presenter->latest = published_present;
 #endif
                             presenter->Publish(User::Pixels(), width, height, desktop_mode, rates);
                             redraw = first_sample = false;

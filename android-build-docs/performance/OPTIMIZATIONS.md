@@ -40,3 +40,10 @@ draws with identical effective Vulkan state. Keep multi-stage fans as
 originally submitted. No readback, guest timing or FEX changes. Avoid
 primitive restart (PISSUE-035) and multi-stage expansion (PISSUE-036).
 Still need to turn the saved GPU wait into consistent presentation.
+
+## EXP-021 · Retain bounded Android sampling
+
+[Results](experiments/EXP-021.md) versus cf27468. Use changed USER
+and HAL serials to align the next exclusive poll. Give the next flip
+up to 8 ms slack, then restore 16 ms periodic sampling. EXP-020 only
+allowed early sampling, which increased repeats in dense scenes.

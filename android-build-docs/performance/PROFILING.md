@@ -194,3 +194,17 @@ contiguous selected span. Never bridge two disjoint stretches. Counts
 are buffer presentations, including repeated content. Polling, logging
 and lock/post latency prevent exact identity correlation at boundaries.
 Inspect changed serials and replacement counts alongside this result.
+
+## Manual steering and background effects
+
+The tester reported additional steering during the EXP-019 through
+EXP-021 sessions. Treat those game runs as mixed input. A scheduled
+input.log does not establish a deterministic flight. Record the input
+source and presence of manual intervention for every new run. Keep
+manual flights separate from automation-only comparisons. A nebula
+may correlate with higher effect coverage, though neither color nor
+call count measures fill. Capture projected screen area, clipping,
+blending and texture changes in the same interval for a closer match.
+The present offscreen side sweep holds calls constant and changes
+the covered area independently. Do not equate that to a particular
+game effect.

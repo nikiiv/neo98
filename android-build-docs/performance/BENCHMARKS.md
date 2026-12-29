@@ -126,3 +126,12 @@ Explorer, three timed 30 s combat windows per side. Medians.
 
 Coverage and blending differ. Keep PISSUE-018 open. See EXP-019
 for paired 550–2000 call offscreen verification.
+
+## EXP-020 and EXP-021 · Android display · cf27468 → phase21
+
+[Early poll](experiments/EXP-020.md) rejected. [Bounded timing window](experiments/EXP-021.md)
+retained. Three mixed steering trials each, 1280×1024, FPS enabled.
+Full windows median changed HAL serials posted 52.90→57.95/s,
+layer low 28.05→34.84. Dense band 45.64→54.30 changed/s and
+27.69→30.00 layer low. Starting C19 medians 47.46/s and 29.03 low
+overall, 47.61/s and 29.47 low dense. PISSUE-038 limits comparisons.

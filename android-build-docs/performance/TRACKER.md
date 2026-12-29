@@ -181,7 +181,7 @@ Compare child17 and deadline18, both with child reporting enabled.
 three normal returns to Windows. Nine tests and three Android builds.
 Next correlate unique guest events with SurfaceFlinger and test combat.
 
-## PERF-013 · IN PROGRESS · Dense combat
+## PERF-013 · PASSED for renderer throughput · Dense combat
 
 Parent 4cffa3f. [EXP-019](experiments/EXP-019.md) separates guest
 workload, emitted commands and Android frame delivery at 1280×1024.
@@ -198,3 +198,20 @@ PERF-013 · PASSED for renderer throughput. 8bf640d plus the
 [guarded implementation](experiments/EXP-019.md), [results](reports/DENSE.md).
 Measured 47.61→55.14 guest/s
 in the busy band, with changed posts 47.61→45.64. Follow PISSUE-018.
+
+## PERF-014 · PASSED for delivery · Exclusive display polling
+
+cf27468, PISSUE-018. [EXP-020](experiments/EXP-020.md) tests whether
+a completed exclusive update can reach the presenter sooner. Compare
+against G19abc by application workload. Gate on serial changes and
+frame pacing, not just completed Paint calls.
+
+EXP-020 · FAILED busy pacing. P20abc median full changed rate 57.40/s,
+but dense P95 worsened and same-serial post ratio rose. See EXP-020
+for the supplemental P20d. EXP-021 · IN PROGRESS, bounded poll window.
+
+PERF-014 · PASSED for delivery on cf27468 plus platform/android/guest.cpp.
+[EXP-021](experiments/EXP-021.md) gives methodology, numbers, trade-offs
+and artifacts. S9 desktop verified in normal Debug after three timed
+rounds. Revisit PISSUE-018, PISSUE-034 and PISSUE-038. Live results
+are mixed manual and automated. Do not mark final acceptance passed.

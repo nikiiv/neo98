@@ -1,6 +1,19 @@
 # S9 dense combat · PERF-013 / EXP-019
 
-Three control rounds, same settings and input. For each timed Profile
+## Interpretation · mixed steering
+
+The tester reported manually steering toward randomized enemy positions
+in each scenario, in addition to the automated input. Treat **all** S9
+flights in EXP-019 through EXP-021 as mixed-input observations. The
+script time stamps document only injected events. The camera, elapsed
+time facing ships, texture mix and nebula coverage varied. Even the
+same draw count can cover very different numbers of blended pixels.
+Pre/end images bracket the measurement and do not locate the scene
+within individual telemetry intervals. Do not assign causal FPS
+changes to a build or to the nebula from these flights alone. Only
+the offscreen comparisons control geometry and input across builds.
+
+Three control rounds, same settings and script. For each timed Profile
 run, restrict the second table to complete telemetry intervals averaging
 1,150–1,550 input calls/guest update. Group by input regardless of
 result. Same game and keyboard sequence can still yield different

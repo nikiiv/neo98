@@ -345,7 +345,7 @@ FPS goal. Older B1280-2a also slows with more draws. Suspect command
 cost, fill and/or guest work. Association does not establish cause.
 See [EXP-019](experiments/EXP-019.md) for reproduction and controls.
 
-## PISSUE-035 · FAILED first prototype · High · Restart fan corruption
+## PISSUE-035 · PASSED after rejecting restart · High · Restart fan corruption
 
 EXP-019. Run 240 frames of D16M.EXE still hal 16 1280x1024 on
 API 36 ARM64 AVD Apple M2 Max with batch19.apk. Compare M19 and M19r
@@ -360,7 +360,7 @@ emulator, 27,840 emitted, 39,360 merged, 240 readbacks. No restart
 feature needed. The failure is isolated to the discarded implementation,
 not proven to be a driver defect.
 
-## PISSUE-036 · IN PROGRESS · Low · Multi-stage interpolation
+## PISSUE-036 · PASSED · Low · Multi-stage interpolation
 
 With list19, compare still hal via the AVD DEMO3D.EXE 640×480×32
 to deadline18 below the FPS region. Expect identical static geometry.
@@ -379,3 +379,36 @@ y779..786. All other still images exact. Rejected the cyclic change.
 PISSUE-034 remains IN PROGRESS after EXP-019. Three dense samples
 per build improve median fence wait 5.48→2.69 ms and guest cadence.
 Repeated serials increased. Check PISSUE-018 before acceptance.
+
+PISSUE-018 · IN PROGRESS. G19a–c in EXP-019 posted .100, .165 and
+.139 repeated DirectDraw serials per input update during busy scenes
+and zero pending replacements. EXP-020 measures a bounded early poll.
+
+## PISSUE-037 · PASSED · Medium · Premature scanout
+
+Replay P20a–d with the early-poll prototype. Expect faster delivery
+without more repeats. Actual P20c/d showed .190/.202 repeats per
+guest update and P95 33.33 ms under load. A periodic poll can publish
+unchanged scanout while awaiting a flip, then the new early path can
+present again within the following interval. Suspect phase drift,
+with different texture loads across runs. Rejected EXP-020.
+Compare the same trials with EXP-021.
+
+## PISSUE-038 · IN PROGRESS · High · Live scene comparability
+
+Repeat Instant Action at 1280×1024, steer toward the enemies while
+combat.py injects its scheduled inputs. Expected a comparable camera
+path, actually enemy spawn and background vary and the tester also
+steers. This affects all current runtime comparisons. Dense exposure
+ranges from 0 to 28.1 s in the 30 s windows. Only the script is
+logged. Enemies in nebulae were reported, exact interval unknown.
+Both blended coverage and draw count can vary independently. Use the
+offscreen fixed workloads for isolated renderer cost. Keep live trials
+as contextual validation. For the next controlled comparison, separate
+manual and automation-only runs and add projected area telemetry before
+claiming equivalent fill or a nebula-specific effect.
+
+PISSUE-037 · PASSED after EXP-021 limited the extra polling.
+Dense median repeats per update .139 (G19) → .190 (P20) → .007
+(W21), P95 25 → 33.33 → 25 ms. PISSUE-018 still open for actual
+scanout identity and heavier scenes. PISSUE-034 remains below target.

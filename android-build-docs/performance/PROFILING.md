@@ -78,8 +78,37 @@ build/android/perf/IA-* folder.
    app tag via logcat -v monotonic -d --pid=PID to guest.log. Check thermal
    state, PID, game mode, Vulkan, overlay and click location each round.
    Allow exactly one guest left-button press. Mode transition is included.
-4. Run `python3 -B platform/android/intro_summary.py build/android/perf/IA-A[234]`
+4. Run `python3 -B platform/android/intro_summary.py --seconds 55 build/android/perf/IA-A[234]`
    and again with IA-B[123]. This uses unique valid actual-present timestamps
    (column two) in [guest button down, button down + 55 s). Compare median
    run averages. No incomplete interval normalization, control input or
    extrapolation from later seconds. A presentation may reuse an image.
+
+## EXP-012 / EXP-013 · Separate pacing, guest and renderer measurements
+
+Use the EXP-011 cold launch, title tap and history protocol. Verify the
+installed package digest both before and after starting the new PID.
+Use `intro_summary.py --details` with untimed folders. The layer count
+now covers exactly 47 s from the same press. The last eight seconds of the old window are excluded for every build. Pass --seconds 55 only to reproduce older reports. Keep collecting past the endpoint to allow pending timestamps to settle. Frame gaps are between consecutive actual layer
+timestamps within that window. Low 1% uses the reciprocal of the mean
+of the slowest ceil(1%) gaps. A late interval exceeds 1000/60 + 0.1 ms.
+Guest rates use complete sample deltas in that window. Do not equate
+layer timestamps to distinct guest serials.
+
+Build assembleProfile -Ptimings separately. Use
+`python3 -B platform/android/stage_summary.py build/android/perf/D12b --intro`.
+Only sum mutually exclusive scopes on one thread. In particular translated
+includes nested host calls and callbacks. Full clears count clipped
+rectangles. Restored counts successful RestoreFull calls. A gate counts
+a visit to HandleSyscall. A budget exit is ExecuteThread returning with
+NEO98Exit 1. Timed rates include measurement overhead.
+
+For the synthetic pair build renderer_bench.cpp against a matching
+libneo98.so. Use renderer_bench.py with --1280 --writable and --1280 --clear
+in separate directories on an idle device, or interleave standalone
+`renderbench writable --1280` and `renderbench clear --1280` with
+LD_LIBRARY_PATH pointing to that library. Keep three trialN.txt files per
+arm. Pass both directories and --1280 to renderer_summary.py. Check
+the case set, changed pixels and final checksum before comparing medians.
+The default sweep still expects 24 cells. Rebuild consumers of the
+C++ backend interface when moving between these revisions.

@@ -1,20 +1,25 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Count S9 layer presentations during the first 55 s after Instant Action."""
+"""Measure S9 layer FPS and 1% lows from the Instant Action press."""
 import argparse
 import re
 import statistics
 from pathlib import Path
 
+from combat_summary import pacing
 
-def fps(path):
+
+INTRO_SECONDS = 47
+
+
+def window(path, seconds=INTRO_SECONDS):
     log = (path / "guest.log").read_text().splitlines()
     presses = [line for line in log if "button=1 guest=" in line]
     if len(presses) != 1 or "exclusive=1" not in presses[0]:
         raise ValueError(f"{path}: expected one exclusive guest press")
     # logcat -v monotonic uses seconds with millisecond precision.
     start = round(float(presses[0].split()[0]) * 1000) * 1_000_000
-    end = start + 55_000_000_000
+    end = start + seconds * 1_000_000_000
     samples = [(round(float(line.split()[0]) * 1e9), line.split("mode=")[-1])
                for line in log if "sample ms=" in line]
     before = [mode for t, mode in samples if t < start]
@@ -27,6 +32,10 @@ def fps(path):
         if t < end and mode != "1280x1024x16":
             raise ValueError(f"{path}: unexpected intro mode {mode}")
 
+    return start, end
+
+
+def presentations(path, start, end):
     times = set()
     current = set()
     histories = []
@@ -52,15 +61,60 @@ def fps(path):
         raise ValueError(f"{path}: guest click and tablet clocks disagree")
     if not times or min(times) >= start or max(times) < end:
         raise ValueError(f"{path}: incomplete layer history")
-    # Include the click and the transition, exclude all events at or beyond 55 s.
-    return sum(start <= t < end for t in times) / 55
+    # Include the click and the transition, exclude the endpoint.
+    return sorted(t for t in times if start <= t < end)
+
+
+def measure(path, seconds=INTRO_SECONDS):
+    start, end = window(path, seconds)
+    stamps = presentations(path, start, end)
+    # Count events across the whole window. Use only internal gaps for lows.
+    return len(stamps) / seconds, pacing(stamps)
+
+
+def details(path, duration, stats):
+    start, end = window(path, duration)
+    log = (path / "guest.log").read_text()
+    if "cpu=FEX" not in log or "gpu=Vulkan:" not in log:
+        raise ValueError(f"{path}: missing backend evidence")
+    # Guest counters have one-second granularity. Take complete intervals
+    # only. The layer count above uses the entire window.
+    rows = []
+    for line in log.splitlines():
+        if "sample ms=" in line:
+            stamp = float(line.split()[0])
+            if start <= stamp * 1e9 < end:
+                rows.append((stamp, dict(re.findall(r"(\w+)=(\d+)", line))))
+    if len(rows) < 2 or any(not 0 < b[0] - a[0] <= 1.2 for a, b in zip(rows, rows[1:])):
+        raise ValueError(f"{path}: gap in guest counters")
+    seconds = rows[-1][0] - rows[0][0]
+    if seconds < duration - 3:
+        raise ValueError(f"{path}: short guest observation")
+
+    def delta(key):
+        return int(rows[-1][1][key]) - int(rows[0][1][key])
+
+    frames = delta("frames")
+    if frames <= 0 or delta("draws") <= 0:
+        raise ValueError(f"{path}: inactive guest")
+    return (f"guest={frames/seconds:.2f}/s over {seconds:.3f}s "
+            f"draws={delta('draws')/frames:.1f}/frame reads={delta('readbacks')/frames:.3f}/frame "
+            f"layer p95={stats['p95']:.2f}ms p99={stats['p99']:.2f}ms "
+            f"over_budget={stats['over_budget']}/{stats['intervals']}")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--seconds", type=int, choices=(INTRO_SECONDS, 55), default=INTRO_SECONDS,
+                        help="Measure the first 47 s (55 reproduces EXP-011)")
+    parser.add_argument("--details", action="store_true", help="Include guest counters and layer pacing")
     parser.add_argument("windows", type=Path, nargs="+")
-    values = []
-    for folder in parser.parse_args().windows:
-        values.append(fps(folder))
-        print(f"{folder.name} {values[-1]:.2f} FPS")
-    print(f"Median {statistics.median(values):.2f} FPS")
+    args = parser.parse_args()
+    values, lows = [], []
+    for folder in args.windows:
+        average, stats = measure(folder, args.seconds)
+        values.append(average)
+        lows.append(stats["low"])
+        print(f"{folder.name} {args.seconds}s avg={average:.2f} FPS 1% low={lows[-1]:.2f} FPS"
+              + (" " + details(folder, args.seconds, stats) if args.details else ""))
+    print(f"Median avg={statistics.median(values):.2f} FPS 1% low={statistics.median(lows):.2f} FPS")

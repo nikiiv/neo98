@@ -11,6 +11,7 @@ namespace AndroidProfile { void Report() __attribute__((weak)); }
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <vector>
 
 namespace
@@ -18,7 +19,7 @@ namespace
 using Clock = std::chrono::steady_clock;
 struct Vertex { float x, y, z, rhw; unsigned color; float u, v; };
 
-void Run(Gpu::Backend &gpu, int w, int h, int calls, int group, int area)
+void Run(Gpu::Backend &gpu, int w, int h, int calls, int group, int area, bool mixed = false)
 {
     std::vector<unsigned short> image(size_t(w) * h);
     Gpu::Surface target;
@@ -85,14 +86,27 @@ void Run(Gpu::Backend &gpu, int w, int h, int calls, int group, int area)
                 texture.bits = reinterpret_cast<unsigned char *>(atlas.data() + (texture.handle - 1) * 4096);
                 gpu.SetTexture(0, &texture);
             }
-            state.render[27] = (i / 8) % 2;
+            // EXP-004: 568 calls, 779 primitives, 312 with blend enabled.
+            // Keep the command sequence deterministic when increasing fill.
+            state.render[27] = mixed ? i % 142 < 78 : (i / 8) % 2;
             float x = float((i * 97 + frame + 15) % (w - area));
             float y = float((i * 53 + frame + 15) % (h - area));
             float r = x + area, b = y + area;
             unsigned c = 0x8040ffff | ((i * 17u) & 0xff0000);
-            const Vertex quad[] = {{x,y,.2f,1,c,0,0}, {r,y,.2f,1,c,1,0}, {x,b,.2f,1,c,0,1},
-                                   {x,b,.2f,1,c,0,1}, {r,y,.2f,1,c,1,0}, {r,b,.2f,1,c,1,1}};
-            draw.vertices = reinterpret_cast<const unsigned char *>(quad);
+            const Vertex geometry[] = {
+                {x,y,.2f,1,c,0,0}, {r,y,.2f,1,c,1,0}, {x,b,.2f,1,c,0,1},
+                {x,b,.2f,1,c,0,1}, {r,y,.2f,1,c,1,0}, {r,b,.2f,1,c,1,1},
+                {x,y,.2f,1,c,0,0}, {r,y,.2f,1,c,1,0}, {r,b,.2f,1,c,1,1}};
+            const unsigned short order[] = {0, 1, 2};
+            if (mixed)
+            {
+                int phase = (i * 73) % 568;
+                draw.primitive_count = 1 + (phase >= 381) + (phase >= 544);
+                draw.vertex_count = draw.primitive_count * 3;
+                draw.index_count = i == 0 ? 3 : 0;
+                draw.indices = i == 0 ? order : nullptr;
+            }
+            draw.vertices = reinterpret_cast<const unsigned char *>(geometry);
             gpu.Draw(draw, state);
         }
         gpu.End();
@@ -122,7 +136,7 @@ void Run(Gpu::Backend &gpu, int w, int h, int calls, int group, int area)
 }
 }
 
-int main()
+int main(int argc, char **argv)
 {
 #ifdef __ANDROID__
     __android_log_set_logger(__android_log_stderr_logger);
@@ -130,9 +144,18 @@ int main()
     auto gpu = HostVulkan::Install();
     if (!gpu) return 1;
     puts(gpu->Name());
+    bool mixed = argc == 2 && !strcmp(argv[1], "mixed");
+    if (argc != 1 && !mixed) return 2;
     for (int width : {640, 800, 1024, 1280})
     {
         int height = width == 1280 ? 1024 : width * 3 / 4;
+        if (mixed)
+        {
+            for (int calls : {568, 820, 1300})
+                for (int side : {24, 96})
+                    Run(*gpu, width, height, calls, (calls + 3) / 4, side, true);
+            continue;
+        }
         for (int calls : {1, 560, 820, 1300})
             Run(*gpu, width, height, calls, 4, 24);
         Run(*gpu, width, height, 820, 1, 24);

@@ -28,6 +28,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("library", type=Path, help="AGP intermediates/cxx/.../obj/arm64-v8a/libneo98.so")
     parser.add_argument("label", help="Unused output directory")
+    parser.add_argument("--mixed", action="store_true", help="Use the measured tiny primitive and blend mix")
     args = parser.parse_args()
     if Path(args.label).name != args.label or args.label in {"", ".", ".."}:
         parser.error("Use a simple label")
@@ -42,6 +43,7 @@ def main():
     remote = adb("shell", "mktemp -d /data/local/tmp/neo98-bench.XXXXXXXX").decode().strip()
     if not remote.startswith("/data/local/tmp/neo98-bench.") or not remote.rsplit(".", 1)[1].isalnum():
         raise ValueError("Unexpected device scratch location")
+    job = "renderbench mixed" if args.mixed else "renderbench"
     try:
         adb("push", str(args.library), remote + "/libneo98.so")
         adb("push", str(exe), remote + "/renderbench")
@@ -49,7 +51,7 @@ def main():
         for i in range(3):
             with (folder / f"trial{i}.txt").open("xb") as stream:
                 subprocess.run(["adb", "-s", os.environ["ANDROID_SERIAL"], "shell",
-                                "cd " + remote + " && LD_LIBRARY_PATH=. ./renderbench"],
+                                "cd " + remote + " && LD_LIBRARY_PATH=. ./" + job],
                                stdout=stream, stderr=subprocess.STDOUT, timeout=300, check=True)
     finally:
         adb("shell", "rm", "-f", remote + "/renderbench", remote + "/libneo98.so")

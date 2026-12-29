@@ -15,6 +15,21 @@ namespace Direct3DState
 {
 namespace H = Win98DDHal;
 
+// A DP2 draw must have access to the entire prefix even when only
+// the newly referenced vertices are staged. Indexed draws start at 0.
+struct VertexRange
+{
+    unsigned first, prefix, offset;
+    bool Set(bool compact, unsigned start, unsigned long long end, unsigned length, unsigned stride)
+    {
+        if (start >= end || end > length || end * stride > ~0u - 64) return false;
+        first = compact ? start : 0;
+        prefix = unsigned(end) * stride;
+        offset = first * stride;
+        return true;
+    }
+};
+
 // A DDPIXELFORMAT as far as a driver looks at it: flags, bit count, red,
 // green, blue and alpha masks, and the FourCC of a compressed format.
 struct Format

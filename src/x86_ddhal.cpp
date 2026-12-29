@@ -3584,17 +3584,17 @@ unsigned Application::HalDrawPrimitives2(unsigned data)
     // consumed by this draw. Preserve the index origin for indexed draws.
     const bool compact = !gpu_backend || gpu_backend->CompactVertexRanges();
     unsigned first_loaded = 0, vertex_count = 0;
-    auto read_vertices = [&](unsigned first, unsigned needed) {
-        if (!vertex_base || first >= needed || needed > vertex_length) return false;
+    auto read_vertices = [&](unsigned start, unsigned long long end) {
+        Direct3DState::VertexRange range;
+        if (!vertex_base || !range.Set(compact, start, end, vertex_length, stride)) return false;
+        const unsigned first = range.first, needed = unsigned(end);
         if (first >= first_loaded && needed <= vertex_count) return true;
-        const unsigned long long wide_bytes = (unsigned long long)needed * stride;
-        if (wide_bytes > ~0u - 64) return false;
-        const unsigned offset = first * stride;
+        const unsigned offset = range.offset;
 #ifdef NEO98_TIMINGS
         if (offset) AndroidProfile::paths.compact = true;
 #endif
-        const unsigned bytes = unsigned(wide_bytes) - offset;
-        if (!virtual_memory.Access(vertex_base, unsigned(wide_bytes), false) ||
+        const unsigned bytes = range.prefix - offset;
+        if (!virtual_memory.Access(vertex_base, range.prefix, false) ||
             !Grow(h.vertices, h.vertex_capacity, bytes + 64) || !Read(vertex_base + offset, h.vertices, bytes))
             return false;
 #ifdef NEO98_DX_PROBE
@@ -3639,7 +3639,7 @@ unsigned Application::HalDrawPrimitives2(unsigned data)
             needed = d.first_vertex + elements;
         }
         const unsigned first = d.indices ? 0 : d.first_vertex;
-        if (needed > ~0u || first >= needed || !read_vertices(compact ? first : 0, unsigned(needed)) || !begin())
+        if (!read_vertices(first, needed) || !begin())
             return false;
         d.fvf = fvf;
         d.stride = stride;

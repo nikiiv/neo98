@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 package org.neo98.android;
 
-import android.content.SharedPreferences;
-import java.lang.reflect.Proxy;
 import java.util.EnumSet;
 import java.util.HashMap;
 import static org.neo98.android.SystemOption.*;
@@ -10,14 +8,13 @@ import static org.neo98.android.SystemOption.*;
 public final class TestAndroidSystemOptions {
     public static void main(String[] args) {
         var values = new HashMap<String, Boolean>();
-        var prefs = (SharedPreferences) Proxy.newProxyInstance(SharedPreferences.class.getClassLoader(),
-                new Class<?>[]{SharedPreferences.class}, (proxy, method, params) -> {
-                    if (!method.getName().equals("getBoolean")) throw new AssertionError(method);
-                    return values.getOrDefault(params[0], (Boolean)params[1]);
-                });
+        Preferences prefs = values::getOrDefault;
         var defaults = EnumSet.complementOf(EnumSet.of(SHORT, RESOLUTION));
         assert read(prefs, false).equals(defaults);
         assert read(prefs, true).contains(RESOLUTION);
+        // Pass production preference tokens to the host-side native decoder.
+        System.out.println("default " + encode(read(prefs, false), false));
+        System.out.println("fps " + encode(read(prefs, false), true));
         for (SystemOption option : values()) {
             var expected = defaults.clone();
             if (!expected.remove(option)) expected.add(option);
@@ -25,6 +22,7 @@ public final class TestAndroidSystemOptions {
             if (option == DISJOINT) expected.remove(SETS);
             values.put(option.key, !defaults.contains(option));
             assert read(prefs, false).equals(expected) : option;
+            System.out.println(option.key + " " + encode(read(prefs, false), false));
             values.clear();
         }
         // Old Video preferences and a hidden child's choice survive a parent toggle.
@@ -37,6 +35,6 @@ public final class TestAndroidSystemOptions {
         assert read(prefs, true).contains(SETS);
         defaults.removeAll(EnumSet.of(CACHE, STRIPS));
         assert read(prefs, true).equals(defaults);
-        System.out.println("SYSTEM OPTIONS PASS");
+        System.err.println("SYSTEM OPTIONS PASS");
     }
 }

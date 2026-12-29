@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Cold and warm execution of the same x86 loop through the APK's CPU adapter.
+// Cold and warm execution of the same x86 loop through the shared CPU adapter.
 #include "../../src/x86_cpu.h"
 #include <chrono>
 #include <cstdio>
@@ -7,7 +7,13 @@
 #include <memory>
 #include <vector>
 
+#ifdef __ANDROID__
 #include "fex_counters.h"
+#else
+#include <FEXCore/Core/Context.h>
+static unsigned long long GuestTranslations() { return NEO98FexStats.Compiles; }
+static unsigned long long GuestCompileNs() { return NEO98FexStats.CompileNs; }
+#endif
 
 namespace
 {

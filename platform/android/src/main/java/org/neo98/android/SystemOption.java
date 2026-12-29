@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 package org.neo98.android;
 
-import android.content.SharedPreferences;
 import java.util.EnumSet;
 
 // Boot settings live outside the guest and its save states. The stable
@@ -35,7 +34,18 @@ enum SystemOption {
         this.parent = parent;
     }
 
-    static EnumSet<SystemOption> read(SharedPreferences prefs, boolean high) {
+    interface Preferences {
+        boolean getBoolean(String key, boolean fallback);
+    }
+
+    static String encode(EnumSet<SystemOption> options, boolean fps) {
+        java.util.StringJoiner enabled = new java.util.StringJoiner(" ");
+        for (SystemOption option : options) enabled.add(option.key);
+        if (fps) enabled.add("fps");
+        return enabled.toString();
+    }
+
+    static EnumSet<SystemOption> read(Preferences prefs, boolean high) {
         EnumSet<SystemOption> result = EnumSet.noneOf(SystemOption.class);
         for (SystemOption option : values()) {
             if (option.parent != null && !result.contains(option.parent)) continue;

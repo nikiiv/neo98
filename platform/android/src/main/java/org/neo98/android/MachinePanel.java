@@ -135,7 +135,7 @@ final class MachinePanel extends Dialog {
     }
 
     private void refreshOptions() {
-        java.util.EnumSet<SystemOption> selected = SystemOption.read(settings, host.launchOptions.contains(SystemOption.RESOLUTION));
+        java.util.EnumSet<SystemOption> selected = SystemOption.read(settings::getBoolean, host.launchOptions.contains(SystemOption.RESOLUTION));
         switches.forEach((option, view) -> {
             boolean available = option.parent == null || selected.contains(option.parent);
             view.setEnabled(available);

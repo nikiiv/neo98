@@ -66,9 +66,7 @@ public final class MachineActivity extends NativeActivity {
     // Read once from ANativeActivity_onCreate. Restart overrides only this boot.
     private String[] configuration(boolean defaultFps, boolean defaultHigh) {
         launchFps = defaultFps;
-        launchOptions = SystemOption.read(settings, defaultHigh);
-        java.util.StringJoiner enabled = new java.util.StringJoiner(" ");
-        for (SystemOption option : launchOptions) enabled.add(option.key);
+        launchOptions = SystemOption.read(settings::getBoolean, defaultHigh);
         int boot = getIntent().getIntExtra("boot", 0);
         getIntent().removeExtra("boot");
         String restore = getIntent().getStringExtra("restore");
@@ -77,12 +75,12 @@ public final class MachineActivity extends NativeActivity {
                 settings.getString("disc", ""), Boolean.toString(settings.getBoolean("readonly", false)),
                 Boolean.toString(settings.getBoolean("focus", true)),
                 Boolean.toString(settings.getBoolean("shortcut", true)),
-                Boolean.toString(settings.getBoolean("fps", launchFps)),
+                SystemOption.encode(launchOptions, settings.getBoolean("fps", launchFps)),
                 Boolean.toString(settings.getBoolean("online", true)),
                 Boolean.toString(settings.getBoolean("lan", false)),
                 Boolean.toString(settings.getBoolean("wifi", false)),
-                Boolean.toString(launchOptions.contains(SystemOption.RESOLUTION)), restore == null ? "" : restore,
-                launchOptions.contains(SystemOption.CACHE) ? getCacheDir().getAbsolutePath() : "", enabled.toString()};
+                restore == null ? "" : restore,
+                launchOptions.contains(SystemOption.CACHE) ? getCacheDir().getAbsolutePath() : ""};
     }
 
     void send(String action) { send(action, "", false); }

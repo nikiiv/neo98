@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
 // Only compiled in the Android measurement build. Durations overlap.
+#ifdef __ANDROID__
 #include <android/log.h>
+#endif
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -76,6 +78,7 @@ struct Paths
 };
 inline Paths paths;
 
+#ifdef __ANDROID__
 inline void Report()
 {
     __android_log_print(ANDROID_LOG_INFO, "Neo98",
@@ -139,4 +142,5 @@ inline void Report()
         depth.exchange(0), api_exits.exchange(0), flip_reads.exchange(0), readonly_reads.exchange(0),
         writable_reads.exchange(0), other_reads.exchange(0));
 }
+#endif
 }

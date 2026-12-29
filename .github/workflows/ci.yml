@@ -49,6 +49,15 @@ jobs:
           key: linux-x64-deps-${{ hashFiles('sdk/dependencies.json', 'tools/build_dosbox_pure.py', 'tools/dosbox_pure_*.h') }}
       - name: Build
         run: python3 neo98.py build
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Android synthetic tests
+        shell: bash
+        run: |
+          mkdir -p build/android/synthetic
+          python3 -Bu platform/android/synthetic.py 2>&1 | tee build/android/synthetic/results.log
       - name: Public tests
         run: python3 tools/test_public.py --jobs 4
       - uses: actions/upload-artifact@v4
@@ -58,6 +67,7 @@ jobs:
           path: |
             build/public-tests/*.log
             build/public-tests/results.json
+            build/android/synthetic/results.log
           if-no-files-found: ignore
           retention-days: 14
 
@@ -89,6 +99,15 @@ jobs:
         run: brew install llvm lld cmake ninja pkg-config sdl2 python
       - name: Build
         run: python3 neo98.py build
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Android synthetic tests
+        shell: bash
+        run: |
+          mkdir -p build/android/synthetic
+          python3 -Bu platform/android/synthetic.py 2>&1 | tee build/android/synthetic/results.log
       - name: Public tests
         run: python3 tools/test_public.py --jobs 3
       - uses: actions/upload-artifact@v4
@@ -98,5 +117,6 @@ jobs:
           path: |
             build/public-tests/*.log
             build/public-tests/results.json
+            build/android/synthetic/results.log
           if-no-files-found: ignore
           retention-days: 14

@@ -419,3 +419,9 @@ Stop for branch review before new work.
 ## PERF-038 · PASSED · System settings
 
 From 234b344 on android-perf-system-settings. Verified 18 settings in both states on the S9, including 15 new choices. Restored Machine restart, safe mode and shutdown in the private build. All 11 Vulkan configurations passed on the emulator and S9. [EXP-041](experiments/EXP-041.md).
+
+## PERF-039 · PASSED · Synthetic CI
+
+From 948f16d. Replace private replay as a requirement for System
+regressions with generated inputs, reference checks and native workloads
+on the existing Linux and macOS runners. See [EXP-042](experiments/EXP-042.md).

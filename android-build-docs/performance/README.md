@@ -5,7 +5,9 @@
 [Baseline](BASELINE.md) · [Capture protocol](PROFILING.md) · [Results](BENCHMARKS.md) · [Optimization decisions](OPTIMIZATIONS.md)
 
 Keep APKs, traces, full device logs and guest captures under ignored `build/android/perf/`.
-Use the S9 Ultra. Guest installation, C.registry and settings are private.
+Use [synthetic CI tests](experiments/EXP-042.md) for all new regression gates.
+Historical S9 captures are private device observations. Guest installation,
+C.registry and settings are private.
 Commit only procedures, analysis and aggregate data.
 
 ## Optimization roadmap
@@ -110,3 +112,5 @@ remain open.
 * [EXP-040 Vulkan descriptor changes within deferred fan runs](experiments/EXP-040.md)
 
 * [EXP-041 System switches and Machine power controls](experiments/EXP-041.md)
+
+* [EXP-042 Synthetic CI checks](experiments/EXP-042.md)

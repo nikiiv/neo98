@@ -1,5 +1,13 @@
 # Native Android build
 
+Run `python3 -Bu platform/android/synthetic.py` for the
+[synthetic CI suite](../../android-build-docs/performance/experiments/EXP-042.md).
+It uses generated data and runs without a Windows installation, a game,
+a specific device or a save state. The macOS runner tests FEX and ARM64
+vector paths. Linux exercises offscreen Vulkan with Mesa. Both run the
+Java and native System checks. The commands below for private machines
+are for interactive use and diagnosis.
+
 The optional [machine state experiment](../../android-build-docs/performance/PROFILING.md#exp-024)
 requires a separate Debug build and private writable layers. Its
 **Save states** tab (**States** on narrow screens) has ten numbered

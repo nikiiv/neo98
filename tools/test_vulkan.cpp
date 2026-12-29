@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "../src/gpu_backend.h"
 #include "host_vulkan.h"
+#ifdef NEO98_TEST_GPU_BATCHING
+#include "../platform/android/performance.h"
+#endif
 #include "vulkan_texture.h"
 #include <algorithm>
 #include <cassert>
@@ -1329,6 +1332,26 @@ int main(int argc, char **argv)
     gpu->DrawGlide(Gpu::TriangleList, gv, 3, glide);
     finish();
     assert(pixels[16 * 64 + 16] == 0xff);
+#ifdef NEO98_TEST_GPU_BATCHING
+    // Do not mistake a matching image from an unexercised path for coverage.
+    const auto &paths = AndroidProfile::paths;
+    assert(paths.batch == options.batch);
+    assert(paths.strips == (options.batch && options.strips));
+    assert(paths.disjoint == (options.batch && options.disjoint));
+    assert(paths.fan_sets == (options.batch && options.disjoint && options.fan_sets));
+    assert(paths.bindings == options.bindings);
+    assert(paths.descriptors == options.descriptors);
+    assert(paths.clear == options.clear);
+    assert(paths.combined == options.combined_copy);
+#if defined(__aarch64__) && defined(__ARM_NEON)
+    assert(paths.fast_color == options.fast_color);
+#endif
+    printf("work draws=%llu binds=%llu uploads=%llu readbacks=%llu\n",
+           (unsigned long long)AndroidProfile::draw.calls.load(),
+           (unsigned long long)AndroidProfile::bind_commands.load(),
+           (unsigned long long)AndroidProfile::uploads.load(),
+           (unsigned long long)AndroidProfile::convert.calls.load());
+#endif
     printf("VULKAN PASS: %s, triangle, clears, CPU writes, RGB565, blend, alpha, depth, stencil, textures, "
            "generations, multitexture, DXT1, fog, lighting, indices, Glide "
            "combine/texture/chroma/alpha/Z/W/fog/blend/masks\n",

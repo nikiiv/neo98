@@ -877,7 +877,7 @@ struct Guest
             session.network.SetListen(event.value ? "any" : "127.0.0.1");
         else if (action == "fps")
         {
-            controls.fps = event.value;
+            controls.system.fps = event.value;
             // Publish a clean picture on resume even on a static desktop.
             // The common resume path resets the sample and overlay.
             redraw = true;
@@ -1023,7 +1023,7 @@ struct Guest
         char *args[] = {binary, option, drive.data(), mount, mapping.data(), nullptr};
 #endif
         LinuxHost::Options options;
-        if (!desktop.empty() && controls.boot != 2)
+        if (!desktop.empty())
         {
             // Use the shared host's session-only desktop and display mode list.
             char size[] = "--desktop";
@@ -1056,8 +1056,8 @@ struct Guest
         if (!options.safe_mode) HostDevices::current = &wireless;
         // A restart creates a new process. Select code generation before
         // constructing any FEX context, including a save-state restore.
-        if ((!controls.shared_exits && setenv("NEO98_FEX_INLINE_BUDGET", "1", 1)) ||
-            (controls.short_blocks && setenv("NEO98_FEX_MAXINST", "64", 1)))
+        if ((!controls.system.shared_exits && setenv("NEO98_FEX_INLINE_BUDGET", "1", 1)) ||
+            (controls.system.short_blocks && setenv("NEO98_FEX_MAXINST", "64", 1)))
         {
             __android_log_print(ANDROID_LOG_ERROR, "Neo98", "Cannot configure FEX");
             ANativeActivity_finish(activity);
@@ -1069,7 +1069,7 @@ struct Guest
 #ifdef NEO98_STATE_PROBE
         if (std::ifstream(lab + "/cold-pipelines")) cache.clear();
 #endif
-        auto *gpu = HostVulkan::InstallConfigured(cache.c_str(), measure, controls.video);
+        auto *gpu = HostVulkan::InstallConfigured(cache.c_str(), measure, controls.system.video);
         auto save_cache = [&] {
             auto bytes = HostVulkan::SavePipelineCache();
             if (measure) __android_log_print(ANDROID_LOG_INFO, "Neo98", "pipeline saved=%llu", bytes);
@@ -1167,7 +1167,7 @@ struct Guest
             const auto now = std::chrono::steady_clock::now();
             const long elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - sample).count();
             const unsigned presents = X86::Application::SessionHalPresents();
-            if (controls.fps)
+            if (controls.system.fps)
             {
                 first_sample = !rates;
                 rates = AndroidFrames::Rates{AndroidFrames::PerSecond(frames, elapsed),
@@ -1297,19 +1297,17 @@ struct Guest
                     // paced flip, then miss that flip during the next Pump.
                     // Allow half an interval of jitter either way. Always
                     // fall back to periodic sampling for direct primary writes.
-                    constexpr auto interval = std::chrono::milliseconds(16);
                     const auto now = std::chrono::steady_clock::now();
                     const bool changed = published_present != X86::Application::SessionHalPresents();
-                    const bool ready = controls.align_polls && changed && serial != User::FrameSerial() && User::ExclusiveMode();
-                    const bool defer = controls.align_polls && expect_present && !ready && !redraw && User::ExclusiveMode() &&
-                                       now < next + interval / 2;
+                    const auto poll = controls.system.DisplayPoll(now - next,
+                        (changed || expect_present) && User::ExclusiveMode(),
+                        changed && serial != User::FrameSerial(), expect_present, redraw);
 #ifdef NEO98_TIMINGS
-                    if ((defer && now >= next) || (ready && now < next && now >= next - interval / 2))
-                        AndroidProfile::paths.polls = true;
+                    if (poll.due != (now >= next)) AndroidProfile::paths.polls = true;
 #endif
-                    if ((now >= next && !defer) || (ready && now >= next - interval / 2))
+                    if (poll.due)
                     {
-                        next = now + interval;
+                        next = now + AndroidMachine::SystemOptions::PollInterval;
                         expect_present = false;
                         const bool exclusive = X86::Application::DinputMouseExclusive();
                         if (!exclusive) controls.released = false;
@@ -1332,7 +1330,7 @@ struct Guest
                         if (dirty || redraw || first_sample || presenter->retry.exchange(false) || serial != User::FrameSerial())
                         {
                             serial = User::FrameSerial();
-                            expect_present = ready;
+                            expect_present = poll.ready;
                             published_present = X86::Application::SessionHalPresents();
                             const bool desktop_mode = !User::ScreenModeActive() && !User::ExclusiveMode();
 #ifdef NEO98_TIMINGS
@@ -1428,16 +1426,15 @@ struct Guest
                     if (measure) __android_log_print(ANDROID_LOG_INFO, "Neo98", "wireless request=%u", request);
                     controls.Notify(activity, request == AH_SCAN ? "wifiScan" : "wifiSettings");
                 }
-                if ((measure || controls.fps) && std::chrono::steady_clock::now() - sample >= std::chrono::seconds(1))
+                if ((measure || controls.system.fps) && std::chrono::steady_clock::now() - sample >= std::chrono::seconds(1))
                     report();
                 // Explorer may be parked in GetMessage while a child is
                 // rendering. Only yield when the whole machine is quiet.
                 if (app.WaitingForInput())
                 {
-                    const unsigned delay = controls.idle_deadlines ? app.IdleMicroseconds(2000)
-                                                                   : (app.SystemRunnable() ? 0 : 2000);
+                    const unsigned delay = controls.system.IdleDelay(app);
 #ifdef NEO98_TIMINGS
-                    if (controls.idle_deadlines) AndroidProfile::paths.deadlines = true;
+                    if (controls.system.idle_deadlines) AndroidProfile::paths.deadlines = true;
 #endif
                     if (delay)
                         std::this_thread::sleep_for(std::chrono::microseconds(delay));
@@ -1541,15 +1538,13 @@ bool StartGuest(ANativeActivity *activity)
     }
     // The launcher can supply the initial setting. A saved choice wins
     // for the menu's 1280 mode. Other developer resolutions stay explicit.
-    if (desktop.empty() || desktop == "1280x1024")
-        desktop = guest->controls.high_resolution ? "1280x1024" : "";
-    guest->desktop = desktop;
+    guest->desktop = guest->controls.system.Desktop(desktop, guest->controls.boot == 2);
     activity->instance = guest;
     auto callbacks = activity->callbacks;
     callbacks->onNativeWindowCreated = [](ANativeActivity *a, ANativeWindow *w) {
         ANativeWindow_setBuffersGeometry(w, 0, 0, WINDOW_FORMAT_RGBA_8888);
         Update(a, [&](Guest &state) {
-            state.presenter = std::make_unique<Presenter>(w, state.controls.fast_scale);
+            state.presenter = std::make_unique<Presenter>(w, state.controls.system.fast_scale);
             state.window = w;
             state.redraw = true;
         });

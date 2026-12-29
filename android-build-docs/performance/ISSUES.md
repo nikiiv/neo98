@@ -907,3 +907,11 @@ of 0020 with only trailing context on macOS. See exp41/deps.log.
 Give the patch exact replaced lines. Repeated dependencies.py from
 the pinned sources with no rejects, exp41/deps2.log. The plain APK passed layout checks
 and both exit modes passed the S9 budget and fault tests in EXP-041.
+
+## PISSUE-077 · Low · PASSED · Minimal Linux test environment
+
+Run the EXP-042 common suite in a minimal Ubuntu image with clang and
+a JDK but no zlib development files. The state slot test should compile.
+It failed because host_savestate.h includes zlib.h. Reproduced in the
+local ARM64 container. Installed zlib1g-dev as in CI and documented it.
+The full common suite then passed on both Linux architectures.

@@ -2,6 +2,9 @@
 
 ## Current state · android-perf-system-settings
 
+PERF-039 PASSED locally. Use [synthetic tests](experiments/EXP-042.md)
+for recurring verification. CI needs no private replay or device.
+
 PERF-038 PASSED. Step 7 is on origin/android-perf-intro at 234b344.
 System settings and Machine power controls are on the local topic
 branch for review. [EXP-041](experiments/EXP-041.md) records all

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
 #include "machine_network.h"
-#include "../../tools/host_vulkan.h"
+#include "system_options.h"
 #include <android/native_activity.h>
 #include <android/log.h>
 #include <cstdlib>
@@ -24,11 +24,8 @@ struct Controls
     std::mutex guard;
     std::deque<Message> pending;
     Wireless wireless;
-    HostVulkan::Options video;
-    bool fast_scale = true, align_polls = true, idle_deadlines = true;
-    bool shared_exits = true, short_blocks = false;
+    SystemOptions system;
     int boot = 0;
-    bool fps = false, high_resolution = false;
     bool online = true, lan = false, wifi = false;
     bool auto_pause = true, shortcut = true, readonly = false;
     bool manual = false, menu = false, released = false;
@@ -133,41 +130,22 @@ struct Controls
         if (!config || !update || !peer) return false;
         env->SetLongField(a->clazz, peer, reinterpret_cast<jlong>(this));
         auto args = static_cast<jobjectArray>(env->CallObjectMethod(a->clazz, config, jboolean(launch_fps), jboolean(launch_high)));
-        if (!args || env->GetArrayLength(args) != 14) return false;
+        if (!args || env->GetArrayLength(args) != 12) return false;
         auto value = [&](int i) {
             return String(env, static_cast<jstring>(env->GetObjectArrayElement(args, i)));
         };
         boot = atoi(value(0).c_str());
-        restore_id = value(11);
-        cache_dir = value(12);
-        // Named tokens keep the System panel independent of enum order.
-        const std::string system = " " + value(13) + " ";
-        auto enabled = [&](const char *key) { return system.find(std::string(" ") + key + " ") != std::string::npos; };
-        video.batch = enabled("batch");
-        video.strips = enabled("strips");
-        video.disjoint = enabled("disjoint");
-        video.fan_sets = enabled("fanSets");
-        video.bindings = enabled("bindings");
-        video.descriptors = enabled("descriptors");
-        video.compact_vertices = enabled("compactVertices");
-        video.clear = enabled("clearUpload");
-        video.fast_color = enabled("fastColor");
-        video.combined_copy = enabled("combinedCopy");
-        fast_scale = enabled("fastScale");
-        align_polls = enabled("alignPolls");
-        idle_deadlines = enabled("idleDeadlines");
-        shared_exits = enabled("sharedExits");
-        short_blocks = enabled("shortBlocks");
+        system.Read(value(6));
+        restore_id = value(10);
+        if (system.cache) cache_dir = value(11);
         drive = value(1);
         disc = value(2);
         readonly = value(3) == "true";
         auto_pause = value(4) == "true";
         shortcut = value(5) == "true";
-        fps = value(6) == "true";
         online = value(7) == "true";
         lan = value(8) == "true";
         wifi = value(9) == "true";
-        high_resolution = value(10) == "true";
         wireless.Enable(wifi);
         return !env->ExceptionCheck();
     }

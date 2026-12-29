@@ -596,11 +596,13 @@ class Vulkan final : public Gpu::Backend
             staging_current = true;
         }
 #ifdef NEO98_TIMINGS
+#ifdef __ANDROID__
         if (!readbacks)
             __android_log_print(ANDROID_LOG_INFO, "Neo98",
                                 "first color read %dx%d bits=%u masks=%x/%x/%x/%x dither=%d",
                                 width, height, target.bit_count, target.r_mask, target.g_mask, target.b_mask,
                                 target.a_mask, int(Dithers(target, dither)));
+#endif
 #ifdef NEO98_TEXTURE_TRACE
         texture_trace.Report(readbacks + 1);
 #endif
@@ -2369,7 +2371,13 @@ class Vulkan final : public Gpu::Backend
         // Leave multi-stage draws alone (dependent texture reads can
         // amplify small interpolation differences). CPU triangle lists
         // also need the clipping workaround above. Never join partial lines.
-        const bool simple = state.stage[1][1] <= 1 && properties.deviceType != VK_PHYSICAL_DEVICE_TYPE_CPU;
+#ifdef NEO98_TEST_GPU_BATCHING
+        // Offscreen tests also exercise GPU joins on software Vulkan.
+        constexpr bool join_triangles = true;
+#else
+        const bool join_triangles = properties.deviceType != VK_PHYSICAL_DEVICE_TYPE_CPU;
+#endif
+        const bool simple = state.stage[1][1] <= 1 && join_triangles;
         const bool small_fan = simple && fan && converted.size() >= 3 && converted.size() <= 8;
         // Degenerate triangles can still produce fragments in line/point modes.
         const bool strip_quad = options.strips && simple && topology == VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP &&
@@ -2379,7 +2387,7 @@ class Vulkan final : public Gpu::Backend
         const bool fixed = options.batch && !indexed && !packed && !glide && !state.vertex_shader.tokens &&
                            !state.pixel_shader.tokens && converted.size() <= MaxVertices;
         const bool batch = fixed && (small_fan || strip_quad || points || lines);
-        const bool separate_fan = fixed && fan && !simple && properties.deviceType != VK_PHYSICAL_DEVICE_TYPE_CPU &&
+        const bool separate_fan = fixed && fan && !simple && join_triangles &&
                                   converted.size() >= 3 && converted.size() <= 8;
         // Include the two connecting vertices when testing remaining capacity.
         const auto vertices = strip_quad ? 6 : fan && batch ? (converted.size() - 2) * 3 : converted.size();

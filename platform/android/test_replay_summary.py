@@ -33,21 +33,42 @@ class ReplayTest(unittest.TestCase):
         self.assertNotIn("strips", a[2])
         self.assertNotIn("strips", c[2])
 
+    def _capture(self, path):
+        lines = ["cpu=FEX gpu=Vulkan: test", "11.0 state probe rebuilt=1"]
+        for i in range(3):
+            lines.append(f"{12+i}.0 sample ms=1000 displayed=40 frames={100+i*40} draws={20+i} "
+                         f"readbacks={i} submits={i} jit={i} mode=1280x1024x16")
+        (path / "guest.log").write_text("\n".join(lines))
+        raw = ["11.90 10.00"]
+        for i in range(3):
+            raw.append(f"{12+i}.20 10.00")
+            raw.append("VmRSS: 512 kB")
+            for t in range(119 + i * 10, 132 + i * 10):
+                raw.append(f"0 {t * 100000000} 0")
+        (path / "raw").write_text("\n".join(raw))
+        return lines, raw
+
+    def test_launch_mode(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)
+            lines, _ = self._capture(path)
+            with self.assertRaisesRegex(ValueError, "Expected one desktop"):
+                report(path, 1, 3, launch_mode="desktop")
+            for mode in ("desktop", "direct"):
+                startup = f"desktop=1280x1024x32\nguest started mode={mode} cpu=FEX\n"
+                (path / "guest.log").write_text(startup + "\n".join(lines))
+                self.assertEqual(report(path, 1, 3, launch_mode=mode)["launch_mode"], mode)
+                other = "direct" if mode == "desktop" else "desktop"
+                with self.assertRaisesRegex(ValueError, "Expected one"):
+                    report(path, 1, 3, launch_mode=other)
+                (path / "guest.log").write_text(startup * 2 + "\n".join(lines))
+                with self.assertRaisesRegex(ValueError, "Expected one"):
+                    report(path, 1, 3, launch_mode=mode)
+
     def test_late_layer_history(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp)
-            lines = ["cpu=FEX gpu=Vulkan: test", "11.0 state probe rebuilt=1"]
-            for i in range(3):
-                lines.append(f"{12+i}.0 sample ms=1000 displayed=40 frames={100+i*40} draws={20+i} "
-                             f"readbacks={i} submits={i} jit={i} mode=1280x1024x16")
-            (path / "guest.log").write_text("\n".join(lines))
-            raw = ["11.90 10.00"]
-            for i in range(3):
-                raw.append(f"{12+i}.20 10.00")
-                raw.append("VmRSS: 512 kB")
-                for t in range(119 + i * 10, 132 + i * 10):
-                    raw.append(f"0 {t * 100000000} 0")
-            (path / "raw").write_text("\n".join(raw))
+            _, raw = self._capture(path)
             self.assertEqual(report(path, 1, 3)["frames"], 40)
             raw.remove("0 11900000000 0")
             raw.remove("0 12000000000 0")

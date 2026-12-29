@@ -40,12 +40,19 @@ def intervals(log, limit):
     raise ValueError("Short replay")
 
 
-def report(path, start, end):
+def report(path, start, end, *, launch_mode=None):
     if not 1 <= start < end:
         raise ValueError("Skip at least one warmup interval")
     log = (path / "guest.log").read_text()
+    # Both boot paths log the desktop resolution. Only the guest startup
+    # record distinguishes an Explorer session from a direct executable.
+    launches = re.findall(r"guest started mode=(\S+) cpu=(\S+)", log)
+    if launch_mode is not None and launches != [(launch_mode, "FEX")]:
+        raise ValueError(f"Expected one {launch_mode} FEX launch, found {launches}")
     rows = intervals(log, end)[start-1:]
     result = summarize(path, window=(rows[0][0], rows[-1][0]))
+    if len(launches) == 1:
+        result["launch_mode"] = launches[0][0]
     if "textures read=" in log:
         result["textures"] = texture_counts(log, rows[0][1]["readbacks"], rows[-1][1]["readbacks"])
     work, timers = Counter(), Counter()
@@ -68,7 +75,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--start", type=int, default=1)
     parser.add_argument("--end", type=int, default=11)
+    parser.add_argument("--launch-mode", choices=("desktop", "direct"),
+                        help="Require a single matching FEX guest startup record")
     parser.add_argument("paths", type=Path, nargs="+")
     args = parser.parse_args()
     for folder in args.paths:
-        print(folder.name, json.dumps(report(folder, args.start, args.end)))
+        print(folder.name, json.dumps(report(folder, args.start, args.end, launch_mode=args.launch_mode)))

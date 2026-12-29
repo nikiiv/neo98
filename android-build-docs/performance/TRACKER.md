@@ -297,6 +297,7 @@ Dual-stage binding reuse across disjoint fans. Three replays per slot,
 AVD tests and APK builds in [EXP-032](experiments/EXP-032.md).
 PISSUE-061 remains below target. PISSUE-065 needs isolated profiling.
 
-PERF-028 · IN PROGRESS · [EXP-033](experiments/EXP-033.md).
+PERF-028 · PASSED for measurement · [EXP-033](experiments/EXP-033.md).
 221fc2a merged upstream. Build, layout guards and S9 cold desktop boot
-PASSED. Explorer snapshot capture and matched replays pending.
+PASSED. Three verified Explorer replays per slot. 48.32 on and
+53.54 off guest/s at 5–9 s. Target FAILED. Continue PISSUE-061.

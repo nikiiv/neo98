@@ -3,11 +3,14 @@
 ## Current state · android-perf-intro
 
 [EXP-033](experiments/EXP-033.md) · 221fc2a deployed to S9.
-User has the tablet for an Explorer snapshot. Wait for handback.
+Explorer slots 2 on and 9 off verified. S9 handed back paused in 2.
+Use EXP-033 controls, 48.32/53.54 guest/s at 5–9 s. Confirm the
+tablet is available before restarting. No device-independent backup
+of the new pair was taken.
 New desktop lab at files/state-lab, old direct lab at files/state-lab-original33.
 Both INIs verified at 1280×1024 with Lmaps=1. Use exp33/s9-after
 for public checks and exp33/explorer.apk with explorer.layout.
-See EXP-033 before switching labs. Verify the new slot before replay.
+See EXP-033 before switching labs. Check save IDs before replay.
 
 ## Prior direct-launch sessions
 

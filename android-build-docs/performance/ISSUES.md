@@ -679,3 +679,11 @@ direction across the other indexed cases. Suspect clock or scheduling
 effects. The new path excludes indexed geometry but shares BindRun.
 Recheck at stable clocks with CPU and GPU timings before attributing
 this difference. No claim that all indexed workloads are unaffected.
+
+## PISSUE-061 · Explorer follow-up · IN PROGRESS
+
+[EXP-033](experiments/EXP-033.md) reproduces the flyby shortfall on
+221fc2a with desktop slot 2 at 48.32 guest/s and slot 9 at 53.54.
+Light maps off still misses the target. Compare the same snapshot at
+6–9 seconds for future profiling. The later explosion has substantially
+different work counts from the previous direct-launch control.

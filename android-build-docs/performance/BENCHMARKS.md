@@ -223,5 +223,17 @@ include repeats. Headers use frames per second or milliseconds.
 
 ## EXP-033 · 221fc2a
 
-Explorer baseline pending. [Setup and controls](experiments/EXP-033.md).
-Keep EXP-032 direct-launch results separate. No new FPS measurement yet.
+S9 Explorer at 1280×1024. Keep EXP-032 direct-launch results separate.
+
+Medians of three runs per [snapshot](experiments/EXP-033.md). Guest
+DirectDraw presents/s, SurfaceFlinger layer/s and layer interval
+statistics. The layer can receive repeats. Unique image rate unknown.
+
+| Seconds | Slot, Lmaps | Guest/s | Layer/s | Layer 1% low | p95 ms | p99 ms | Vulkan/f | Logical/f |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| 5–9 | 2 on | 48.32 | 49.60 | 34.29 | 25.00 | 25.00 | 477.76 | 1034.62 |
+| 5–9 | 9 off | 53.54 | 54.61 | 30.00 | 25.00 | 33.33 | 339.11 | 846.84 |
+| 14–16 | 2 on | 59.22 | 59.50 | 40.00 | 25.00 | 25.00 | 216.16 | 906.58 |
+| 14–16 | 9 off | 58.18 | 58.99 | 40.00 | 25.00 | 25.00 | 211.21 | 961.72 |
+| 4–19 | 2 on | 55.45 | 56.44 | 37.24 | 25.00 | 25.00 | 232.27 | 734.34 |
+| 4–19 | 9 off | 56.92 | 57.54 | 36.00 | 25.00 | 25.00 | 211.49 | 709.93 |

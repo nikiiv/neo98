@@ -436,3 +436,23 @@ the first bind. Normalize by readbacks. dual_alpha and single_alpha
 classify triangle fan draws with at least two active stages and
 exactly one respectively. Stage count alone does not establish
 whether each stage samples a bound texture.
+
+## EXP-033
+
+Use the EXP-029 protocol with the separate Explorer lab, build 221fc2a
+and slot order 2, 9, 9, 2, 2, 9. Require program = desktop in each
+zustand.ini. Check the archive's layered INI, never infer Lmaps from
+the public drive. Verify the selected ID against the store’s `aktuell` marker
+after each restart. Check the named saves' machine, metadata, journal
+and INI hashes before and after the batch. Keep visual runs separate.
+
+```sh
+python3 -B platform/android/replay_summary.py --launch-mode desktop --start 5 --end 9 "$run"
+python3 -B platform/android/replay_summary.py --launch-mode desktop --start 14 --end 16 "$run"
+python3 -B platform/android/replay_summary.py --launch-mode desktop --start 4 --end 19 "$run"
+```
+
+Use --launch-mode direct for historical EXP-032 controls. Both paths
+can print desktop=1280x1024x32. Require a single matching FEX startup
+record. The launch field describes the session configuration. Check
+snapshot provenance separately. Keep the two workflows distinct.

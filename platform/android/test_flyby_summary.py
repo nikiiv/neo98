@@ -2,7 +2,7 @@
 import unittest
 from unittest.mock import Mock
 
-from flyby_summary import CASES, trial
+from flyby_summary import CASES, fan_sets, trial
 
 
 class FlybyTest(unittest.TestCase):
@@ -67,3 +67,31 @@ class FlybyTest(unittest.TestCase):
         merged = "\n".join(line.replace("commands=480", "commands=48")
                            if line.startswith("flyby=batched") else line for line in self.log.splitlines())
         self.assertEqual(len(self.read(merged, True)), 12)
+
+    def test_map_sweep_rejects_stale_descriptor_and_missing_merges(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for arm in ("control", "candidate"):
+                (root / arm).mkdir()
+                lines = []
+                for mode in ("batched", "indexed"):
+                    for side in (3, 48):
+                        for maps in (1, 2):
+                            commands = 360 if arm == "control" and maps == 2 else 264
+                            lines.append(f"flyby={mode} maps={maps} side={side} width=1280 height=1024 "
+                                         f"calls=480 group=1 median=3 pixels=1234 checksum={side}-{maps} "
+                                         f"commands={480 if mode == 'indexed' else commands}")
+                for i in range(3):
+                    path = root / arm / f"trial{i}.txt"
+                    path.write_text("\n".join(lines))
+            with patch("builtins.print"):
+                fan_sets(root)
+            data = path.read_text()
+            for old, new in (("checksum=3-2", "checksum=3-1"), ("commands=264", "commands=360")):
+                path.write_text(data.replace(old, new, 1))
+                with self.assertRaises(ValueError):
+                    fan_sets(root)

@@ -406,3 +406,9 @@ scripts passed. Cold and invalidated cases mixed. Six S9 restores per
 build and interval showed 52.29 → 52.53 guest FPS at 6–9 s. The sign
 changed across batches. PISSUE-073 resolved. PISSUE-069 remains open.
 Stop for review. No sustained-combat claim.
+
+## PERF-037 · IN PROGRESS · Vulkan pipeline switching
+
+Step 7 on android-perf-vulkan-batching from b82e630. [EXP-040](experiments/EXP-040.md)
+measures emitted pipeline changes and the reasons that prevent further
+batching. Compare plain builds with Explorer slot 2 and indexed references.

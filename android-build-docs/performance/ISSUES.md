@@ -855,3 +855,19 @@ combined 4–19 s low slipped from 37.86 to 36.62. Gaps over 26 ms
 increased from 10/5,191 to 14/5,201 in that longer window. No confirmed
 change in missed latches attributable to FEX. P95/P99 stayed at 25 ms.
 The late coverage loss in A1 was replaced by A7 per PISSUE-054.
+
+## PISSUE-074 · Medium · IN PROGRESS · Remaining blend pipeline switches
+
+Replay slot 2 at 1280×1024 with light maps and count actual pipeline
+binds per download with timings and texture trace. Expect independent
+fans to share runs. EXP-032 still saw 296 changes/read with two stages.
+Overlap, binding differences and run capacity are possible causes.
+Excess command traffic can slow busy scenes. Preserve overlapping order
+and multi-stage topology. See [EXP-040](experiments/EXP-040.md).
+
+The previous implementation ended the deferred run on every descriptor
+difference even for multi-stage fans that retain distinct draw calls.
+The new per-fan sets keep the existing overlap guards. Actual switches
+fell from 263 to 246 per read in three S9 traces per build. Alternating
+two maps in renderer_bench.py --fan-sets cut Vulkan commands from 360
+to 264 at identical output. Overlap remains the dominant barrier.

@@ -220,9 +220,10 @@ class Vulkan final : public Gpu::Backend
         unsigned bias, stencil;
         size_t buffer = 0;
         unsigned count = 0;
-        bool Matches(const Run &b) const
+        bool Matches(const Run &b, bool separate_sets = false) const
         {
-            return pipeline == b.pipeline && set == b.set && bias == b.bias && stencil == b.stencil &&
+            return pipeline == b.pipeline && (separate_sets || set == b.set) &&
+                   bias == b.bias && stencil == b.stencil &&
                    !memcmp(&viewport, &b.viewport, sizeof viewport) && !memcmp(&scissor, &b.scissor, sizeof scissor);
         }
     } last_run{}, deferred{}, emitted{};
@@ -238,7 +239,11 @@ class Vulkan final : public Gpu::Backend
     };
     Bounds held[MaxVertices / 3];
     unsigned held_count = 0;
-    unsigned fan_lengths[MaxVertices / 3];
+    struct Fan
+    {
+        unsigned length;
+        VkDescriptorSet set;
+    } fans[MaxVertices / 3];
 
     // Fixed shader passes clip positions through. Require positive W and
     // in-frustum vertices, then pad each projected box by a full pixel.
@@ -336,13 +341,25 @@ class Vulkan final : public Gpu::Backend
             BindRun(deferred, draws[deferred.buffer].buffer);
             // Multi-stage fans retain their exact topology and vertex order.
             // They only share bindings. Never join separate fan centers.
-            if (fan_lengths[0])
+            if (fans[0].length)
             {
                 unsigned first = 0;
                 for (unsigned i = 0; i < held_count; ++i)
                 {
-                    vkCmdDraw(command, fan_lengths[i], 1, first, 0);
-                    first += fan_lengths[i];
+                    // Each fan is still a separate draw. A texture change need
+                    // not end the run or rebind the shared vertex buffer.
+                    if (emitted.set != fans[i].set)
+                    {
+#ifdef NEO98_TIMINGS
+                        AndroidProfile::Scope recording(AndroidProfile::record_bindings);
+                        ++AndroidProfile::bind_commands;
+#endif
+                        emitted.set = fans[i].set;
+                        vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1,
+                                                &emitted.set, 0, nullptr);
+                    }
+                    vkCmdDraw(command, fans[i].length, 1, first, 0);
+                    first += fans[i].length;
                 }
                 draw_count += held_count;
             }
@@ -2408,7 +2425,8 @@ class Vulkan final : public Gpu::Backend
                 }
             }
             else if (solid_fan && state.render[27] && state.render[19] == 5 && state.render[20] == 6 &&
-                     deferred.count + vertices <= MaxVertices && (!deferred.count || deferred.Matches(run)) &&
+                     deferred.count + vertices <= MaxVertices &&
+                     (!deferred.count || deferred.Matches(run, separate_fan)) &&
                      FanBounds(viewport, box))
             {
                 if (!deferred.count)
@@ -2418,7 +2436,7 @@ class Vulkan final : public Gpu::Backend
                     deferred.buffer = draw_at - 1;
                 }
                 else if (!separate_fan) ++merged;
-                fan_lengths[held_count] = separate_fan ? unsigned(converted.size()) : 0;
+                fans[held_count] = {separate_fan ? unsigned(converted.size()) : 0, set};
                 held[held_count++] = box;
                 AppendRun(deferred, !separate_fan, false);
                 return;

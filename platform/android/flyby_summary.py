@@ -110,13 +110,52 @@ def compare(folder, disjoint=None, paired=False, binding_control=None):
         print(*key, *values)
 
 
+def fan_sets(folder):
+    """Check all paired images against the independent indexed path."""
+    cases = list(product(("indexed", "batched"), (3, 48), (1, 2)))
+    images, results = {}, {}
+    for arm in ("control", "candidate"):
+        for i in range(3):
+            path = folder / arm / f"trial{i}.txt"
+            seen = set()
+            for line in path.read_text().splitlines():
+                if not line.startswith("flyby="):
+                    continue
+                row = dict(item.split("=") for item in line.split())
+                mode, side, maps = key = row["flyby"], int(row["side"]), int(row["maps"])
+                if key in seen or key not in cases:
+                    raise ValueError(f"{path}: unexpected workload {key}")
+                seen.add(key)
+                # 240 dual fans retain their topology. Without descriptor
+                # changes in a run the additive half splits every two pairs.
+                commands = 480 if mode == "indexed" else 360 if arm == "control" and maps == 2 else 264
+                if ([int(row[k]) for k in ("width", "height", "calls", "group", "commands")] !=
+                        [1280, 1024, 480, 1, commands]):
+                    raise ValueError(f"{path}: incorrect workload at {key}")
+                image = row["checksum"], int(row["pixels"])
+                if image[1] < 128 or images.setdefault((side, maps), image) != image:
+                    raise ValueError(f"{path}: wrong image at {key}")
+                results.setdefault((arm, key), []).append(float(row["median"]))
+            if seen != set(cases):
+                raise ValueError(f"{path}: incomplete fan sweep")
+    if len(set(images.values())) != 4:
+        raise ValueError("Changing map or size did not change output")
+    print("mode side maps control_ms candidate_ms")
+    for key in cases:
+        print(*key, *(f"{median(results[arm, key]):.3f}" for arm in ("control", "candidate")))
+
+
 if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--fan-sets", action="store_true", help="Compare paired multi-stage descriptor trials")
     mode.add_argument("--paired", action="store_true", help="Compare plain control and plain disjoint candidate")
     mode.add_argument("--disjoint", type=Path, help="Additional plain trials with disjoint fan batching")
     mode.add_argument("--binding-control", choices=("full", "reused"),
                       help="Both arms timed with disjoint batching. Select the control binding policy.")
     args = parser.parse_args()
-    compare(args.folder, args.disjoint, args.paired, args.binding_control)
+    if args.fan_sets:
+        fan_sets(args.folder)
+    else:
+        compare(args.folder, args.disjoint, args.paired, args.binding_control)

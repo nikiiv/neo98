@@ -34,6 +34,7 @@ struct Layers
     Layout layout = Layout::None;
     bool blend = false;
     Flyby flyby = Flyby::None;
+    int maps = 0;
 };
 
 void Run(Gpu::Backend &gpu, int w, int h, int calls, int group, int area, bool mixed = false,
@@ -130,6 +131,23 @@ void Run(Gpu::Backend &gpu, int w, int h, int calls, int group, int area, bool m
                 y = float(80 * (tile_index / 20) + 4);
                 state.render[27] = 1;
                 state.render[20] = pass ? 6 : 2;
+                if (layers.maps)
+                {
+                    // Independent alpha fans alternate light maps. Keep the
+                    // single-stage additive pass and its descriptor fixed.
+                    state.stage[1][1] = pass ? 7 : 1;
+                    state.stage[1][2] = state.stage[1][5] = 1;
+                    state.stage[1][3] = 2;
+                    state.stage[1][4] = pass ? 2 : 1;
+                    state.stage[2][1] = 1;
+                    if (pass)
+                    {
+                        Gpu::Surface map = texture;
+                        map.handle = 3 + tile_index % layers.maps;
+                        map.bits = reinterpret_cast<unsigned char *>(atlas.data() + (map.handle - 1) * 4096);
+                        gpu.SetTexture(1, &map);
+                    }
+                }
             }
             float r = x + area, b = y + area;
             // EXP-022: keep 32 final fans and their texture groups fixed.
@@ -239,6 +257,7 @@ void Run(Gpu::Backend &gpu, int w, int h, int calls, int group, int area, bool m
         const char *name = layers.flyby == Flyby::Batched ? "batched" :
                            layers.flyby == Flyby::Indexed ? "indexed" : "fixed";
         printf("flyby=%s ", name);
+        if (layers.maps) printf("maps=%d ", layers.maps);
     }
     std::sort(samples.begin(), samples.end());
     printf("width=%d height=%d calls=%d group=%d side=%d median=%.3f p95=%.3f pixels=%u checksum=%08x commands=%llu\n",
@@ -247,6 +266,7 @@ void Run(Gpu::Backend &gpu, int w, int h, int calls, int group, int area, bool m
 #ifdef __ANDROID__
     if (AndroidProfile::Report) AndroidProfile::Report();
 #endif
+    if (layers.maps) gpu.SetTexture(1, nullptr);
     gpu.Release(target.bits, image.size() * 2);
     gpu.Release(reinterpret_cast<unsigned char *>(atlas.data()), atlas.size() * 4);
 }
@@ -276,6 +296,16 @@ int main(int argc, char **argv)
     puts(gpu->Name());
     const bool target_only = argc > 1 && !strcmp(argv[argc - 1], "--1280");
     if (target_only) --argc;
+    if (argc == 3 && !strcmp(argv[1], "fan-sets"))
+    {
+        const int trial = std::atoi(argv[2]);
+        for (auto mode : {Flyby::Indexed, Flyby::Batched})
+            for (int size : {3, 48})
+                for (int i = 0; i < 2; ++i)
+                    Run(*gpu, 1280, 1024, 480, 1, size, false, true, true, false, false, false,
+                        {Layout::None, false, mode, 1 + (trial + i) % 2});
+        return 0;
+    }
     if (argc == 3 && !strcmp(argv[1], "flyby"))
     {
         const int trial = std::atoi(argv[2]);

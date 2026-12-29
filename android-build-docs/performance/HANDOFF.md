@@ -1,6 +1,12 @@
 # S9 performance handoff
 
-## Current state · android-perf-fex-execution
+## Current state · android-perf-vulkan-batching
+
+PERF-037 IN PROGRESS from b82e630. Step 4 fast-forwarded into
+android-perf-intro and local topic deleted. No push. See [EXP-040](experiments/EXP-040.md).
+Use only Explorer slot 2 with light maps. Keep persistence disabled.
+
+## Previous state · android-perf-fex-execution
 
 PERF-036 PASSED for warm CPU workloads. Stop for owner review after
 roadmap step 4. Branch base 0295642, instrumentation 86b32a6 and

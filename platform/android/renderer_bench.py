@@ -59,6 +59,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--pipeline", action="store_true", help="Cold and warm pipeline creation in separate processes")
     mode.add_argument("--coverage", action="store_true", help="Isolate coverage, overlap and blending at 1280x1024")
+    mode.add_argument("--fan-sets", action="store_true", help="Interleave additive and dual-stage fans with one or two maps")
     mode.add_argument("--flyby", action="store_true", help="Isolate blend pipeline and texture switching at 1280x1024")
     mode.add_argument("--particles", action="store_true", help="Sweep additive strip groups at 1280x1024")
     mode.add_argument("--dense", action="store_true", help="Sweep point and triangle fan pressure through 2000 calls")
@@ -88,6 +89,8 @@ def main():
     job = "renderbench"
     if args.coverage:
         job += " coverage {trial}"
+    elif args.fan_sets:
+        job += " fan-sets {trial}"
     elif args.flyby:
         job += " flyby {trial}"
     elif args.particles:

@@ -661,6 +661,9 @@ static void TestStripQuads(Gpu::Backend &gpu)
     texture.bits = reinterpret_cast<unsigned char *>(base);
     Gpu::Surface map = texture;
     map.bits = reinterpret_cast<unsigned char *>(light);
+    unsigned bright[] = {0xff00c000, 0xff00c000, 0xff00c000, 0xff00c000};
+    Gpu::Surface alternate = map;
+    alternate.bits = reinterpret_cast<unsigned char *>(bright);
     struct FanVertex { float x, y, z, rhw; unsigned color; float u, v, s, t; };
     d.fvf = 0x244;
     d.stride = sizeof(FanVertex);
@@ -672,9 +675,11 @@ static void TestStripQuads(Gpu::Backend &gpu)
     state.stage[1][11] = 1;
     state.stage[2][1] = 1;
     std::vector<unsigned> reference;
-    for (bool multi : {false, true})
+    enum { Single, Dual, ChangingMap };
+    for (auto mode : {Single, Dual, ChangingMap})
     for (bool indexed : {true, false})
     {
+        const bool multi = mode != Single, vary = mode == ChangingMap;
         d.indices = indexed ? identity : nullptr;
         d.index_count = indexed ? 4 : 0;
         assert(gpu.Begin(target, nullptr));
@@ -685,6 +690,7 @@ static void TestStripQuads(Gpu::Backend &gpu)
         {
             float x = 2 + 15 * (i % 4), y = 2 + 15 * (i / 4 % 4);
             if (i == 6) { x = 9; y = 5; }
+            if (vary) gpu.SetTexture(1, i % 2 ? &alternate : &map);
             for (unsigned pass = 0; pass < 2; ++pass)
             {
                 state.stage[1][1] = multi && pass ? 7 : 1; // ADD
@@ -700,6 +706,7 @@ static void TestStripQuads(Gpu::Backend &gpu)
         gpu.End();
         gpu.Sync(target, false);
         assert(bool(pixels[3 * 64 + 3] & 0xff00) == multi);
+        if (vary) assert((pixels[3 * 64 + 18] & 0xff00) > (pixels[3 * 64 + 3] & 0xff00));
         assert(pixels[3 * 64 + 3] && pixels[6 * 64 + 11] != pixels[3 * 64 + 3]);
         if (indexed) reference = pixels;
         else assert(reference == pixels);
@@ -709,6 +716,7 @@ static void TestStripQuads(Gpu::Backend &gpu)
     gpu.Release(texture.bits, sizeof base);
     gpu.Release(map.bits, sizeof light);
     gpu.Release(target.bits, pixels.size() * sizeof(unsigned));
+    gpu.Release(alternate.bits, sizeof bright);
     puts("VULKAN INTERLEAVED FANS PASS");
 }
 

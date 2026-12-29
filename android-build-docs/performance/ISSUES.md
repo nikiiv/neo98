@@ -412,3 +412,15 @@ PISSUE-037 · PASSED after EXP-021 limited the extra polling.
 Dense median repeats per update .139 (G19) → .190 (P20) → .007
 (W21), P95 25 → 33.33 → 25 ms. PISSUE-018 still open for actual
 scanout identity and heavier scenes. PISSUE-034 remains below target.
+
+PISSUE-039 · Medium · IN PROGRESS. EXP-022 pilot coverage22t,
+stack 32 identical UV rectangles with a constant diffuse color,
+repeat for blend off/on. Expected distinct final RGB565 images.
+Both hashed to 096e19b2, so the final signature cannot detect a
+lost blend state. Repetition of the same tint and texture converges
+after quantization. Change per-layer tint deterministically, repeat
+and reject equal signatures.
+
+PISSUE-039 · PASSED. Distinct layer tints plus signature rejection.
+Stacked off/on 4328a25e/e48303ae on S9 in all six processes.
+Regression test rejects duplicated, missing and warmup results.

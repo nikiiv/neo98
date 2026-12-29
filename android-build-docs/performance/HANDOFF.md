@@ -2,8 +2,13 @@
 
 ## Current state · android-perf-intro
 
+[EXP-022](experiments/EXP-022.md) isolated projected fill on the S9.
+Same 156 commands, alpha-on GPU 1.327→4.146 ms for an additional
+7.99 screens of geometry. No equivalent live area measurement yet.
+S9 guest exited before offscreen work. No APK replacement.
+
 Keep cf27468 batching and [EXP-021](experiments/EXP-021.md) polling.
-S9 left at Windows 98 desktop with the FPS overlay enabled. Normal
+After EXP-021 S9 was left at Windows 98 desktop with the FPS overlay enabled. Normal
 Debug phase21.apk, checksum verified after launch. No timers or
 temporary selector. Test evidence is in phase21t.apk runs W21a–c.
 Use mixed steering labels on all EXP-019 to EXP-021 combat samples.

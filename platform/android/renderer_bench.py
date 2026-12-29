@@ -30,6 +30,7 @@ def main():
     parser.add_argument("label", help="Unused output directory")
     parser.add_argument("--against", type=Path, help="Second AGP library for alternating paired trials")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--coverage", action="store_true", help="Isolate coverage, overlap and blending at 1280x1024")
     mode.add_argument("--dense", action="store_true", help="Sweep point and triangle fan pressure through 2000 calls")
     mode.add_argument("--mixed", action="store_true", help="Use the measured tiny primitive and blend mix")
     mode.add_argument("--writable", action="store_true", help="Use mixed draws with writable color synchronization")
@@ -55,7 +56,9 @@ def main():
     if not remote.startswith("/data/local/tmp/neo98-bench.") or not remote.rsplit(".", 1)[1].isalnum():
         raise ValueError("Unexpected device scratch location")
     job = "renderbench"
-    if args.dense:
+    if args.coverage:
+        job += " coverage {trial}"
+    elif args.dense:
         job += " dense"
     elif args.prefix:
         job += " prefix"
@@ -81,7 +84,7 @@ def main():
                     stream.write(adb("shell", "dumpsys thermalservice | grep 'Thermal Status' || true"))
                     stream.flush()
                     subprocess.run(["adb", "-s", os.environ["ANDROID_SERIAL"], "shell",
-                                    "cd " + remote + " && LD_LIBRARY_PATH=. ./" + job],
+                                    "cd " + remote + " && LD_LIBRARY_PATH=. ./" + job.format(trial=i)],
                                    stdout=stream, stderr=subprocess.STDOUT, timeout=300, check=True)
     finally:
         adb("shell", "rm", "-f", remote + "/renderbench", remote + "/libneo98.so")

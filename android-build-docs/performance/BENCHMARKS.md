@@ -135,3 +135,7 @@ Full windows median changed HAL serials posted 52.90→57.95/s,
 layer low 28.05→34.84. Dense band 45.64→54.30 changed/s and
 27.69→30.00 layer low. Starting C19 medians 47.46/s and 29.03 low
 overall, 47.61/s and 29.47 low dense. PISSUE-038 limits comparisons.
+
+f1e33c3 · [EXP-022](experiments/EXP-022.md) · S9 synthetic,
+156 commands. GPU ms, small/spread/stacked with alpha 1.327/4.146/4.281.
+No product change or game FPS estimate.

@@ -208,3 +208,20 @@ blending and texture changes in the same interval for a closer match.
 The present offscreen side sweep holds calls constant and changes
 the covered area independently. Do not equate that to a particular
 game effect.
+
+## EXP-022
+
+With the guest closed, set ANDROID_SERIAL and put adb on PATH.
+Use the normal and NEO98_TIMINGS=ON Debug libraries from the same
+source in their AGP obj/arm64-v8a directories. Use fresh labels.
+
+```sh
+python3 -B platform/android/renderer_bench.py "$normal" layers22 --coverage
+python3 -B platform/android/renderer_bench.py "$timed" layers22t --coverage
+python3 -B platform/android/coverage_summary.py build/android/perf/layers22 --timed build/android/perf/layers22t
+```
+
+This mode fixes 1280×1024. The summary requires all six layouts and
+blend combinations with distinct final pixels and stable command counts.
+Timed mode additionally checks work and GPU timer counts. Inspect
+thermal snapshots and trial ranges before comparing.

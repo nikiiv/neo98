@@ -38,3 +38,5 @@ Commit only procedures, analysis and aggregate data.
 * [Exclusive display polling](experiments/EXP-020.md)
 
 * [Bounded polling after an exclusive update](experiments/EXP-021.md)
+
+* [Controlled coverage and overlap](experiments/EXP-022.md)

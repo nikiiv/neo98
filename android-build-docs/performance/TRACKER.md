@@ -215,3 +215,10 @@ PERF-014 · PASSED for delivery on cf27468 plus platform/android/guest.cpp.
 and artifacts. S9 desktop verified in normal Debug after three timed
 rounds. Revisit PISSUE-018, PISSUE-034 and PISSUE-038. Live results
 are mixed manual and automated. Do not mark final acceptance passed.
+
+PERF-015 · IN PROGRESS on f1e33c3. [EXP-022](experiments/EXP-022.md)
+isolates fill, overlap and alpha at fixed dense workload. Compare
+presentation scaling separately. Keep manual S9 sessions undisturbed.
+
+PERF-015 · PASSED for synthetic coverage in EXP-022. Timed and
+ordinary S9 plus ordinary emulator. PISSUE-038 remains open.

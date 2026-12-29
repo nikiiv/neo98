@@ -21,9 +21,16 @@ namespace
 using Clock = std::chrono::steady_clock;
 struct Vertex { float x, y, z, rhw; unsigned color; float u, v; };
 
+enum class Layout { None, Small, Spread, Stacked };
+struct Layers
+{
+    Layout layout = Layout::None;
+    bool blend = false;
+};
+
 void Run(Gpu::Backend &gpu, int w, int h, int calls, int group, int area, bool mixed = false,
          bool writable = false, bool clear_first = false, bool packet = false, bool compact = false,
-         bool dense = false)
+         bool dense = false, Layers layers = {})
 {
     std::vector<unsigned short> image(size_t(w) * h);
     Gpu::Surface target;
@@ -104,7 +111,21 @@ void Run(Gpu::Backend &gpu, int w, int h, int calls, int group, int area, bool m
             float x = float((i * 97 + frame + 15) % (w - area));
             float y = float((i * 53 + frame + 15) % (h - area));
             float r = x + area, b = y + area;
+            // EXP-022: keep 32 final fans and their texture groups fixed.
+            // Change only the destination rectangles or their blend enable.
+            const bool overlay = layers.layout != Layout::None && i >= calls - 32;
+            if (overlay && layers.layout != Layout::Small)
+            {
+                const int tile = layers.layout == Layout::Spread ? i % 4 : 0;
+                x = float((tile % 2) * (w / 2));
+                y = float((tile / 2) * (h / 2));
+                r = x + w / 2;
+                b = y + h / 2;
+            }
             unsigned c = 0x8040ffff | ((i * 17u) & 0xff0000);
+            // Repeated identical layers would converge to the opaque RGB565
+            // result after quantization. Give every overlay a different tint.
+            if (overlay) c = 0x80000000u | ((i * 0x9e3779u) & 0xffffffu);
             const Vertex geometry[] = {
                 {x,y,.2f,1,c,0,0}, {r,y,.2f,1,c,1,0}, {x,b,.2f,1,c,0,1},
                 {x,b,.2f,1,c,0,1}, {r,y,.2f,1,c,1,0}, {r,b,.2f,1,c,1,1},
@@ -126,10 +147,10 @@ void Run(Gpu::Backend &gpu, int w, int h, int calls, int group, int area, bool m
             {
                 const bool line = i < 165;
                 const bool star = i < 219;
-                const bool indexed = !star && i % 127 == 0;
-                state.render[27] = i >= 268;
+                const bool indexed = !star && !overlay && i % 127 == 0;
+                state.render[27] = overlay ? layers.blend : i >= 268;
                 draw.primitive = line ? Gpu::LineList : star ? Gpu::PointList : Gpu::TriangleFan;
-                draw.primitive_count = 1 + (!star && !indexed && (i * 13) % 25 < 12);
+                draw.primitive_count = overlay ? 2 : 1 + (!star && !indexed && (i * 13) % 25 < 12);
                 draw.vertex_count = line ? 2 : star ? 1 : draw.primitive_count + 2;
                 draw.indices = indexed ? order : nullptr;
                 draw.index_count = indexed ? 3 : 0;
@@ -166,6 +187,13 @@ void Run(Gpu::Backend &gpu, int w, int h, int calls, int group, int area, bool m
         if (pixel != image[0]) ++changed;
     }
     if (changed < 128) std::abort();
+    if (layers.layout != Layout::None)
+    {
+        if (commands % samples.size()) std::abort();
+        const char *name = layers.layout == Layout::Small ? "small" :
+                           layers.layout == Layout::Spread ? "spread" : "stacked";
+        printf("layers=%s alpha=%d ", name, int(layers.blend));
+    }
     std::sort(samples.begin(), samples.end());
     printf("width=%d height=%d calls=%d group=%d side=%d median=%.3f p95=%.3f pixels=%u checksum=%08x commands=%llu\n",
            w, h, calls, group, area, (samples[29] + samples[30]) / 2, samples[56], changed, checksum, commands / samples.size());
@@ -188,6 +216,18 @@ int main(int argc, char **argv)
     puts(gpu->Name());
     const bool target_only = argc > 1 && !strcmp(argv[argc - 1], "--1280");
     if (target_only) --argc;
+    if (argc == 3 && !strcmp(argv[1], "coverage"))
+    {
+        // Rotate pairs between fresh processes and reverse blend order.
+        const int trial = std::atoi(argv[2]);
+        constexpr Layout layouts[] = {Layout::Small, Layout::Spread, Layout::Stacked};
+        if (trial < 0 || trial > 2) return 2;
+        for (int pair = 0; pair < 3; ++pair)
+            for (int arm = 0; arm < 2; ++arm)
+                Run(*gpu, 1280, 1024, 1280, 16, 24, false, true, true, false, false, true,
+                    {layouts[(pair + trial) % 3], bool((trial + arm) % 2)});
+        return 0;
+    }
     bool dense = argc == 2 && !strcmp(argv[1], "dense");
     bool compact = argc == 2 && !strcmp(argv[1], "compact");
     bool packet = compact || (argc == 2 && !strcmp(argv[1], "prefix"));

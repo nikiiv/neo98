@@ -55,3 +55,31 @@ footprints separately and stratify flights by recent draws and primitives.
 The light, medium and heavy fixtures measure command and fill sensitivity.
 An enemy count or projectile count cannot be reconstructed from them.
 The writable variant permits changes without emulating specific edits.
+
+## EXP-011 · 55 s Instant Action FPS
+
+Launch from a stopped process with the measured selector, FPS overlay enabled,
+60 Hz guest and 1280×1024 desktop. Set the current guest's full-screen Vulkan
+game setting to 1280×1024. Click once on Instant Action at the English title.
+Do not skip the sequence or pilot the ship. Keep the FPS counter visible.
+After the measurement exit normally. Save the private data in an unused
+build/android/perf/IA-* folder.
+
+1. Find the PID and its MachineActivity buffer name with dumpsys SurfaceFlinger
+   --list. Begin with /proc/uptime and one dumpsys SurfaceFlinger --latency
+   dump scoped to that full buffer name. Use the same device shell throughout.
+2. On this S9 the initial relative moves from 1450,700 have deltas (−31,798)
+   and (−24,145), each lasting 420 ms. Confirm the pointer over Instant Action.
+   The final tap at 1450,700 is injected between the initial layer history and
+   the next uptime stamp. Record those dumps and another 101 uptime/history
+   polls with 560 ms sleeps in raw. Keep the tablet awake. Polling extends
+   past the endpoint to allow SurfaceFlinger to retire pending buffers.
+3. Before any further input export the main log filtered to the new PID and
+   app tag via logcat -v monotonic -d --pid=PID to guest.log. Check thermal
+   state, PID, game mode, Vulkan, overlay and click location each round.
+   Allow exactly one guest left-button press. Mode transition is included.
+4. Run `python3 -B platform/android/intro_summary.py build/android/perf/IA-A[234]`
+   and again with IA-B[123]. This uses unique valid actual-present timestamps
+   (column two) in [guest button down, button down + 55 s). Compare median
+   run averages. No incomplete interval normalization, control input or
+   extrapolation from later seconds. A presentation may reuse an image.

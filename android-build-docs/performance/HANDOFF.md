@@ -40,3 +40,11 @@ separate untracked context file alone.
 
 No speed variant retained. Deferred and rejected paths are logged in
 [decisions](OPTIMIZATIONS.md). The branch has local commits only.
+
+## Fixed introduction
+
+[EXP-011](experiments/EXP-011.md) compared the last pushed control with the
+retained runtime at 1280×1024. Keep this FPS window separate from combat.
+A4 ended normally. The redundant final reinstallation timed out. The control
+was already installed for A4. Rechecked its SHA-256, desktop selector and
+exact original game INI on the stopped S9.

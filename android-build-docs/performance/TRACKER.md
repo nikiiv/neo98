@@ -118,3 +118,9 @@ untested.
 Control thermal status 0. [Flight table](reports/FLIGHT.md) includes the
 second-thread tradeoff F→S. No sustained warmed claim. Need CPU/GPU frequency
 alignment and audio continuity during higher command density.
+
+## PERF-001 · EXP-011 · PASSED comparison
+
+[Fixed intro](experiments/EXP-011.md). Matched Debug builds, three
+55 s windows per build. Lower median on the performance branch. Use the same
+window for a single-optimization retest. See platform/android/intro_summary.py.

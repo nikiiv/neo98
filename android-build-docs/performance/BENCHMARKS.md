@@ -48,3 +48,9 @@ distributions. C controls include around 582 calls/frame, B includes an
 816 case with higher fragment and command pressure. Group by scene.
 EXP-009 and EXP-010 each verified 144 offscreen cell signatures. The
 10th experiment missed the throughput gate and the code was removed.
+
+## Instant Action intro only
+
+[EXP-011](experiments/EXP-011.md) uses 55 s from the press at 1280×1024.
+The control averaged 50.53 displayed FPS and the current build 49.56 FPS.
+The three-launch medians were 50.98 and 49.29 respectively.

@@ -1,5 +1,10 @@
 # Combat capture
 
+**Current benchmark scope after EXP-035.** Keep Lmaps=1 at 1280×1024.
+For instructor replays compare control and candidate using Explorer
+slot 2 (20261229-170741-00) for both. Light-maps-off testing is
+DEFERRED. Earlier paired lighting protocols are historical.
+
 Use [direct launch](../../platform/android/README.md#fullscreen-games)
 with 60 Hz guest retrace, measurement enabled and FPS overlay enabled in saved Video preferences.
 Measure only controllable cockpit with visible countdown. Exclude loading,

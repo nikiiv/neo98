@@ -1,5 +1,9 @@
 # Engineering tasks
 
+**Active scope after PERF-030.** Use light maps on for all StarLancer
+tests. Benchmark Explorer slot 2 only. Slot 9 and all Lmaps=0 runs
+are DEFERRED until requested again. Preserve existing evidence.
+
 | ID | Status | Work and evidence |
 | --- | --- | --- |
 | PERF-001 | PASSED | P0 [device baseline](BASELINE.md) and [collector](PROFILING.md) |

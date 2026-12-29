@@ -16,8 +16,10 @@ First-second creation saved roughly 96 ms on slot 2 and 80 ms on
 slot 9. There were zero pipeline creations in all 6–9 s windows.
 The 60 FPS flyby goal remains open. Stop for owner review. Future
 work on switching and binding already-created pipelines belongs on
-another branch. Use warm caches in both arms. Tune with 2 and repeat
-measurements on 9. Keep slot IDs and launch mode checks from EXP-033.
+another branch. Use warm caches in both arms. Use only Explorer slot 2
+(20261229-170741-00, Lmaps=1) for tuning and benchmarks. Stop all
+light-maps-off tests until the owner requests them again. Preserve
+slot 9 and its results. Keep the EXP-033 launch mode and ID checks.
 
 ## Previous state · android-perf-fex-jit
 

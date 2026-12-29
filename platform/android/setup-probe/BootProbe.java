@@ -14,6 +14,7 @@ import java.util.Arrays;
 import java.util.concurrent.TimeUnit;
 import java.security.SecureRandom;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 
 /** Standalone APK. Boot only the bundled synthetic disk in app-private storage. */
 public final class BootProbe extends Activity {
@@ -129,9 +130,9 @@ public final class BootProbe extends Activity {
         try {
             if (!process.waitFor(45, TimeUnit.SECONDS)) throw new IOException("Boot timed out");
             if (process.exitValue() != 0 || !Files.isRegularFile(serial)
-                    || !Files.readString(serial).trim().equals("NEO98_PROBE_" + step))
+                    || !new String(Files.readAllBytes(serial), StandardCharsets.UTF_8).trim().equals("NEO98_PROBE_" + step))
                 throw new IOException("Boot " + step + " failed, exit " + process.exitValue()
-                        + " " + Files.readString(log));
+                        + " " + new String(Files.readAllBytes(log), StandardCharsets.UTF_8));
             report("COM1 " + step + " in " + (android.os.SystemClock.elapsedRealtime() - start) + " ms");
         } finally {
             if (process.isAlive()) process.destroyForcibly().waitFor();

@@ -716,3 +716,17 @@ omission sent events after exit and read the earlier PID (7407 and 7758).
 Cold-launch the probe first and bind the log assertions to the new PID.
 PID 7667 reported 6/14/0 with mask 3073. PID 7958 reported 6/10/1, mask
 1 and POV 4500. See the Flight Stick D-pad entry in the tracker.
+
+### A63 · API 36 standalone setup probe crashes after the first boot · High · PASSED
+
+Build platform/android/setup-probe/build.sh and launch BootProbe on the
+ARM64 API 36 AVD. Expect two serial markers and disk verification. PID
+22843 threw NoSuchMethodError at BootProbe.java:132 reading COM1. This
+blocked the standalone QEMU check. The installer itself uses readAllBytes.
+
+The host JDK exposed Files.readString through --release 17. Compile
+against android.jar and the build tools lambda stubs instead. The Android
+API surface rejects both old calls at build time. Read the small files as
+UTF-8 with readAllBytes. On emulator-5580 PIDs 23027 and 23078 both passed
+floppy, CD and IDE readback. See boot-api36.log, fixed1.log and fixed2.log
+under build/android/perf/merge3448341/.

@@ -512,3 +512,18 @@ identifiers to pass. Use descriptive local names and the existing
 per-line SHA-256 convention for the two remaining references to the
 DWARF API. Verify with tools/check_release.py --staged and the
 Android unit suite. No pattern or directory exemptions.
+
+PISSUE-050 · High · IN PROGRESS. The original 565 test missed
+the hardware format used in this scene. Load the S9 quick save with
+the timed APK (mask-check.log). The first dithered Vulkan download
+has R/G/B/A masks 7c00/3e0/1f/0, matching DisplayFormat in
+src/x86_ddhal.cpp. EXP-005 required f800/7e0/1f/0. Conversion costs
+4.65 ms/frame in the busy interval. Test bit-exact RGB555 on ARM64
+including Bayer phase, padding, RGBA order and saved full colors.
+
+PISSUE-051 · Medium · PASSED. The initial replay parser rejected
+A1 as nonoverlapping history. Android returned empty histories while
+the restored layer initialized, then supplied a first real history
+starting at 92304.847 s before the 92305.815 start. For explicit
+windows require coverage of both endpoints and overlap after the
+first real history. Keep combat.py defaults. Rechecked A1–3, B1–3.

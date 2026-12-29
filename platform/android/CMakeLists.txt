@@ -74,7 +74,7 @@ if(NEO98_PROFILE)
 endif()
 
 option(NEO98_TIMINGS "Collect per-stage Android timing counters" OFF)
-if(NEO98_PROFILE AND NEO98_TIMINGS)
+if((NEO98_PROFILE OR NEO98_STATE_OPT) AND NEO98_TIMINGS)
     foreach(part runtime fex renderer)
         target_compile_definitions(${part} PRIVATE NEO98_TIMINGS)
     endforeach()

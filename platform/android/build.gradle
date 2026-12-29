@@ -20,8 +20,11 @@ android {
 
     buildTypes {
         debug {
-            if (project.hasProperty("stateOpt"))
+            if (project.hasProperty("stateOpt")) {
                 externalNativeBuild.cmake.arguments "-DNEO98_STATE_OPT=" + project.property("stateOpt")
+                if (project.hasProperty("timings"))
+                    externalNativeBuild.cmake.arguments "-DNEO98_TIMINGS=ON"
+            }
         }
         profile {
             initWith release

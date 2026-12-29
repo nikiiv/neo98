@@ -239,3 +239,17 @@ Ordinary Debug, Profile and Release still build without probe code.
 PERF-018 · TODO. Establish workload repeatability from the user's
 specific slow encounter and quantify diagnostic overhead. PISSUE-040
 remains open. Production state management is DEFERRED.
+
+PERF-018 · IN PROGRESS at 75c56ce. EXP-025. User marked
+a ten-second sequence with several drops. Verify two quick-state
+hashes in place before/after. Replay the latest (14:17:51) with
+no input. Measure 1–11 and 5–10 s from the rebuilt process, then
+collect matched timing data. No state archives in Git.
+
+PERF-019 · IN PROGRESS. EXP-026 test RGB555 dither on the
+verified masks. Require identical pixels, at least 1 ms/frame less
+conversion, and three uninstrumented S9 replays versus A.
+
+PERF-018 · PASSED for the repeatable 5–10 s load increase and
+diagnostic controls. Work varies slightly across replays. See EXP-025.
+PISSUE-040 reproduced high conversion time. Frequency causality open.

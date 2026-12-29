@@ -313,3 +313,30 @@ EXP-016 fixture into C-Schicht and use second launch line
 again. Expect a rebuilt process, 150 new readbacks and completed
 frame 240. Restore request manual for menu testing. No automatic
 capture is performed in manual mode.
+
+## EXP-025
+
+Run EXP-024 manual mode and check the intended current quick ID.
+Use an already running guest, closed overlay and the S9 landscape
+layout. Confirm the button location before using the coordinate
+script. Each run restarts the guest with a backup. No manual input.
+Use a fresh folder in build/android/perf/state25 for every run.
+
+```sh
+set -e
+mkdir "$run"
+adb shell -T sh < platform/android/replay_capture.sh > "$run/raw"
+pid=$(head -1 "$run/raw" | cut -d= -f2)
+adb logcat -v monotonic -d --pid="$pid" -s Neo98:I > "$run/guest.log"
+python3 -B platform/android/replay_summary.py "$run"
+python3 -B platform/android/replay_summary.py --start 5 --end 10 "$run"
+```
+
+Time boundaries are completed one-second reports after rebuilt=1.
+Discard the first. Requested and actual elapsed times differ slightly.
+Discard initial empty layer dumps only if later history reaches
+back before the start. Reject missing endpoints and history gaps.
+Use -Ptimings alongside -PstateOpt for matching diagnostics.
+Regenerate the layout for each library. Verify machine, journal
+and metadata hashes before and after the batch. Keep raw captures
+and any approved machine backups private.

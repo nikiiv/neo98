@@ -44,3 +44,5 @@ Commit only procedures, analysis and aggregate data.
 * [ARM64 scaling and in-app comparison](experiments/EXP-023.md)
 
 * [Windows machine replay on Android](experiments/EXP-024.md) · [Build and test](PROFILING.md#exp-024)
+
+* [Reported frame drops and repeatable S9 profiling](experiments/EXP-025.md)

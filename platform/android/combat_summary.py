@@ -28,7 +28,7 @@ def pacing(times, windows=None):
                 over_budget=sum(t > 1000 / 60 + .1 for t in gaps))
 
 
-def summarize(path, *, include_times=False):
+def summarize(path, *, include_times=False, window=None):
     log = (path / "guest.log").read_text()
     if "cpu=FEX" not in log or "gpu=Vulkan:" not in log:
         raise ValueError("Backend evidence missing")
@@ -55,11 +55,23 @@ def summarize(path, *, include_times=False):
             dumps[-1]["threads"][tid] = (name[1:], int(fields[11]) + int(fields[12]))
     if not dumps:
         raise ValueError("No uptime samples")
-    start = dumps[0]["t"] + 2
-    end = start + 30
-    if dumps[-1]["t"] < end:
+    if window is None:
+        start = dumps[0]["t"] + 2
+        end = start + 30
+    else:
+        start, end = window
+    if start < dumps[0]["t"] or end > dumps[-1]["t"]:
         raise ValueError("Short capture")
-    for a, b in zip(dumps, dumps[1:]):
+    # A newly created layer can report empty histories while Android
+    # collects fence timestamps. Require the first real history to reach
+    # back past the start and all subsequent histories to overlap.
+    histories = dumps
+    if window is not None:
+        first_valid = next((i for i, d in enumerate(dumps) if d["stamps"]), None)
+        if first_valid is None or min(dumps[first_valid]["stamps"]) > start * 1e9:
+            raise ValueError("Missing first layer history")
+        histories = dumps[first_valid:]
+    for a, b in zip(histories, histories[1:]):
         if start <= b["t"] and a["t"] <= end and not a["stamps"] & b["stamps"]:
             raise ValueError("Missing or nonoverlapping layer capture")
     rows = []
@@ -70,9 +82,12 @@ def summarize(path, *, include_times=False):
         raise ValueError("Missing samples or mixed screen modes")
     first, last = rows[0][0], rows[-1][0]
     duration = last - first
-    if duration < 27.8 or max(b[0]-a[0] for a,b in zip(rows,rows[1:])) > 1.2:
+    minimum = 27.8 if window is None else end - start
+    if len(rows) < 2 or duration < minimum or any(not 0 < b[0]-a[0] <= 1.2 for a,b in zip(rows,rows[1:])):
         raise ValueError("Gap in measurement log")
     history = sorted(ns for ns in times if start <= ns / 1e9 < end)
+    if window is not None and (min(times) > start * 1e9 or max(times) < end * 1e9):
+        raise ValueError("Incomplete layer timing")
     out = pacing(history)
     if include_times:
         out["layer_times"] = history
@@ -81,6 +96,8 @@ def summarize(path, *, include_times=False):
     for k in ("frames","draws","readbacks","submits","jit"):
         out[k] = (int(rows[-1][1][k])-int(rows[0][1][k])) / duration
     samples = [d for d in dumps if start <= d["t"] < end]
+    if len(samples) < 2:
+        raise ValueError("Too few CPU samples")
     a, b = samples[0], samples[-1]
     out["cpu"] = {tid+" "+name:(ticks-a["threads"][tid][1])/(b["t"]-a["t"])
                   for tid,(name,ticks) in b["threads"].items() if tid in a["threads"]}

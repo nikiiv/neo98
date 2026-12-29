@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+import unittest
+import tempfile
+from pathlib import Path
+
+from replay_summary import intervals, report
+
+
+class ReplayTest(unittest.TestCase):
+    def setUp(self):
+        self.log = """11.0 state probe rebuilt=1
+12.0 sample ms=1000 displayed=40 frames=1040 mode=1280x1024x16
+13.0 stage draw n=239 ns=100
+13.0 snapshot distinct=41 repeats=2 replaced=0
+13.0 sample ms=1000 displayed=43 frames=1081 mode=1280x1024x16
+14.0 sample ms=1000 displayed=60 frames=1141 mode=1280x1024x16"""
+
+    def test_warmup_and_repeats(self):
+        a, b, c = intervals(self.log, 3)
+        self.assertEqual(b[1]["frames"] - a[1]["frames"], 41)
+        self.assertEqual(b[1]["displayed"], 43)
+        self.assertEqual(b[2]["repeats"], 2)
+        self.assertEqual(b[3]["draw"], 100)
+        self.assertFalse(c[3])
+
+    def test_late_layer_history(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)
+            lines = ["cpu=FEX gpu=Vulkan: test", "11.0 state probe rebuilt=1"]
+            for i in range(3):
+                lines.append(f"{12+i}.0 sample ms=1000 displayed=40 frames={100+i*40} draws={20+i} "
+                             f"readbacks={i} submits={i} jit={i} mode=1280x1024x16")
+            (path / "guest.log").write_text("\n".join(lines))
+            raw = ["11.90 10.00"]
+            for i in range(3):
+                raw.append(f"{12+i}.20 10.00")
+                raw.append("VmRSS: 512 kB")
+                for t in range(119 + i * 10, 132 + i * 10):
+                    raw.append(f"0 {t * 100000000} 0")
+            (path / "raw").write_text("\n".join(raw))
+            self.assertEqual(report(path, 1, 3)["frames"], 40)
+            raw.remove("0 11900000000 0")
+            raw.remove("0 12000000000 0")
+            (path / "raw").write_text("\n".join(raw))
+            with self.assertRaisesRegex(ValueError, "first layer"):
+                report(path, 1, 3)
+
+    def test_invalid_capture(self):
+        for old, new in (("rebuilt=1", "rebuilt=0"), ("13.0 sample", "13.5 sample"),
+                         ("1280x1024", "640x480"), ("stage draw", "machine paused=1")):
+            with self.assertRaises(ValueError):
+                intervals(self.log.replace(old, new), 3)
+        with self.assertRaises(ValueError):
+            intervals(self.log, 4)

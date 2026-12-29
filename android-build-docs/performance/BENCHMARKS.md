@@ -149,3 +149,8 @@ from load command to rebuilt process took 4.847 and 4.851 seconds,
 including backup. New processes reported 50 and 49 HAL readbacks
 in the first second, including cold JIT. Exclude these from FPS
 comparisons. No new combat throughput or 1% low claim.
+
+EXP-025 · 75c56ce · Three S9 replays of the user state at
+1280×1024×16. Median 50.41 guest/s over reports 2–11,
+41.45 guest/s and 18.00 layer 1% low during the five busy reports.
+[Controls and timing breakdown](experiments/EXP-025.md).

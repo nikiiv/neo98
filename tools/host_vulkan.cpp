@@ -465,6 +465,11 @@ class Vulkan final : public Gpu::Backend
             staging_current = true;
         }
 #ifdef NEO98_TIMINGS
+        if (!readbacks)
+            __android_log_print(ANDROID_LOG_INFO, "Neo98",
+                                "first color read %dx%d bits=%u masks=%x/%x/%x/%x dither=%d",
+                                width, height, target.bit_count, target.r_mask, target.g_mask, target.b_mask,
+                                target.a_mask, int(Dithers(target, dither)));
         AndroidProfile::RecordColorRead();
         AndroidProfile::Scope timingConvert(AndroidProfile::convert);
 #endif

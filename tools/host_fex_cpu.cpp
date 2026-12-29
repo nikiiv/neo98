@@ -613,6 +613,9 @@ class FexCpu final : public Cpu
 #endif
         if (!initialized || !thread)
             return CpuError::Resource;
+#ifdef NEO98_DX_PROBE
+        DxProbe::Dispatcher(signals.GetConfig().DispatcherBegin, signals.GetConfig().DispatcherEnd);
+#endif
         auto &state = State();
         state.GuestMemBase = reinterpret_cast<uint64_t>(window);
         // FEXCore reads guest code through the direct view.

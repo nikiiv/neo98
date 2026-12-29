@@ -29,6 +29,7 @@ void Sample(int, siginfo_t *info, void *ctx)
 struct Region { uintptr_t end; unsigned rip; };
 struct Module { uint64_t end; std::string name; };
 std::map<uintptr_t, Region> blocks;
+std::map<uintptr_t, uintptr_t> dispatchers;
 std::map<unsigned, Module> modules;
 bool active;
 uint64_t CpuTime()
@@ -44,6 +45,11 @@ extern "C" void NeoBlock(const void *start, size_t size, uint64_t rip)
     if (!active) return;
     auto pc = reinterpret_cast<uintptr_t>(start);
     blocks[pc] = {pc + size, unsigned(rip)};
+}
+
+void Dispatcher(uintptr_t begin, uintptr_t end)
+{
+    if (active && begin < end) dispatchers[begin] = end;
 }
 
 void Unload(unsigned base)
@@ -154,6 +160,7 @@ Session::~Session()
     sigaction(SIGRTMAX, &old, nullptr);
     active = false;
     blocks.clear();
+    dispatchers.clear();
     modules.clear();
     methods.clear();
     packet = {};
@@ -170,10 +177,16 @@ void Session::Report()
     auto now = CpuTime();
     unsigned n = count.load() - consumed;
     std::map<std::string, unsigned> hits;
-    unsigned jit = 0;
+    unsigned jit = 0, dispatch = 0;
     for (unsigned i = 0; i < n && i < capacity; ++i)
     {
         uintptr_t pc = samples[(i + consumed) % capacity].load();
+        auto dispatcher = dispatchers.upper_bound(pc);
+        if (dispatcher != dispatchers.begin() && pc < std::prev(dispatcher)->second)
+        {
+            ++dispatch;
+            continue;
+        }
         auto block = blocks.upper_bound(pc);
         if (block == blocks.begin() || pc >= (--block)->second.end) continue;
         ++jit;
@@ -184,6 +197,8 @@ void Session::Report()
     // Consume only the prefix that existed on entry. Signals can arrive
     // during the report. Leave those PCs for the following interval.
     consumed += n;
+    __android_log_print(ANDROID_LOG_INFO, "Neo98", "fexpc dispatcher=%u ranges=%zu lost=%u",
+                        dispatch, dispatchers.size(), n > capacity ? n - capacity : 0);
     __android_log_print(ANDROID_LOG_INFO, "Neo98", "dxpc cpu_ns=%lu samples=%u jit_pc=%u blocks=%zu",
                         now - last, n, jit, blocks.size());
     last = now;

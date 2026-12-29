@@ -89,7 +89,7 @@ endif()
 
 # One replacement object precedes the static archive in diagnostic builds.
 # Leave the pinned FEX tree and all ordinary builds untouched.
-if(NEO98_PROFILE AND NEO98_TIMINGS AND NEO98_DX_PROBE)
+if((NEO98_PROFILE OR NEO98_STATE_OPT) AND NEO98_TIMINGS AND NEO98_DX_PROBE)
     if(NOT NEO98_DX_PROBE MATCHES "^(pc|com)$")
         message(FATAL_ERROR "Select dxProbe=pc or dxProbe=com")
     endif()
@@ -101,9 +101,14 @@ if(NEO98_PROFILE AND NEO98_TIMINGS AND NEO98_DX_PROBE)
         VERBATIM)
     target_sources(neo98 PRIVATE "${probe}")
     target_sources(runtime PRIVATE dx_probe.cpp)
-    foreach(part runtime fex)
-        target_compile_definitions(${part} PRIVATE NEO98_DX_PROBE)
-    endforeach()
+    target_compile_definitions(fex PRIVATE NEO98_DX_PROBE)
+    if(NEO98_STATE_OPT)
+        # Restored processes can share guest addresses. Sample host PCs only,
+        # without the PE and DirectX hooks in the serialized runtime.
+        set_property(SOURCE guest.cpp APPEND PROPERTY COMPILE_DEFINITIONS NEO98_DX_PROBE)
+    else()
+        target_compile_definitions(runtime PRIVATE NEO98_DX_PROBE)
+    endif()
 endif()
 # Explicit developer build only. Preserve writable globals for the
 # desktop machine serializer without changing ordinary APKs.

@@ -618,3 +618,36 @@ trial. Use an idle device, save results locally and remove only the
 test executable and its empty temporary directory afterward. The
 in-process test excludes GPU wait, Vulkan memory mapping and guest
 execution. Use the plain replay for guest throughput.
+
+## EXP-039
+
+Follow the EXP-038 replay protocol. The ordinary state build uses
+-PstateOpt. Add -Ptimings -PfexPc together for CPU attribution.
+Regenerate the layout per build. The state probe registers host
+dispatcher ranges from the FEX signal configuration and each emitted
+translation through dx_probe.py. Guest addresses can overlap across
+restored processes, so ignore image names. Do not compare module counts.
+Use a fresh process, stable contexts and no code-cache turnover. Treat
+any missing samples, ring loss or invalidation as requiring review.
+Only the worker thread receives the CPU timer. For each whole second
+multiply the worker CPU delta by the fraction of samples in the
+respective ranges. Sum and divide by completed guest frames. The
+remaining samples include native callbacks and compiler work. The
+compile timer is elapsed time, not an additional CPU bucket.
+
+```sh
+python3 -B platform/android/replay_summary.py --launch-mode desktop \
+  --pipeline-cache cold --start 6 --end 9 "$run"
+python3 -B platform/android/fex_bench.py "$control" "$label" --against "$candidate"
+```
+
+For the shell workload use an idle device, explicit ANDROID_SERIAL
+and a fresh label. Supply state-enabled unstripped libraries. The first
+must retain the AGP Debug/variant/obj/arm64-v8a/libneo98.so suffix for
+NDK lookup. Keep the same variant database when archiving a control.
+Six pairs alternate order. No game files involved. At 300 guest
+instructions per translation compare free, budget (256 blocks) and
+single (one block) traces, including exit addresses and return values.
+The separate long test raises the synthetic process cap to 4,000
+to stress the ARM64 branch range and checks guest recovery at a
+protected store. Never apply this stress cap to the application.

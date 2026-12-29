@@ -830,3 +830,20 @@ Three fresh 35-poll repeats with the same diagnostic APK and layout
 six plain candidate replays also stayed in game. Cannot reproduce
 on demand. If it recurs, capture guest process termination code
 and exception history around 17–19 s before attributing to rendering.
+
+### PISSUE-073 · Budget benchmark timed first-use translations · Medium · PASSED
+
+EXP-039 originally ran 64 iterations before measuring a 1,024-iteration
+sequence with a callback every 256 blocks. Expected zero new translations
+when warm. The unmodified S9 control compiled another 330 inline blocks
+and 323 then 7 in the calls case. Resumption enters additional addresses
+inside the original multiblock. See exp39/R52W709D4EJ/A-budget-0.txt.
+Rejected this pilot. Prime the full budget schedule three times and
+report each primer separately. All timed warm samples in run2-* had
+zero new translations and zero compile time across six pairs per device.
+
+### PISSUE-054 · EXP-039 coverage update
+
+A1 has nonoverlapping SurfaceFlinger history in the later segment.
+Keep the complete 5–9 and 6–9 s windows. Exclude 14–16 and 4–19 s
+from this run and require replacement coverage before comparison.

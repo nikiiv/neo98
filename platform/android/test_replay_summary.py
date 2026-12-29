@@ -4,7 +4,7 @@ import tempfile
 from pathlib import Path
 
 from combat_summary import texture_counts
-from replay_summary import first_gap_max, intervals, report
+from replay_summary import fex_cpu, first_gap_max, intervals, report
 
 
 class ReplayTest(unittest.TestCase):
@@ -24,6 +24,21 @@ class ReplayTest(unittest.TestCase):
         self.assertEqual(b[2]["repeats"], 2)
         self.assertEqual(b[3]["draw"], 100)
         self.assertFalse(c[3])
+
+    def test_worker_cpu_weighting(self):
+        log = """sample ms=1000
+fexpc dispatcher=1 ranges=2 lost=0
+dxpc cpu_ns=100000000 samples=10 jit_pc=4 blocks=50
+sample ms=1000
+fexpc dispatcher=2 ranges=2 lost=0
+dxpc cpu_ns=400000000 samples=20 jit_pc=1 blocks=60
+sample ms=1000"""
+        self.assertEqual(fex_cpu(log, 1, 3, 100), dict(samples=30, jit_hits=5, dispatcher_hits=3,
+                                                       worker_ms=5, jit_ms=.6, dispatcher_ms=.5))
+        for old, new in (("lost=0", "lost=2"), ("jit_pc=4", "jit_pc=10"),
+                         ("ranges=2", "ranges=0"), ("dxpc", "missing")):
+            with self.assertRaises(ValueError):
+                fex_cpu(log.replace(old, new, 1), 1, 3, 100)
 
     def test_pipeline_totals(self):
         with tempfile.TemporaryDirectory() as tmp:

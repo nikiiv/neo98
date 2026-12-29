@@ -391,3 +391,10 @@ rules. No new FPS measurement or performance claim. The installer
 and Java UI changed. See [integration checks](../execution/TRACKER.md#android-installer-and-performance-integration)
 for coverage and limits. Next verify the updated APK on the S9 before
 collecting new timing data.
+
+## PERF-036 · IN PROGRESS · Warm FEX execution
+
+Roadmap 4 on android-perf-fex-execution from 0295642. [EXP-039](experiments/EXP-039.md)
+uses private Explorer slot 2, light maps on and pipeline persistence off.
+Separate generated guest PCs and dispatcher PCs from JIT compilation and host work.
+Preserve scheduling precision and compare ordinary builds for FPS.

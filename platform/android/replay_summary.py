@@ -103,6 +103,39 @@ def first_gap_max(dumps, times, start, end):
     return max(b - a for a, b in zip(history, history[1:])) / 1e6
 
 
+def fex_cpu(log, start, end, frames):
+    """Weight each complete report by its own worker CPU clock delta."""
+    totals = Counter()
+    pc = dispatch = None
+    boundary = 0
+    for line in log.splitlines():
+        if "fexpc dispatcher=" in line:
+            if dispatch is not None:
+                raise ValueError("Duplicate dispatcher sample")
+            dispatch = re.search(r"dispatcher=(\d+) ranges=(\d+) lost=(\d+)$", line)
+        if "dxpc cpu_ns=" in line:
+            if pc is not None:
+                raise ValueError("Duplicate worker sample")
+            pc = re.search(r"cpu_ns=(\d+) samples=(\d+) jit_pc=(\d+) blocks=(\d+)$", line)
+        if "sample ms=" not in line:
+            continue
+        boundary += 1
+        if boundary > start:
+            if not pc or not dispatch:
+                raise ValueError("Incomplete FEX CPU report")
+            ns, count, jit, blocks = map(int, pc.groups())
+            hits, ranges, lost = map(int, dispatch.groups())
+            if lost or not min(ns, count, blocks, ranges) or hits + jit > count:
+                raise ValueError("Invalid FEX CPU samples")
+            totals.update(samples=count, jit_hits=jit, dispatcher_hits=hits,
+                          worker_ms=ns / 1e6, jit_ms=ns * jit / count / 1e6,
+                          dispatcher_ms=ns * hits / count / 1e6)
+        pc = dispatch = None
+        if boundary == end:
+            return {k: v / frames if k.endswith("_ms") else v for k, v in totals.items()}
+    raise ValueError("Short FEX CPU capture")
+
+
 def report(path, start, end, *, launch_mode=None, pipeline_cache=None):
     if not 1 <= start < end:
         raise ValueError("Skip at least one warmup interval")
@@ -152,6 +185,10 @@ def report(path, start, end, *, launch_mode=None, pipeline_cache=None):
         timers.update(b[3])
     if "fex" in result:
         result["fex"]["compile_ms_per_frame"] = result["fex"]["compile_ns"] / frames / 1e6
+    if "fexpc dispatcher=" in log:
+        if not frames or "fex" not in result or result["fex"]["clears"]:
+            raise ValueError("FEX CPU attribution requires stable code ranges")
+        result["fex_cpu"] = fex_cpu(log, start, end, frames)
     if timed:
         result["per_frame"].update({k: v / frames for k, v in work.items() if k != "draws"})
         result["ms"] = {k: v / frames / 1e6 for k, v in timers.items()}

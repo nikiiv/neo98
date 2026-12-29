@@ -18,6 +18,7 @@ struct Session
     void Report();
 };
 void Unload(unsigned base);
+void Dispatcher(uintptr_t begin, uintptr_t end);
 void Image(const char *name, unsigned base, unsigned size);
 using Word = unsigned (*)(unsigned);
 void Method(unsigned pc, unsigned sp, Word read);

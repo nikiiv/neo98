@@ -50,6 +50,8 @@ android {
                 externalNativeBuild.cmake.arguments "-DNEO98_STATE_OPT=" + project.property("stateOpt")
                 if (project.hasProperty("timings"))
                     externalNativeBuild.cmake.arguments "-DNEO98_TIMINGS=ON"
+                if (project.hasProperty("timings") && project.hasProperty("fexPc"))
+                    externalNativeBuild.cmake.arguments "-DNEO98_DX_PROBE=pc"
                 if (project.hasProperty("textureTrace"))
                     externalNativeBuild.cmake.arguments "-DNEO98_TEXTURE_TRACE=ON"
             }

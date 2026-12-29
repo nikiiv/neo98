@@ -1,6 +1,12 @@
 # S9 performance handoff
 
-## Current state · android-perf-intro
+## Current state · android-perf-fex-execution
+
+PERF-036 IN PROGRESS. See [EXP-039](experiments/EXP-039.md). The S9
+started with the EXP-038 plain APK and matching table. Use paired
+builds only. Leave slot 9 and the public installation untouched.
+
+## Previous state · android-perf-intro
 
 Step 3 landed at e46d75f. Local merge ac0dea6 adds origin/neo98-android
 3448341. See [PERF-035](TRACKER.md#perf-035--passed--installer-integration)

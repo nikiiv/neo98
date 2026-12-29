@@ -25,7 +25,8 @@ import java.util.ArrayList;
 
 final class MachinePanel extends Dialog {
     private static final int SILVER = 0xffc0c0c0, BLUE = 0xff000080;
-    private static final String[] TABS = {"Machine", "DOS", "Network", "View", "System", "Gamepad", "Save states"};
+    private static final int MACHINE = 0, GAMING = 1, NETWORK = 2, SYSTEM = 3, STATES = 4;
+    private static final String[] TABS = {"Machine", "Gaming", "Network", "System", "Save states"};
     final MachineActivity host;
     private final SharedPreferences settings;
     private final ArrayList<View> rows = new ArrayList<>();
@@ -118,7 +119,10 @@ final class MachinePanel extends Dialog {
         });
     }
 
-    private boolean cpuPage;
+    private static final String[] MACHINE_PAGES = {"Operations", "Input", "Drives", "View"};
+    private static final String[] GAMING_PAGES = {"Gamepad", "DOS"};
+    private static final String[] SYSTEM_PAGES = {"Video", "CPU"};
+    private int machinePage, gamingPage, systemPage;
     private final java.util.EnumMap<SystemOption, CheckBox> switches = new java.util.EnumMap<>(SystemOption.class);
     private TextView restart;
 
@@ -149,7 +153,7 @@ final class MachinePanel extends Dialog {
     }
 
     private void systemSettings() {
-        if (cpuPage) {
+        if (systemPage == 1) {
             heading("FEX translation");
             bootOptions(SystemOption.EXITS);
             note("Keep time-slice checks small by sharing exit code across blocks.");
@@ -196,7 +200,7 @@ final class MachinePanel extends Dialog {
         view.setHorizontallyScrolling(false);
         view.setAutoSizeTextTypeUniformWithConfiguration(9, 15, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
         view.setMinimumHeight(dp(40));
-        view.setPadding(0, 0, 0, 0);
+        view.setPadding(dp(4), 0, dp(4), 0);
         view.setOnClickListener(v -> { if (!busy) click.run(); });
         bevel(view, selected);
         line.addView(view, new LinearLayout.LayoutParams(0, -2, 1));
@@ -237,9 +241,23 @@ final class MachinePanel extends Dialog {
             resume.setOnClickListener(v -> finish("resume"));
             frame.addView(resume);
         } else {
-            tab = 0;
+            tab = MACHINE;
+            machinePage = 0;
             render();
         }
+    }
+
+    private void pages(String[] labels, int selected, java.util.function.IntConsumer choose) {
+        LinearLayout pages = box(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < labels.length; ++i) {
+            int index = i;
+            fixed(pages, labels[i], () -> { choose.accept(index); message = ""; render(); }, i == selected);
+            View page = pages.getChildAt(i);
+            page.setFocusable(true);
+            page.setOnFocusChangeListener((v, focused) -> bevel(v, focused || index == selected));
+            rows.add(page);
+        }
+        frame.addView(pages);
     }
 
     private void render() {
@@ -265,43 +283,39 @@ final class MachinePanel extends Dialog {
         tabs.setBaselineAligned(false);
         for (int i = 0; i < tabCount(); i++) {
             int index = i;
-            String text = i == 6 && host.getResources().getConfiguration().screenWidthDp < 510
-                    ? "States" : TABS[i];
-            fixed(tabs, text, () -> select(index), tab == index);
+            fixed(tabs, TABS[i], () -> select(index), tab == index);
         }
         frame.addView(tabs);
+        rows.clear();
+        switches.clear();
+        if (tab == MACHINE) pages(MACHINE_PAGES, machinePage, page -> machinePage = page);
+        if (tab == GAMING) pages(GAMING_PAGES, gamingPage, page -> gamingPage = page);
+        if (tab == SYSTEM) pages(SYSTEM_PAGES, systemPage, page -> systemPage = page);
         ScrollView scroll = new ScrollView(host);
         body = box(LinearLayout.VERTICAL);
         body.setPadding(dp(5), dp(5), dp(5), dp(5));
         scroll.addView(body);
         frame.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-        rows.clear();
-        switches.clear();
-        if (tab == 4) {
-            LinearLayout pages = box(LinearLayout.HORIZONTAL);
-            fixed(pages, "Video", () -> { cpuPage = false; render(); }, !cpuPage);
-            fixed(pages, "CPU", () -> { cpuPage = true; render(); }, cpuPage);
-            frame.addView(pages, frame.indexOfChild(scroll));
-            rows.add(pages.getChildAt(0));
-            rows.add(pages.getChildAt(1));
-        }
-        if (tab == 0) {
+        if (tab == MACHINE) {
             if (!message.isEmpty()) note(message);
-            machine();
-        } else if (tab == 2) {
+            if (machinePage == 0) operations();
+            else if (machinePage == 1) input();
+            else if (machinePage == 2) drives();
+            else heading("Coming soon");
+        } else if (tab == NETWORK) {
             network();
-        } else if (tab == 4) {
+        } else if (tab == SYSTEM) {
             systemSettings();
-        } else if (tab == 5) {
+        } else if (tab == GAMING && gamingPage == 0) {
             gamepad();
-        } else if (tab == 6) {
+        } else if (tab == STATES) {
             saveStates();
         } else {
             heading("Coming soon");
         }
         LinearLayout footer = box(LinearLayout.HORIZONTAL);
         footer.setGravity(Gravity.END);
-        if (tab == 4) {
+        if (tab == SYSTEM) {
             restart = label("Restart Windows to apply…", false);
             restart.setGravity(Gravity.CENTER);
             action(restart, () -> confirm(false));
@@ -322,7 +336,7 @@ final class MachinePanel extends Dialog {
 
     void deviceChanged() {
         if (testing) readout();
-        else if (isShowing() && body != null && tab == 5) render();
+        else if (isShowing() && body != null && tab == GAMING && gamingPage == 0) render();
     }
 
     private void slider(String name, int min, int max, int value, java.util.function.IntConsumer update) {
@@ -370,10 +384,11 @@ final class MachinePanel extends Dialog {
         });
         check("Show controller in Windows", pad.enabled).setOnCheckedChangeListener(
                 (v, on) -> pad.configure(on, s.flight, s.triggerButtons));
+        int modeRow = rows.size();
         button(s.flight ? "Flight Stick   →   Switch to Gamepad" : "Gamepad   →   Switch to Flight Stick", () -> {
             pad.configure(pad.enabled, !s.flight, s.triggerButtons);
             render();
-            rows.get(2).requestFocusFromTouch();
+            rows.get(modeRow).requestFocusFromTouch();
         });
         note(s.flight ? "Left stick rolls and pitches. Right stick steers the rudder and adjusts throttle."
                 : "Left stick controls X/Y. Right stick controls Z/R.");
@@ -428,7 +443,7 @@ final class MachinePanel extends Dialog {
     private TextView wirelessNote;
 
     void networkChanged() {
-        if (tab == 2 && isShowing() && wirelessNote != null)
+        if (tab == NETWORK && isShowing() && wirelessNote != null)
             wirelessNote.setText(host.wireless.summary());
     }
 
@@ -516,18 +531,25 @@ final class MachinePanel extends Dialog {
         note("Private session. Loading restarts Neo98 and restores the saved drives.");
     }
 
-    private void machine() {
+    private void operations() {
         button("Restart…", () -> confirm(false));
         button("Restart in safe mode…", () -> confirm(true));
         button("Write crash report", () -> request("report", "", false));
         button(paused ? "Resume" : "Pause", () -> finish(paused ? "resume" : "pause"));
         option("Pause when Neo98 loses focus", "focus", "auto", true);
+        heading("Power");
+        button("Shut down Windows…", () -> finish("shutdown"));
+    }
+
+    private void input() {
         option("Open menu with Ctrl+Alt+M", "shortcut", "shortcut", true);
-        heading("Input");
         button("Release mouse", () -> finish("release")).setEnabled(exclusive);
         if (!exclusive) rows.remove(rows.size() - 1);
         button("Send Ctrl+Alt+Delete", () -> finish("delete"));
         button("Send Alt+F4", () -> finish("closeApp"));
+    }
+
+    private void drives() {
         if (slotTimes != null) note("Media changes last for this session. Writes to external folders are permanent.");
         heading("CD-ROM E:");
         String disc = slotTimes == null ? settings.getString("disc", "") : sessionDisc;
@@ -542,8 +564,6 @@ final class MachinePanel extends Dialog {
                         drive + (readonly ? " · Read-only" : " · Read/write"));
         button(missingD ? "Locate folder…" : "Choose folder…", () -> browse(true));
         if (!drive.isEmpty()) button("Return to Internal D:", () -> request("drive", "", false));
-        heading("Power");
-        button("Shut down Windows…", () -> finish("shutdown"));
     }
 
     private void select(int index) {
@@ -557,7 +577,7 @@ final class MachinePanel extends Dialog {
 
     private void clearBody() {
         subpage = true;
-        if (tab == 4) restart.setVisibility(View.GONE);
+        if (tab == SYSTEM) restart.setVisibility(View.GONE);
         ScrollView scroll = (ScrollView)body.getParent();
         scroll.removeAllViews();
         body = box(LinearLayout.VERTICAL);
@@ -598,7 +618,7 @@ final class MachinePanel extends Dialog {
         }
         if (event.equals("adapter")) {
             adapter = text;
-            if (isShowing() && tab == 2 && body != null) render();
+            if (isShowing() && tab == NETWORK && body != null) render();
             return;
         }
         if (event.equals("open")) {
@@ -700,7 +720,7 @@ final class MachinePanel extends Dialog {
             int current = rows.indexOf(getWindow().getCurrentFocus());
             if (key == KeyEvent.KEYCODE_DPAD_UP || key == KeyEvent.KEYCODE_DPAD_DOWN) {
                 int next = current < 0 ? 0 : current + (key == KeyEvent.KEYCODE_DPAD_UP ? -1 : 1);
-                while (tab == 4 && !rows.get(Math.floorMod(next, rows.size())).isEnabled())
+                while (tab == SYSTEM && !rows.get(Math.floorMod(next, rows.size())).isEnabled())
                     next += key == KeyEvent.KEYCODE_DPAD_UP ? -1 : 1;
                 rows.get(Math.floorMod(next, rows.size())).requestFocusFromTouch();
             } else if (key == KeyEvent.KEYCODE_ENTER || key == KeyEvent.KEYCODE_DPAD_CENTER ||

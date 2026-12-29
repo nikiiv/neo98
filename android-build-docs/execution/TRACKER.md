@@ -1,5 +1,30 @@
 # Execution tracker
 
+## Synthetic Android menus · PASSED locally
+
+From 4190a4d, android-perf-system-settings. MachinePanel groups
+Operations, Input, Drives and View. Gaming opens on Gamepad with DOS
+alongside it. Save states remains a separate tab in lab builds.
+
+The [fixture](SMOKE.md#synthetic-menu-test) passed on the API 36 ARM64
+Pixel 6 emulator with and without synthetic slot metadata. Tested
+restart and safe mode confirmations, report, pause/resume, shutdown,
+mouse capture and release, shortcut, both key commands, mounted and
+empty D:/E: controls, keyboard and shoulder-button navigation, both
+controller profiles, Network, the View and DOS placeholders, all ten slots
+and all 18 System switches. Cross-page restart remained available.
+The test asserts command delivery and renders the real dialog without
+a Windows worker. Inspected Operations, Input, Drives, Gaming and System
+in build/android/panel-test/results. See A65–A67.
+
+Ordinary Debug, timed Profile, unsigned Release and the plain private
+APK passed installer checks. Layout classified 965 variables with zero
+missing rules. S9 app was idle. Installed the matching APK and layout,
+compared both on-device, and verified the previously recorded shared
+journal, hives, game INI, both Explorer snapshots, launch and cache
+digests. Left the app closed. No guest launch or gameplay test.
+GitHub Actions execution remains TODO until a push.
+
 ## S9 performance
 
 [PERF-038](../performance/experiments/EXP-041.md) · PASSED on the S9.

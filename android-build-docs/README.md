@@ -1,5 +1,11 @@
 # Neo98 on Android
 
+## Automated verification
+
+[Host CI tests](performance/experiments/EXP-042.md) and the
+[API 36 menu test](execution/SMOKE.md#synthetic-menu-test) use generated
+inputs. Device and game reports below are historical reference material.
+
 ## Performance on Android
 
 [Combat protocol, build audit and results](performance/README.md)
@@ -27,7 +33,7 @@ and the [socket and tray tests](execution/TRACKER.md#android-network-menu).
 ## Machine menu
 
 [Controls, keyboard and drives](../platform/android/README.md#machine-menu)
-cover this iteration. See [ADR 12](research/ADAPTERS.md#adr-12--android-machine-controls-and-guest-lifetime)
+are under Machine → Operations, Input, Drives and View. Gaming groups Gamepad and DOS. See [ADR 12](research/ADAPTERS.md#adr-12--android-machine-controls-and-guest-lifetime)
 and the [device runs](execution/TRACKER.md#android-machine-overlay).
 
 ## Verification order

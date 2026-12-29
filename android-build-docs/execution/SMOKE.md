@@ -104,3 +104,30 @@ outside Test input and confirm zero additional presses reach Windows when
 leaving the panel. Reopen a guest probe after each layout change. Verify
 six axes, zero POVs and the expected 14 or 16 buttons in DirectInput. Switch
 to Gamepad and verify a single POV again.
+
+## Synthetic menu test
+
+Use the API 36 emulator above or a disposable API 36 x86-64 AVD.
+The test APK has a separate package, org.neo98.android.paneltest, and
+no launcher entry or storage permissions. The test clears only its own
+preferences and sends commands to a test consumer. Never install an
+operating system or supply private inputs for this check.
+
+From the checkout root with JDK 17, Gradle 8.11.1, the [Android SDK
+packages](../../platform/android/README.md) and adb on PATH, run
+
+```sh
+export ANDROID_SERIAL=emulator-5580
+export GRADLE_USER_HOME="$PWD/build/android/gradle-home"
+gradle -p platform/android/panel-test --no-daemon --project-cache-dir "$PWD/build/android/panel-test/cache" assembleDebug
+bash platform/android/panel-test/run.sh
+```
+
+The runner requires PANEL PASS and Android instrumentation result -1
+(RESULT_OK). It saves panel.log and five dialog renders in
+build/android/panel-test/results. CI provisions the emulator separately
+in the android-panel job. The app uses the production Java sources,
+native Controls::Bind and JNI command queue. It replaces the Windows
+worker, so the results prove menu wiring through command delivery only.
+The [host suite](../performance/experiments/EXP-042.md) tests the native
+policies, FEX and offscreen Vulkan independently.

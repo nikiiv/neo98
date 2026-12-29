@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:allowBackup="false">
+        <activity android:name=".MachineActivity" android:exported="false">
+            <meta-data android:name="android.app.lib_name" android:value="panel"/>
+        </activity>
+    </application>
+    <instrumentation android:name="org.neo98.android.PanelTest" android:targetPackage="org.neo98.android.paneltest"/>
+</manifest>

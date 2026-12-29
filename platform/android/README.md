@@ -10,7 +10,7 @@ are for interactive use and diagnosis.
 
 The optional [machine state experiment](../../android-build-docs/performance/PROFILING.md#exp-024)
 requires a separate Debug build and private writable layers. Its
-**Save states** tab (**States** on narrow screens) has ten numbered
+**Save states** tab has ten numbered
 slots with local timestamps. Existing quick saves appear newest first.
 Use **Save N** in an empty row, or confirm replacement in an occupied
 row. **Load N** backs up the session and restarts into that snapshot.
@@ -18,7 +18,7 @@ Loading restores memory, private drives and registry, including game
 settings at capture time. Removing app data destroys private snapshots.
 Ordinary APKs use the standard installation and hide this tab.
 
-In the private build, **Machine** still mounts a folder on D: and an
+In the private build, **Machine → Drives** mounts a folder on D: and an
 image or folder on CD-ROM E:. External mounts last for the session.
 Writes to a read/write folder are real and cannot be undone by loading
 a snapshot. Use **Return to Internal D:** and **Eject CD-ROM** before
@@ -142,8 +142,16 @@ Touch Windows with **three fingers**. The menu opens when the third
 finger touches the screen. Lift at your own pace. Android Back and **Ctrl+Alt+M** also open
 the menu. Clear the shortcut checkbox to give that combination to Windows.
 Use the arrow keys to switch tabs or move between rows, Enter to activate,
-and Esc, Back or Close to dismiss. Scroll to reach the drives and power
-controls. DOS and View show **Coming soon**.
+and Esc, Back or Close to dismiss. The second row selects a page within
+the current tab. The menu opens on Machine → Operations.
+
+| Tab | Pages and controls |
+|---|---|
+| Machine | **Operations** has restart, safe mode, crash reports, pause, pause on focus loss and shutdown. **Input** has the shortcut, mouse release and guest key commands. **Drives** has CD-ROM E: and folder D:. **View** shows Coming soon. |
+| Gaming | **Gamepad** opens the controller settings. **DOS** shows Coming soon. |
+| Network | Internet, LAN and Wi-Fi |
+| System | **Video** and **CPU** |
+| Save states | Ten slots in the private save-state build only |
 
 Choose **System → Video → Use 1280 × 1024** for a larger Windows desktop. Close
 the menu to keep working and restart later, or select **Restart Windows to apply…**
@@ -242,6 +250,12 @@ javac -encoding UTF-8 -d "$work" platform/android/src/main/java/org/neo98/androi
 java -cp "$work" org.neo98.android.MacMachineTest "$work"
 ```
 
+### Synthetic menu test
+
+The [API 36 panel fixture](../../android-build-docs/execution/SMOKE.md#synthetic-menu-test)
+runs the actual Android menu and checks the native command queue in an
+isolated test package. The app requires no guest files or permissions.
+
 ### Developer tools
 
 The launcher keeps a small path file and startup selector in app storage.
@@ -286,7 +300,7 @@ private. Use `python3 -B platform/android/launch.py probes` to return to the nat
 ## Gamepad menu
 
 Pair the Xbox controller in Android. Press a button to choose the first
-controller, or open **Gamepad → Select controller…** to pick another one.
+controller, or open **Gaming → Gamepad → Select controller…** to pick another one.
 Neo98 remembers that device across reconnects. **Test input…** works before
 Windows sees a controller. Move each stick, press both triggers and check
 the D-pad and button indicators. B returns to settings. Testing uses a
@@ -299,7 +313,7 @@ and clears the hat. Pairing and reconnecting use Android's input system.
 Use **Start → Run → control.exe joy.cpl** in Windows to verify status OK.
 Click **Refresh** after switching profiles. Reopen games that enumerate
 controllers once at startup. The Windows Test page only drew X/Y in our
-Windows 98 installation. Use **Gamepad → Test input…** for all controls.
+Windows 98 installation. Use **Gaming → Gamepad → Test input…** for all controls.
 
 | Windows control | Gamepad | Flight Stick |
 | --- | --- | --- |

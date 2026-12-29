@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.22)
+project(PanelTest LANGUAGES CXX)
+add_library(panel SHARED panel.cpp)
+target_compile_features(panel PRIVATE cxx_std_20)
+target_link_libraries(panel PRIVATE android log)

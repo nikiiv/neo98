@@ -1,0 +1,32 @@
+plugins {
+    id 'com.android.application' version '8.10.1'
+}
+
+// No machine, installer, guest files or permissions. Exercise the real
+// NativeActivity and dialog with a test consumer for queued commands.
+layout.buildDirectory.set(file('../../../build/android/panel-test/app'))
+android {
+    namespace 'org.neo98.android'
+    compileSdk 36
+    buildToolsVersion '36.0.0'
+    ndkVersion '29.0.14206865'
+    buildFeatures { buildConfig true }
+    sourceSets.main.java {
+        srcDir '../src/main/java'
+        exclude '**/InstallService.java', '**/IsoInstaller.java', '**/Setup*.java', '**/MacMachine.java'
+    }
+    defaultConfig {
+        applicationId 'org.neo98.android.paneltest'
+        minSdk 36
+        targetSdk 36
+        buildConfigField 'String', 'MACHINE_FOLDER', '"PanelTest"'
+        ndk { abiFilters 'arm64-v8a', 'x86_64' }
+    }
+    externalNativeBuild {
+        cmake {
+            buildStagingDirectory file('../../../build/android/panel-test/native')
+            path 'CMakeLists.txt'
+            version '3.31.6'
+        }
+    }
+}

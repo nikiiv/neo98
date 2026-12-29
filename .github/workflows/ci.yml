@@ -22,6 +22,50 @@ jobs:
       - name: Test the checks
         run: python3 -m unittest tools/test_release_check.py tools/test_release_export.py
 
+  android-panel:
+    name: Android menus (API 36)
+    needs: release-check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      ANDROID_SERIAL: emulator-5554
+      IMAGE: system-images;android-36;default;x86_64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Build the isolated panel fixture
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" platform-tools emulator "$IMAGE" \
+            'platforms;android-36' 'build-tools;36.0.0' 'ndk;29.0.14206865' 'cmake;3.31.6'
+          gradle -p platform/android/panel-test --no-daemon --project-cache-dir "$PWD/build/android/panel-test/cache" assembleDebug
+      - name: Exercise panel controls and JNI command queue
+        timeout-minutes: 10
+        run: |
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n ci -k "$IMAGE" -d pixel_6
+          "$ANDROID_HOME/emulator/emulator" -avd ci -port 5554 -no-window -no-snapshot -no-audio -gpu software \
+            >build/android/panel-test/emulator.log 2>&1 &
+          trap 'adb emu kill || true' EXIT
+          adb wait-for-device
+          until adb shell getprop sys.boot_completed | grep -q '^1'; do sleep 2; done
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
+          bash platform/android/panel-test/run.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-panel-api36
+          path: |
+            build/android/panel-test/results
+            build/android/panel-test/emulator.log
+          retention-days: 14
+
   linux-x64:
     name: Build and test (Linux x64)
     needs: release-check

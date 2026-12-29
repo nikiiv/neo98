@@ -1,5 +1,14 @@
 # Android handoff
 
+## 2026-12-29 · Machine and Gaming pages
+
+The local android-perf-system-settings branch contains the [synthetic
+menu suite](../execution/SMOKE.md#synthetic-menu-test) on top of 4190a4d. S9 updated with
+build/android/perf/state25/exp43/B/cache.apk and matching cache.layout,
+app closed. Machine opens on Operations. Use Drives for D: and E:,
+Gaming → Gamepad for controller settings. Save states is independent.
+Use the synthetic checks for regression work. No game input required.
+
 ## 2026-12-29 · System settings on android-perf-system-settings
 
 Video is now under System alongside CPU. The private save-state build

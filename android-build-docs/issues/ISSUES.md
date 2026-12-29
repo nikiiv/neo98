@@ -747,3 +747,29 @@ destination on refusal and describes D relative to the machine. The new
 MacMachineTest refusal case passed. Compare drive.xml and drivefixed.xml
 in build/android/perf/merge3448341/. After an in-place APK update PID
 23429 showed the correct path before and after visiting Video.
+
+### A65 · Test project cannot resolve AAPT2 · Low · PASSED
+
+First standalone panel assembleDebug failed at processDebugResources
+instead of producing the fixture. The isolated settings file configured
+only plugin repositories. Added dependency repositories as in the main
+Android build. Rebuilt offline successfully. See
+build/android/synthetic/panel-repositories.log and panel.log.
+
+### A66 · Android instrumentation class not found · Medium · PASSED
+
+Installing the first panel APK and running am instrument with the full
+class name returned INSTRUMENTATION_FAILED. The manifest's relative
+class resolved under the paneltest application ID instead of the Java
+namespace, confirmed by pm list instrumentation. Use the fully qualified
+name. The [smoke command](../execution/SMOKE.md#synthetic-menu-test) passed repeatedly. Compare
+build/android/synthetic/instrument-missing.log and
+build/android/panel-test/results/panel.log.
+
+### A67 · Synthetic capture shows unchecked defaults · Low · PASSED
+
+Render the dialog immediately after switching to System. The image
+showed empty checkboxes for enabled choices during the initial drawable
+animation. The test now compares checkbox state to launch choices and
+finishes drawable transitions before capture. The repeated test passed
+and System.png showed the saved states. Production animations unchanged.

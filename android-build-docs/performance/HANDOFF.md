@@ -8,12 +8,10 @@ for recurring verification. CI needs no private replay or device.
 PERF-038 PASSED. Step 7 is on origin/android-perf-intro at 234b344.
 System settings and Machine power controls are on the local topic
 branch for review. [EXP-041](experiments/EXP-041.md) records all
-18 settings, restart, safe mode and shutdown. Paused S9 on System →
-Video in Explorer slot 2 with light maps on, 1280×1024, FPS on, cache
-persistence off, FEX 300 and shared exits. No changes pending. Use
-build/android/perf/state25/exp41/B/cache.apk with B/cache.layout.
-Rebuild FEX with patch 0020 when switching revisions. Keep using slot
-2 only and preserve both snapshots and the shared installation.
+18 settings, restart, safe mode and shutdown. After the [menu update](../execution/TRACKER.md#synthetic-android-menus--passed-locally)
+the S9 is idle with build/android/perf/state25/exp43/B/cache.apk and its
+matching B/cache.layout. Rebuild FEX with patch 0020 when switching
+revisions. Preserve the private snapshots and shared installation.
 Wait for review before merging or starting another optimization.
 
 ## Previous state · android-perf-vulkan-batching

@@ -63,6 +63,14 @@ public final class MacMachineTest {
         check(old.mkdir());
         MacMachine.internalDrive(old);
         check(new File(old, "D").isDirectory());
+        File isolated = new File(folder, "Neo98-ISO-Test");
+        check(isolated.mkdir());
+        try {
+            MacMachine.install(zip("", null, ""), isolated, (done, total) -> {});
+            throw new AssertionError("Replaced isolated destination");
+        } catch (IOException expected) {
+            check(expected.getMessage().contains(isolated.getName()));
+        }
         File archive = zip("My Mac/", null, "");
         // A converted FAT image and the ZIP route share publication. Corruption
         // between a successful import and the following cold start must be detected.

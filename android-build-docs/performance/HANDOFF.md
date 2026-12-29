@@ -1,6 +1,19 @@
 # S9 performance handoff
 
-## Current state · android-perf-vulkan-readback
+## Current state · android-perf-intro
+
+Step 3 landed at e46d75f. Local merge ac0dea6 adds origin/neo98-android
+3448341. See [PERF-035](TRACKER.md#perf-035--passed--installer-integration)
+and [installer checks](../execution/TRACKER.md#android-installer-and-performance-integration).
+The S9 was untouched during integration. The process details below are
+historical. Check live device state before any new run.
+
+The new pair is build/android/perf/merge3448341/final/state/cache.apk
+and cache.layout. The packaged runtime and layout matched step 3 exactly.
+Recheck the layout on any rebuild. Use only Explorer slot 2 with light maps
+on. No new S9 timing data. Stop before step 4.
+
+## Previous state · android-perf-vulkan-readback
 
 Stop after step 3 for review. Local d5f7f32 on f46087d, see
 [EXP-038](experiments/EXP-038.md). Installed plain S9 APK and layout

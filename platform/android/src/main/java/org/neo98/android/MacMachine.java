@@ -27,7 +27,7 @@ final class MacMachine {
     static void internalDrive(File home) throws IOException {
         File drive = new File(home, "D");
         if (!drive.isDirectory() && !drive.mkdir() && !drive.isDirectory())
-            throw new IOException("Cannot open Internal D. Check Documents/Neo98/D and storage access.");
+            throw new IOException("Cannot open Internal D. Check the machine's D folder and storage access.");
     }
 
     static void validate(File home) throws IOException {
@@ -225,7 +225,7 @@ final class MacMachine {
     }
 
     private static void publish(File home, Source source) throws IOException {
-        if (home.exists()) throw new IOException("Documents/Neo98 already exists. Move it aside before importing.");
+        if (home.exists()) throw new IOException(home.getName() + " already exists. Move it aside before importing.");
         File parent = home.getParentFile();
         directory(parent);
         requireSpace(parent, 1);

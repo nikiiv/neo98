@@ -1,5 +1,12 @@
 # Android handoff
 
+## 2026-12-29 · Installer merged into android-perf-intro
+
+Merge ac0dea6 includes the Android ISO setup from 3448341. The standalone
+API 36 probe and isolated machine labels are fixed. See [integration
+checks](../execution/TRACKER.md#android-installer-and-performance-integration)
+for the emulator results and exclusions. The S9 was left untouched.
+
 ## Combat profiling
 
 See [active handoff](../performance/HANDOFF.md) before using the S9.

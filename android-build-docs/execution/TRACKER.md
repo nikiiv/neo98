@@ -1148,3 +1148,33 @@ Flight Stick choice remained enabled. PID 7958 cold started with DirectInput
 4500, down-left gave 22500 and release 65535. See hat-pad-back.png and
 7958.log. The dedicated emulator is idle. Restored its original launcher,
 removed the disposable fixture and cleared only the test pad preferences.
+
+## Android installer and performance integration
+
+2026-12-29 · **PASSED** for the checks below. Merge ac0dea6 joins
+e46d75f and origin/neo98-android 3448341. The only conflict was the
+handoff. Preserve both the setup instructions and performance evidence.
+Local captures are under build/android/perf/merge3448341/.
+
+- **PASSED** · Debug, isolated Debug, Profile, unsigned Release and the
+  performance state build passed installer/check_apk.py including all
+  73 native aliases. See final/ and [PERF-035](../performance/TRACKER.md#perf-035--passed--installer-integration).
+- **PASSED** · Android discovery 32, installer preview 1, ISO 37, time
+  zone 5, setup failure 6, release checks 9, boot 4. MacMachineTest
+  validation, extraction, rollback and overwrite refusal passed. Setup
+  preview and monitor scripts passed including headless QEMU capture.
+- **DEFERRED** · Two boot tests skipped. NASM was unavailable for asset
+  reproduction and NEO98_BOOT_TEST_ISO was unset for real-media boots.
+- **PASSED** · API 36 ARM64 emulator-5580. Probe fix 9bfff56 verified
+  two independent floppy → CD → IDE runs with COM1 times of 203/101
+  and 206/102 ms. Packaged libvm.so matched regular Debug. The isolated
+  installer displayed the ISO confirmation and target directory
+  (isoReview.xml). No license accepted or full ISO install performed.
+- **PASSED** · Imported Download/Neo98.zip to Documents/Neo98-ISO-Test,
+  reached Explorer and shut down with code 0. Updated the isolated APK
+  in place and reopened the same desktop through FEX. Confirmed Internal
+  D, empty E, resolution, FPS and Vulkan cache controls. Second shutdown
+  returned code 0. See zipdesktop.png, relaunch.png, drivefixed.xml,
+  video.xml and exit2.log. Removed both temporary apps and disposable
+  installation. Original C.registry, SYSTEM.DAT and USER.DAT hashes
+  matched before and after. See [A63 and A64](../issues/ISSUES.md).

@@ -487,7 +487,7 @@ final class MachinePanel extends Dialog {
         String drive = slotTimes == null ? settings.getString("drive", "") : sessionDrive;
         boolean readonly = slotTimes == null ? settings.getBoolean("readonly", false) : sessionReadonly;
         note(missingD ? "Using Internal D: · Unavailable folder " + drive :
-                drive.isEmpty() ? "Internal D: · Documents/Neo98/D" :
+                drive.isEmpty() ? "Internal D: · Documents/" + BuildConfig.MACHINE_FOLDER + "/D" :
                         drive + (readonly ? " · Read-only" : " · Read/write"));
         button(missingD ? "Locate folder…" : "Choose folder…", () -> browse(true));
         if (!drive.isEmpty()) button("Return to Internal D:", () -> request("drive", "", false));

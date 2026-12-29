@@ -730,3 +730,17 @@ API surface rejects both old calls at build time. Read the small files as
 UTF-8 with readAllBytes. On emulator-5580 PIDs 23027 and 23078 both passed
 floppy, CD and IDE readback. See boot-api36.log, fixed1.log and fixed2.log
 under build/android/perf/merge3448341/.
+
+### A64 · Isolated installer points users to the regular machine · Medium · PASSED
+
+Import a Mac ZIP in the isolated test build and open Machine → Drive D.
+Expected Documents/Neo98-ISO-Test/D. The menu showed Documents/Neo98/D
+even though machine.path selected the isolated directory. Hardcoded paths
+in the menu and import errors could direct troubleshooting to the wrong
+installation. No incorrect mount was observed.
+
+MachinePanel uses the configured folder. MacMachine names the actual
+destination on refusal and describes D relative to the machine. The new
+MacMachineTest refusal case passed. Compare drive.xml and drivefixed.xml
+in build/android/perf/merge3448341/. After an in-place APK update PID
+23429 showed the correct path before and after visiting Video.

@@ -378,3 +378,16 @@ Six ordinary runs per arm 52.27 → 52.53 guest/s. Layer low 40 →
 37.14. Small rate improvement and mixed pacing. Keep the CPU saving.
 No 60 FPS claim. Vulkan and pixel checks passed on S9 and emulator.
 See PISSUE-069 and PISSUE-071. Stop after step 3 for review.
+
+## PERF-035 · PASSED · Installer integration
+
+Merge ac0dea6 brought the ISO installer into e46d75f. Check whether
+packaging or the A63/A64 corrections changed the measured runtime.
+Compare final/state/cache.apk under build/android/perf/merge3448341/
+against build/android/perf/state25/exp38/final/cache.apk. Packaged
+libneo98.so, unstripped library and cache.layout each matched their
+step 3 counterpart byte for byte. There were zero unresolved layout
+rules. No new FPS measurement or performance claim. The installer
+and Java UI changed. See [integration checks](../execution/TRACKER.md#android-installer-and-performance-integration)
+for coverage and limits. Next verify the updated APK on the S9 before
+collecting new timing data.

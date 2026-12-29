@@ -26,3 +26,34 @@ build/android/app/outputs/native-debug-symbols/profile/native-debug-symbols.zip.
 Use assembleProfile for sampling and add -Ptimings to opt into CPU counters
 and Vulkan timestamp queries. assembleRelease keeps its normal unsigned,
 non-debuggable package. Neither build adds a signing secret.
+
+## Files outside source control
+
+Use the Gradle invocation in platform/android/README.md. Substitute the task:
+
+| Task | Output | Use |
+| --- | --- | --- |
+| assembleDebug | app/outputs/apk/debug | baseline or debugger |
+| assembleProfile | app/outputs/apk/profile | locally signed with symbols sidecar |
+| assembleProfile -Ptimings | same | timed only, separate CMake cache key |
+| assembleRelease | app/outputs/apk/release | unsigned production-oriented artifact |
+
+Copy the profile artifact before building its timed twin. The local SHA-256
+inventory under build/android/perf is
+
+- baseline.apk `14794b107d1e0d4c9fbd47e167acebe398390eb7d0a4ae725d8b219a8870f647`
+- control.apk `575cae8f1a4ea4be2d95d25c25b82bcc88b00188b9aabb457587cf6395742728`
+- timed.apk `0ae0cce4e0cad4b78eeedfabe3517884814a595397445554a93164c369a78d0c`
+- native-symbols.zip `652c1f285383d2f5409cd288f8c56d74f0f230fa10a3d986d019e47f0dc1255f`
+- baseline.so `e56c0c9b953c3e8916f094be9a1e4b73903b8531454e3a63a7236139cd2351d7`
+- control.so `66fdacfc719ea75f12d95cb51f100dac38c4061690b02c71721ff7c8547462a7`
+- timed.so `3e16526b28e7a4c394db6b67b6d066891235584fb2e5bb88ed08e4a5d303da2d`
+
+## EXP-002 · control
+
+In the repo's isolated Gradle home the uninstrumented profile had 254
+C++ commands with frame pointers. The single assembler and 113 DOSBox
+records have their own settings. The timed build adds only the counters
+macro on the matching graph. The original release log initially failed
+with an uncached lint artifact. Retry succeeded without skipping lint.
+No newer NDK required to compare. Release signing stays a separate step.

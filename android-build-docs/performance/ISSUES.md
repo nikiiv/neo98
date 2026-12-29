@@ -40,3 +40,19 @@ Starting the first native test binary on the AVD failed to load
 libc++_shared.so. The APK runtime is statically linked. Use the same
 NDK driver with -static-libstdc++ on the probe. Three 24-case runs on
 each target completed with Vulkan and real synchronous readback (EXP-003).
+
+## PISSUE-006 · Medium · IN PROGRESS
+
+Repeat a timed flight on this One UI tablet and run simpleperf stat -p PID
+with cpu-clock. Kernel samples were denied, suggested cpu-clock:u failed
+with unsupported modifier. Need on-CPU time by code path. Use application
+timers and /proc per-thread ticks pending a separate userspace sampling
+test. See research/PIPELINE.md. Avoid tracing an entire control window.
+
+## PISSUE-007 · High · IN PROGRESS
+
+Run the offscreen 16-bit fixture at 1280×1024, 820 small quads, group four.
+Expected room in 16.67 ms, observed 16.13 ms before guest logic. Timed Vulkan
+attributes several ms to conversion. Suspect table lookups at every pixel
+and near-peak memory traffic. Verify with a lossless conversion A/B and
+the real app. Do not remove synchronization.

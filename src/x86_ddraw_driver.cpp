@@ -8,6 +8,9 @@
 // That driver puts DirectDraw on its emulation path, the HEL, which is exactly
 // the path NEO98 wants: the pixels are ours, the acceleration is nobody's.
 //
+#ifdef NEO98_TIMINGS
+#include "../platform/android/performance.h"
+#endif
 #include "win98_ddraw_driver.h"
 #include "win98_ddhal.h"
 #include "x86_app.h"
@@ -182,6 +185,10 @@ void Application::PaceFrame()
         // stands between two instructions, with nothing of this call left on
         // the host stack, which is where a machine can be saved. A program spends most of its time in
         // this very wait.
+#ifdef NEO98_TIMINGS
+        // Requested time, not measured sleep. Other guest threads can run meanwhile.
+        AndroidProfile::pacing.Record((dci_frame_time + period - now) * 1000);
+#endif
         threads[current_thread].sleep_after_call = dci_frame_time + period;
         dci_frame_time += period;
     }

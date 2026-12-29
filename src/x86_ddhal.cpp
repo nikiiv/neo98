@@ -25,6 +25,9 @@
 // transform-and-lighting device: D3DIM transforms, lights and clips, and the
 // vertices arrive in screen space.
 // The numbers and their sources are in src/win98_ddhal.h.
+#ifdef NEO98_TIMINGS
+#include "../platform/android/performance.h"
+#endif
 #include "win98_ddhal.h"
 #include "direct3d_state.h"
 #include "win98_ddraw_driver.h"
@@ -969,6 +972,9 @@ void Application::HalReleaseAll()
 // surface: the rasterizer's picture goes into them first.
 void Application::HalSync(const unsigned char *bits, bool will_write)
 {
+#ifdef NEO98_TIMINGS
+    ++AndroidProfile::syncs;
+#endif
     if (!gpu_backend || !bits) return;
     Gpu::Surface view;
     view.bits = const_cast<unsigned char *>(bits);
@@ -2235,6 +2241,10 @@ unsigned Application::HalCreateSurface(unsigned data)
 
 unsigned Application::HalFlip(unsigned data)
 {
+#ifdef NEO98_TIMINGS
+    ++AndroidProfile::flips;
+    AndroidProfile::Scope timingFlip(AndroidProfile::flip);
+#endif
     const unsigned target = Read32(data + H::Data::FlipTarget);
     Gpu::Surface view;
     if (!HalSurfaceView(target, view))
@@ -2279,6 +2289,9 @@ unsigned Application::HalFlip(unsigned data)
 // about to write, and that is what paces the frames below.
 unsigned Application::HalLock(unsigned data)
 {
+#ifdef NEO98_TIMINGS
+    ++AndroidProfile::locks;
+#endif
     namespace D = H::Data;
     const unsigned lcl = Read32(data + D::Surface);
     Gpu::Surface view;
@@ -3463,6 +3476,9 @@ void Application::HalStateSet(HalContext &c, unsigned operation, unsigned handle
 // own memory; both are copied out of the guest once per call.
 unsigned Application::HalDrawPrimitives2(unsigned data)
 {
+#ifdef NEO98_TIMINGS
+    AndroidProfile::Scope timingDp2(AndroidProfile::dp2);
+#endif
     namespace D = H::Data;
     auto *context = HalContextOf(Read32(data + D::DP2Context));
     if (!context)

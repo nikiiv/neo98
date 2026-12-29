@@ -64,3 +64,18 @@ target_compile_definitions(renderer PRIVATE NEO98_VULKAN_SHADERS_HEADER="${shade
 target_include_directories(renderer PRIVATE "${shaderc}/include")
 target_link_libraries(renderer PUBLIC "${shaderc}/libs/c++_static/arm64-v8a/libshaderc.a" vulkan)
 target_link_libraries(neo98 PRIVATE renderer)
+
+option(NEO98_PROFILE "Build a symbolized Android runtime for sampling" OFF)
+if(NEO98_PROFILE)
+    foreach(part neo98 runtime fex renderer)
+        target_compile_definitions(${part} PRIVATE NDEBUG)
+        target_compile_options(${part} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:-fno-omit-frame-pointer;-mno-omit-leaf-frame-pointer>")
+    endforeach()
+endif()
+
+option(NEO98_TIMINGS "Collect per-stage Android timing counters" OFF)
+if(NEO98_PROFILE AND NEO98_TIMINGS)
+    foreach(part runtime fex renderer)
+        target_compile_definitions(${part} PRIVATE NEO98_TIMINGS)
+    endforeach()
+endif()

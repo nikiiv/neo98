@@ -9,6 +9,9 @@
 // pages, so a host page carries the rights all of its four guest pages share
 // and the signal handler carries out the accesses the guest page allows but
 // the host page refuses (see the memory section).
+#ifdef NEO98_TIMINGS
+#include "../platform/android/performance.h"
+#endif
 #include "../src/x86_cpu.h"
 #include "../src/x86_state.h"
 
@@ -1948,7 +1951,17 @@ class FexCpu final : public Cpu
             cpu_frame->SynchronousFaultData.FaultToTopAndGeneratedException = 0;
             fault_error = CpuError::Ok;
             cpu_frame->InSyscallInfo = 0;
+#ifdef NEO98_TIMINGS
+            const auto compileAt = NEO98FexStats.CompileNs;
+            const auto translatedAt = AndroidProfile::Clock::now();
+#endif
             ctx->ExecuteThread(thread);
+#ifdef NEO98_TIMINGS
+            AndroidProfile::translated.Record((AndroidProfile::Clock::now() - translatedAt).count());
+            if (NEO98FexStats.CompileNs > compileAt)
+                AndroidProfile::compile.Record(NEO98FexStats.CompileNs - compileAt);
+            ++AndroidProfile::api_exits;
+#endif
             if (StatsOn()) {
                 ++jit_exits;
                 PrintStats();

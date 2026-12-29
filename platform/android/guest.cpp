@@ -8,6 +8,9 @@
 #include "../../tools/guest_screen_scale.h"
 #include "../../tools/host_vulkan.h"
 #include "../../src/gpu_backend.h"
+#ifdef NEO98_TIMINGS
+#include "performance.h"
+#endif
 #include "audio.h"
 #include "frame_overlay.h"
 #include "desktop_scale.h"
@@ -54,8 +57,16 @@ bool Paint(ANativeWindow *window, const unsigned char *bits, int width, int heig
            bool desktop, const std::optional<AndroidFrames::Rates> &rates)
 {
     ANativeWindow_Buffer out{};
+#ifdef NEO98_TIMINGS
+    AndroidProfile::Scope timingPaint(AndroidProfile::paint);
+    const auto lockStart = AndroidProfile::Clock::now();
+#endif
     if (!bits || width < 1 || height < 1 || ANativeWindow_lock(window, &out, nullptr))
         return false;
+#ifdef NEO98_TIMINGS
+    AndroidProfile::lock.Record((AndroidProfile::Clock::now() - lockStart).count());
+    const auto scaleStart = AndroidProfile::Clock::now();
+#endif
     View view(out.width, out.height, width, height);
     auto pixels = static_cast<uint32_t *>(out.bits);
     for (int y = 0; y < out.height; ++y)
@@ -74,6 +85,10 @@ bool Paint(ANativeWindow *window, const unsigned char *bits, int width, int heig
     if (rates)
         AndroidFrames::Draw(static_cast<uint32_t *>(out.bits), out.stride, view.x, view.y,
                             view.width, view.height, *rates);
+#ifdef NEO98_TIMINGS
+    AndroidProfile::scale.Record((AndroidProfile::Clock::now() - scaleStart).count());
+    AndroidProfile::Scope timingPost(AndroidProfile::post);
+#endif
     return ANativeWindow_unlockAndPost(window) == 0;
 }
 
@@ -100,6 +115,11 @@ class Presenter
         if (!bits || width <= 0 || height <= 0) return;
         {
             std::lock_guard lock(mutex);
+#ifdef NEO98_TIMINGS
+            if (w) ++AndroidProfile::replaced;
+            next_present = latest;
+            AndroidProfile::Scope timingPublish(AndroidProfile::publish);
+#endif
             pending.assign(bits, bits + size_t(width) * height * 4);
             pending_rates = rates;
             pending_desktop = desktop;
@@ -109,6 +129,9 @@ class Presenter
         ready.notify_one();
     }
 
+#ifdef NEO98_TIMINGS
+    unsigned latest = 0; // guest worker
+#endif
     std::atomic<unsigned> displayed{0};
     std::atomic<bool> retry{false};
 
@@ -122,12 +145,23 @@ class Presenter
             ready.wait(lock, [&] { return closing || w; });
             if (closing) return;
             int width = w, height = h;
+#ifdef NEO98_TIMINGS
+            unsigned sequence = next_present;
+#endif
             auto rates = pending_rates;
             bool desktop = pending_desktop;
             image.swap(pending);
             w = 0;
             lock.unlock();
-            if (Paint(window, image.data(), width, height, desktop, rates)) ++displayed;
+            if (Paint(window, image.data(), width, height, desktop, rates))
+            {
+#ifdef NEO98_TIMINGS
+                if (sequence == last_present) ++AndroidProfile::repeats;
+                else ++AndroidProfile::distinct_posts;
+                last_present = sequence;
+#endif
+                ++displayed;
+            }
             else retry = true;
         }
     }
@@ -137,6 +171,9 @@ class Presenter
     std::condition_variable ready;
     bool closing = false;
     int w = 0, h = 0;
+#ifdef NEO98_TIMINGS
+    unsigned next_present = 0, last_present = 0;
+#endif
     bool pending_desktop = false;
     std::vector<unsigned char> pending;
     std::optional<AndroidFrames::Rates> pending_rates;
@@ -1003,6 +1040,10 @@ struct Guest
             const unsigned posted = frames;
             frames = 0;
             if (!measure) return;
+#ifdef NEO98_TIMINGS
+            AndroidProfile::Report();
+            __android_log_print(ANDROID_LOG_INFO, "Neo98", "cpu calls=%u", app.ApiCalls());
+#endif
             audio.Report();
             unsigned boxes = 0;
             const unsigned queued = HostDosVm::AudioQueued(&boxes);
@@ -1082,6 +1123,9 @@ struct Guest
                     while (accepts && queue && AInputQueue_getEvent(queue, &event) >= 0)
                     {
                         if (AInputQueue_preDispatchEvent(queue, event)) continue;
+#ifdef NEO98_TIMINGS
+                        AndroidProfile::Scope timingInput(AndroidProfile::input);
+#endif
                         bool handled = Input(app, event, width, height);
                         AInputQueue_finishEvent(queue, event, handled);
                         if (controls.menu) { active = false; break; }
@@ -1099,13 +1143,22 @@ struct Guest
                             HostDevices::current->Status(status);
                             HostDevices::CaptureInput(status);
                         }
+#ifdef NEO98_TIMINGS
+                        const auto renderStart = AndroidProfile::Clock::now();
+#endif
                         bool dirty = User::Render();
+#ifdef NEO98_TIMINGS
+                        AndroidProfile::render.Record((AndroidProfile::Clock::now() - renderStart).count());
+#endif
                         User::PixelsSize(width, height);
                         frames += presenter->displayed.exchange(0);
                         if (dirty || redraw || first_sample || presenter->retry.exchange(false) || serial != User::FrameSerial())
                         {
                             serial = User::FrameSerial();
                             const bool desktop_mode = !User::ScreenModeActive() && !User::ExclusiveMode();
+#ifdef NEO98_TIMINGS
+                            presenter->latest = app.HalPresents();
+#endif
                             presenter->Publish(User::Pixels(), width, height, desktop_mode, rates);
                             redraw = first_sample = false;
                         }
@@ -1147,7 +1200,13 @@ struct Guest
                         }
                     }
                 }
+#ifdef NEO98_TIMINGS
+                const auto pumpStart = AndroidProfile::Clock::now();
+#endif
                 app.Pump(8);
+#ifdef NEO98_TIMINGS
+                AndroidProfile::pump.Record((AndroidProfile::Clock::now() - pumpStart).count());
+#endif
                 // DeviceIoControl can run on a translated Windows thread.
                 // Only enter the Java VM once back on the Android host stack.
                 if (auto request = wireless.requested.exchange(0); request && controls.wifi)

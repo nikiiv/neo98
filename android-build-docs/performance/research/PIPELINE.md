@@ -39,7 +39,7 @@ boundary.
 ## On-device evidence collection
 
 S9 shell exposes Perfetto linux.perf and
-android.surfaceflinger.frametimeline. The query did not list gpu.renderstages
+android.surfaceflinger.frametimeline.renderstages
 or gpu.counters. ADB --latency archives layer evidence with a physical
 8.33 ms update period during active input. Reserve heavier tracers for
 diagnostic rounds. Stage wall times overlap with framework calls and each

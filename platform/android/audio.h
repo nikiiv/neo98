@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
+#ifdef NEO98_TIMINGS
+#include "performance.h"
+#endif
 #include "../../src/sound.h"
 #include <aaudio/AAudio.h>
 #include <android/log.h>
@@ -57,6 +60,9 @@ class AndroidAudio
 
     static aaudio_data_callback_result_t Render(AAudioStream *, void *opaque, void *samples, int32_t count)
     {
+#ifdef NEO98_TIMINGS
+        AndroidProfile::Scope timingAudio(AndroidProfile::audio);
+#endif
         auto &self = *static_cast<AndroidAudio *>(opaque);
         std::lock_guard lock(self.mutex);
         Sound::Shared().Render(static_cast<short *>(samples), unsigned(count));

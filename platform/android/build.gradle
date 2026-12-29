@@ -18,6 +18,19 @@ android {
         }
     }
 
+    buildTypes {
+        profile {
+            initWith release
+            // Local signing and run-as for the profiling tools on a retail device.
+            signingConfig signingConfigs.debug
+            debuggable true
+            jniDebuggable false
+            ndk.debugSymbolLevel 'FULL'
+            externalNativeBuild.cmake.arguments '-DNEO98_PROFILE=ON',
+                    "-DNEO98_TIMINGS=" + (project.hasProperty('timings') ? "ON" : "OFF")
+        }
+    }
+
     externalNativeBuild {
         cmake {
             buildStagingDirectory file("../../build/android/native")

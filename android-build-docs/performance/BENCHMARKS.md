@@ -11,3 +11,17 @@
 Private APK and captures in build/android/perf. Examine the dispatch count
 before comparing two averages. 1280 paints with 562 versus 816 calls differ
 by more than 4 guest FPS within the same APK.
+
+Control windows by screen mode, no heavy instrumentation inside these builds.
+Each range uses three samples. See the [complete flight tables](reports/COMBAT.md).
+Even at 800×600, 60 posts/s sometimes coincide with 25 ms intervals.
+
+| Mode | Guest frames/s | Layer events/s | Layer p95, ms | Status |
+| --- | --- | --- | --- | --- |
+| 640×480 | 60 | 60 | 16.67–25 | PASSED capture |
+| 800×600 | 60 | 59.97–60 | 16.67–25 | PASSED capture |
+| 1024×768 | 59.51–59.64 | 58.98–59.33 | 25 | PASSED capture |
+| 1280×1024 | 47.06–51.54 | 47.96–51.54 | 25 | FAILED target |
+
+Keep repeated content and frames not reaching the device visible in the
+accounting. A layer mean of 60 does not pass the unique-frame test.

@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+#ifdef NEO98_TIMINGS
+#include "../platform/android/performance.h"
+#endif
 #include "host_vulkan.h"
 #include "../src/render_profile.h"
 #include "host_surface_pixels.h"
@@ -72,6 +75,14 @@ class Vulkan final : public Gpu::Backend
     VkCommandPool pool = VK_NULL_HANDLE;
     VkCommandBuffer command = VK_NULL_HANDLE;
     VkFence fence = VK_NULL_HANDLE;
+#ifdef NEO98_TIMINGS
+    VkQueryPool stamps = VK_NULL_HANDLE;
+    AndroidProfile::Clock::time_point vertexStart{};
+    unsigned stamp_bits = 0;
+    VkPipeline prior_pipeline = VK_NULL_HANDLE;
+    VkDescriptorSet prior_descriptor = VK_NULL_HANDLE;
+    const unsigned char *prior_texture = nullptr;
+#endif
     VkShaderModule clip_vertex = VK_NULL_HANDLE;
     VkShaderModule vertex = VK_NULL_HANDLE, fragment = VK_NULL_HANDLE;
     VkShaderModule glide_vertex = VK_NULL_HANDLE, glide_fragment = VK_NULL_HANDLE;
@@ -316,8 +327,21 @@ class Vulkan final : public Gpu::Backend
         Submit();
         if (!pending)
             return !failed;
+#ifdef NEO98_TIMINGS
+        AndroidProfile::Scope timingWait(AndroidProfile::wait);
+#endif
         if (!Good(vkWaitForFences(device, 1, &fence, VK_TRUE, UINT64_MAX), "fence wait"))
             return false;
+#ifdef NEO98_TIMINGS
+        // Read after the existing submission fence. Never wait for a query.
+        uint64_t ticks[2];
+        if (stamps && vkGetQueryPoolResults(device, stamps, 0, 2, sizeof ticks, ticks,
+                                            sizeof(uint64_t), VK_QUERY_RESULT_64_BIT) == VK_SUCCESS)
+        {
+            uint64_t mask = UINT64_MAX >> (64 - stamp_bits);
+            AndroidProfile::device.Record(uint64_t(double((ticks[1] - ticks[0]) & mask) * properties.limits.timestampPeriod));
+        }
+#endif
         pending = false;
         return true;
     }
@@ -334,6 +358,9 @@ class Vulkan final : public Gpu::Backend
     }
     void KeepFull()
     {
+#ifdef NEO98_TIMINGS
+        AndroidProfile::Scope timingRetain(AndroidProfile::retain);
+#endif
         FullPicture *to = &full_pictures[0];
         for (auto &f : full_pictures)
         {
@@ -377,6 +404,9 @@ class Vulkan final : public Gpu::Backend
     }
     void DownloadColor()
     {
+#ifdef NEO98_TIMINGS
+        AndroidProfile::Scope timingDownload(AndroidProfile::download);
+#endif
         RenderProfile::Scope profile(RenderProfile::GpuReadback);
         Submit(true);
         if (!dirty || !target.bits || !Wait())
@@ -388,6 +418,9 @@ class Vulkan final : public Gpu::Backend
             if (!FinishCommand() || !Wait()) return;
             staging_current = true;
         }
+#ifdef NEO98_TIMINGS
+        AndroidProfile::Scope timingConvert(AndroidProfile::convert);
+#endif
         unsigned stride = (target.bit_count + 7) / 8;
         const auto *input = static_cast<unsigned char *>(pixels.mapped);
         if (Dithers(target, dither))
@@ -597,6 +630,9 @@ class Vulkan final : public Gpu::Backend
         render.renderPass = pass;
         render.framebuffer = framebuffer;
         render.renderArea.extent = {unsigned(width), unsigned(height)};
+#ifdef NEO98_TIMINGS
+        ++AndroidProfile::passes;
+#endif
         vkCmdBeginRenderPass(command, &render, VK_SUBPASS_CONTENTS_INLINE);
     }
     bool StartCommand()
@@ -606,7 +642,19 @@ class Vulkan final : public Gpu::Backend
             return false;
         VkCommandBufferBeginInfo info{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
         info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-        return Good(vkBeginCommandBuffer(command, &info), "command begin");
+        if (!Good(vkBeginCommandBuffer(command, &info), "command begin"))
+            return false;
+#ifdef NEO98_TIMINGS
+        prior_pipeline = VK_NULL_HANDLE;
+        prior_descriptor = VK_NULL_HANDLE;
+        prior_texture = nullptr;
+        if (stamps)
+        {
+            vkCmdResetQueryPool(command, stamps, 0, 2);
+            vkCmdWriteTimestamp(command, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, stamps, 0);
+        }
+#endif
+        return true;
     }
     static VkCompareOp Compare(unsigned op)
     {
@@ -851,6 +899,9 @@ class Vulkan final : public Gpu::Backend
         if (!Good(vkCreateGraphicsPipelines(device, pipeline_cache, 1, &info, nullptr, &result), "pipeline"))
             return VK_NULL_HANDLE;
         pipelines.emplace(key, result);
+#ifdef NEO98_TIMINGS
+        ++AndroidProfile::pipelines;
+#endif
         ++pipeline_count;
         return result;
     }
@@ -1000,11 +1051,17 @@ class Vulkan final : public Gpu::Backend
         RenderPass();
         entry->surface = given;
         entry->current = true;
+#ifdef NEO98_TIMINGS
+        ++AndroidProfile::uploads;
+#endif
         ++texture_uploads;
         return entry;
     }
     VkDescriptorSet BindTextures(const Gpu::State &state, const GlideUniforms *glide = nullptr)
     {
+#ifdef NEO98_TIMINGS
+        AndroidProfile::Scope timingBindings(AndroidProfile::bindings);
+#endif
         RenderProfile::Scope profile(RenderProfile::GpuBindings);
         static unsigned white = 0xffffffff;
         Gpu::Surface blank;
@@ -1184,6 +1241,9 @@ class Vulkan final : public Gpu::Backend
             }
         }
         descriptor_sets.emplace(std::move(key), set);
+#ifdef NEO98_TIMINGS
+        ++AndroidProfile::descriptors;
+#endif
         ++descriptor_count;
         return set;
     }
@@ -1243,6 +1303,9 @@ class Vulkan final : public Gpu::Backend
                     vkDestroyShaderModule(device, p.second.first, nullptr);
             if (pipeline_cache)
                 vkDestroyPipelineCache(device, pipeline_cache, nullptr);
+#ifdef NEO98_TIMINGS
+            if (stamps) vkDestroyQueryPool(device, stamps, nullptr);
+#endif
             if (fence)
                 vkDestroyFence(device, fence, nullptr);
             if (pool)
@@ -1335,6 +1398,9 @@ class Vulkan final : public Gpu::Backend
                 {
                     physical = candidate;
                     family = i;
+#ifdef NEO98_TIMINGS
+                    stamp_bits = families[i].timestampValidBits;
+#endif
                     features.shaderClipDistance = VK_TRUE;
                     features.fillModeNonSolid = f.fillModeNonSolid;
                     features.largePoints = f.largePoints;
@@ -1373,6 +1439,13 @@ class Vulkan final : public Gpu::Backend
             return false;
         vkGetDeviceQueue(device, family, 0, &queue);
         vkGetPhysicalDeviceProperties(physical, &properties);
+#ifdef NEO98_TIMINGS
+        VkQueryPoolCreateInfo query{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
+        query.queryType = VK_QUERY_TYPE_TIMESTAMP;
+        query.queryCount = 2;
+        if (stamp_bits && vkCreateQueryPool(device, &query, nullptr, &stamps) != VK_SUCCESS)
+            stamps = VK_NULL_HANDLE;
+#endif
         snprintf(name, sizeof name, "Vulkan: %s", properties.deviceName);
         VkCommandPoolCreateInfo pi{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
         pi.queueFamilyIndex = family;
@@ -1703,7 +1776,32 @@ class Vulkan final : public Gpu::Backend
     }
     void Draw(const Gpu::Draw &draw, const Gpu::State &state) override
     {
+#ifdef NEO98_TIMINGS
+        AndroidProfile::Scope timingDraw(AndroidProfile::draw);
+#endif
         RenderProfile::Scope profile(RenderProfile::GpuDraw);
+#ifdef NEO98_TIMINGS
+        vertexStart = AndroidProfile::Clock::now();
+        ++AndroidProfile::accepted;
+        unsigned elements = draw.indices ? draw.index_count : draw.primitive_count;
+        unsigned prims = !draw.indices ? elements : draw.primitive == Gpu::TriangleList ? elements / 3 :
+                         draw.primitive == Gpu::LineList ? elements / 2 :
+                         draw.primitive == Gpu::PointList ? elements :
+                         elements - std::min(elements, draw.primitive == Gpu::LineStrip ? 1u : 2u);
+        AndroidProfile::primitives += prims;
+        if (prims <= 2) ++AndroidProfile::small;
+        if (draw.indices) ++AndroidProfile::indexed;
+        if (state.render[27]) ++AndroidProfile::blend;
+        if (state.render[7]) ++AndroidProfile::depth;
+        if ((draw.fvf & 14) == 4) ++AndroidProfile::transformed;
+        if (textured[0])
+        {
+            ++AndroidProfile::textured;
+            if (prior_texture != bound[0].bits) ++AndroidProfile::texture_changes;
+            prior_texture = bound[0].bits;
+        }
+        else prior_texture = nullptr;
+#endif
         auto f = Gpu::VertexLayout::Of(draw.fvf);
         const bool programmable_vertex = state.vertex_shader.tokens != nullptr;
         if (!active || failed || !draw.vertices ||
@@ -1962,6 +2060,9 @@ class Vulkan final : public Gpu::Backend
             indexed = false;
             if (converted.empty()) return;
         }
+#ifdef NEO98_TIMINGS
+        AndroidProfile::vertices.Record((AndroidProfile::Clock::now() - vertexStart).count());
+#endif
         VkPipeline pipeline = Pipeline(topology, state, glide, packed != nullptr);
         if (!pipeline)
             return;
@@ -1991,6 +2092,12 @@ class Vulkan final : public Gpu::Backend
             index_buffer = indices->buffer;
         }
         VkDeviceSize offset = 0;
+#ifdef NEO98_TIMINGS
+        if (prior_pipeline != pipeline) ++AndroidProfile::pipeline_changes;
+        if (prior_descriptor != set) ++AndroidProfile::descriptor_changes;
+        prior_pipeline = pipeline;
+        prior_descriptor = set;
+#endif
         vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
         vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &set, 0, nullptr);
         vkCmdBindVertexBuffers(command, 0, 1, &vertex_buffer, &offset);
@@ -2085,6 +2192,13 @@ class Vulkan final : public Gpu::Backend
     }
     bool FinishCommand(VkSemaphore available = VK_NULL_HANDLE, VkSemaphore finished = VK_NULL_HANDLE)
     {
+#ifdef NEO98_TIMINGS
+        AndroidProfile::Scope timingSubmit(AndroidProfile::submit);
+#endif
+#ifdef NEO98_TIMINGS
+        if (stamps)
+            vkCmdWriteTimestamp(command, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, stamps, 1);
+#endif
         if (!Good(vkEndCommandBuffer(command), "command end"))
             return false;
         VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};

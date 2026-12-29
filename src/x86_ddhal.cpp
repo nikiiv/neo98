@@ -25,6 +25,9 @@
 // transform-and-lighting device: D3DIM transforms, lights and clips, and the
 // vertices arrive in screen space.
 // The numbers and their sources are in src/win98_ddhal.h.
+#ifdef NEO98_DX_PROBE
+#include "../platform/android/dx_probe.h"
+#endif
 #ifdef NEO98_TIMINGS
 #include "../platform/android/performance.h"
 #endif
@@ -3301,6 +3304,9 @@ static bool Grow(unsigned char *&buffer, unsigned &capacity, unsigned bytes)
         if (next > ~0u / 2) return false;
         next *= 2;
     }
+#ifdef NEO98_DX_PROBE
+    ++DxProbe::packet.growth;
+#endif
     auto *p = static_cast<unsigned char *>(realloc(buffer, next));
     if (!p) return false;
     buffer = p;
@@ -3550,6 +3556,12 @@ unsigned Application::HalDrawPrimitives2(unsigned data)
     if (command_length > ~0u - 4 || !virtual_memory.Access(command_base, command_length, false) ||
         !Grow(h.commands, h.command_capacity, command_length + 4) || !Read(command_base, h.commands, command_length))
         return fail(0, "DDHAL DrawPrimitives2 command buffer unreadable");
+#ifdef NEO98_DX_PROBE
+    auto &profile = DxProbe::packet;
+    ++profile.packets;
+    profile.command_bytes += command_length;
+    profile.user += !!(flags & D::DP2UserMemVertices);
+#endif
     // State-only flushes do not define vertex data (D3DIM leaves ddrval in
     // the size union). The driver contract requires a vertex buffer only
     // when a primitive actually refers to it.
@@ -3564,6 +3576,11 @@ unsigned Application::HalDrawPrimitives2(unsigned data)
         if (!virtual_memory.Access(vertex_base, bytes, false) ||
             !Grow(h.vertices, h.vertex_capacity, bytes + 64) || !Read(vertex_base, h.vertices, bytes))
             return false;
+#ifdef NEO98_DX_PROBE
+        ++profile.copies;
+        profile.vertex_bytes += bytes;
+        profile.prefix_bytes += uint64_t(vertex_count) * stride;
+#endif
         vertex_count = needed;
         vertices_loaded = true;
         return true;
@@ -3785,6 +3802,11 @@ unsigned Application::HalDrawPrimitives2(unsigned data)
     while (at + 4 <= command_length)
     {
         const unsigned op = cmd[at], count = word(at + 2), start = at;
+#ifdef NEO98_DX_PROBE
+        ++profile.commands;
+        if (op == H::DP2::SetTransform) profile.transforms += count;
+        if (op == H::DP2::SetLight) profile.lights += count;
+#endif
         at += 4;
         if (log && trace_calls)
         {
@@ -3935,6 +3957,12 @@ unsigned Application::HalDrawPrimitives2(unsigned data)
             if (at + count * 8 > command_length) return fail(start, "DDHAL DP2 truncated render states");
             for (unsigned i = 0; i < count; ++i)
             {
+#ifdef NEO98_DX_PROBE
+                ++profile.states;
+                unsigned id = dword(at + i * 8);
+                if (id < sizeof(c.state.render) / sizeof(c.state.render[0]) &&
+                    c.state.render[id] == dword(at + i * 8 + 4)) ++profile.redundant_states;
+#endif
                 HalSetRenderState(c, dword(at + i * 8), dword(at + i * 8 + 4), rstates);
                 if (log && trace_calls)
                 {
@@ -3949,6 +3977,13 @@ unsigned Application::HalDrawPrimitives2(unsigned data)
             if (at + count * 8 > command_length) return fail(start, "DDHAL DP2 truncated stage states");
             for (unsigned i = 0; i < count; ++i)
             {
+#ifdef NEO98_DX_PROBE
+                ++profile.stages;
+                unsigned stage = word(at + i * 8), id = word(at + i * 8 + 2);
+                if (stage < sizeof(c.state.stage) / sizeof(c.state.stage[0]) &&
+                    id < sizeof(c.state.stage[0]) / sizeof(c.state.stage[0][0]) &&
+                    c.state.stage[stage][id] == dword(at + i * 8 + 4)) ++profile.redundant_stages;
+#endif
                 HalSetStageState(c, word(at + i * 8), word(at + i * 8 + 2), dword(at + i * 8 + 4));
                 if (log && trace_calls)
                 {

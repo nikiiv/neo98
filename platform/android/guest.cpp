@@ -11,6 +11,10 @@
 #ifdef NEO98_TIMINGS
 #include "performance.h"
 #endif
+#ifdef NEO98_DX_PROBE
+#include "dx_probe.h"
+unsigned long long GuestCacheClears();
+#endif
 #include "audio.h"
 #include "frame_overlay.h"
 #include "desktop_scale.h"
@@ -924,6 +928,9 @@ struct Guest
 
     void Run()
     {
+#ifdef NEO98_DX_PROBE
+        DxProbe::Session probe(measure);
+#endif
         std::string drive = machine + "/C";
         char binary[] = "android", option[] = "--drive-c";
         std::string internal = machine + "/D", mapping = "D=" + internal;
@@ -1041,6 +1048,10 @@ struct Guest
             frames = 0;
             if (!measure) return;
 #ifdef NEO98_TIMINGS
+#ifdef NEO98_DX_PROBE
+            probe.Report();
+            __android_log_print(ANDROID_LOG_INFO, "Neo98", "dxcache clears=%llu", GuestCacheClears());
+#endif
             AndroidProfile::Report();
             __android_log_print(ANDROID_LOG_INFO, "Neo98", "cpu calls=%u", app.ApiCalls());
 #endif

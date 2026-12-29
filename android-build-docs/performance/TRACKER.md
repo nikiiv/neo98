@@ -150,3 +150,8 @@ skip the reload. Verify presentation and later combat before release.
 
 Reverted FEX scheduling experiment. [Evidence](experiments/EXP-013.md).
 Next investigate PISSUE-018 and exclusive execution costs.
+
+## PERF-010 · IN PROGRESS · [Native DirectX](native-directx/README.md)
+
+EXP-014 starts from d367c4a after EXP-012 and the EXP-013 revert. Attribute
+guest CPU separately from nested host work before designing a bridge.

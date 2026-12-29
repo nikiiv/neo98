@@ -106,6 +106,13 @@ void ProbeCpu()
     __android_log_print(passed ? ANDROID_LOG_INFO : ANDROID_LOG_ERROR, "Neo98",
                         "FEX probe %s open=%u", passed ? "PASS" : "FAIL", error);
 }
+#ifdef NEO98_DX_PROBE
+unsigned long long GuestCacheClears()
+{
+    return NEO98FexStats.Clears;
+}
+#endif
+
 unsigned long long GuestTranslations()
 {
     return NEO98FexStats.Compiles;

@@ -79,3 +79,22 @@ if(NEO98_PROFILE AND NEO98_TIMINGS)
         target_compile_definitions(${part} PRIVATE NEO98_TIMINGS)
     endforeach()
 endif()
+
+# One replacement object precedes the static archive in diagnostic builds.
+# Leave the pinned FEX tree and all ordinary builds untouched.
+if(NEO98_PROFILE AND NEO98_TIMINGS AND NEO98_DX_PROBE)
+    if(NOT NEO98_DX_PROBE MATCHES "^(pc|com)$")
+        message(FATAL_ERROR "Select dxProbe=pc or dxProbe=com")
+    endif()
+    set(probe "${CMAKE_CURRENT_BINARY_DIR}/dx_${NEO98_DX_PROBE}.o")
+    add_custom_command(OUTPUT "${probe}"
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_LIST_DIR}/dx_probe.py"
+                "${CMAKE_MAKE_PROGRAM}" "${probe}" "${NEO98_DX_PROBE}"
+        DEPENDS dx_probe.py "${root}/build/android/fex/arm64-v8a/FEXCore/Source/libFEXCore.a"
+        VERBATIM)
+    target_sources(neo98 PRIVATE "${probe}")
+    target_sources(runtime PRIVATE dx_probe.cpp)
+    foreach(part runtime fex)
+        target_compile_definitions(${part} PRIVATE NEO98_DX_PROBE)
+    endforeach()
+endif()

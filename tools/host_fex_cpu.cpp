@@ -12,6 +12,9 @@
 #ifdef NEO98_TIMINGS
 #include "../platform/android/performance.h"
 #endif
+#ifdef NEO98_DX_PROBE
+#include "../platform/android/dx_probe.h"
+#endif
 #include "../src/x86_cpu.h"
 #include "../src/x86_state.h"
 
@@ -3062,6 +3065,22 @@ class FexCpu final : public Cpu
         return true;
     }
 };
+
+#ifdef NEO98_DX_PROBE
+// Observe only ordinary, readable RAM. A probe must never trigger device
+// reads, map a page, or change guest error state.
+extern "C" void NeoMethod(uint64_t pc)
+{
+    if (!running) return;
+    unsigned sp = running->State().gregs[FEXCore::X86State::REG_RSP];
+    DxProbe::Method(unsigned(pc), sp, [](unsigned p) {
+        unsigned word = 0;
+        if ((p & 4095) <= 4092 && running->read_ok[p >> GuestPageBits])
+            memcpy(&word, running->direct + p, sizeof word);
+        return word;
+    });
+}
+#endif
 
 void SignalHandler(int signal, siginfo_t *info, void *context)
 {

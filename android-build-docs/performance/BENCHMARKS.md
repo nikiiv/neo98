@@ -82,3 +82,9 @@ stability. Use the first 47 s for future intro comparisons.
 A separate final guard verification (V12g) measured 58.30 FPS with
 26.88 low and 58.35 guest/s. Do not mix in timed D12b and DV12g, which
 saw 46.24→52.64 changed DirectDraw serials posted/s. See PISSUE-018.
+
+## EXP-014 · [DirectX attribution](native-directx/BENCHMARKS.md)
+
+Parent d367c4a. PC14a/b/c, 47 s intro median 58.51 layer/s, 28.47 low,
+58.02 guest/s. DDRAW and D3DIM700 together ~0.265 ms/frame on CPU.
+Measurements only. No optimization or unique-display claim.

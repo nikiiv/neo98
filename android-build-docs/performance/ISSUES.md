@@ -170,3 +170,40 @@ app.Pump(8). USER also updates its serial for scanout and non-Flip writes.
 Possible phase drift or additional publication between flips. A repeated
 guest serial can include other pixel changes. Never filter all same-serial
 updates. Vulkan-only DV12g also saw 0.916 changed serials and 0.096 repeats per guest frame. Align guest flip, publication and actual presentation before attributing these stalls.
+
+## PISSUE-019 · PASSED · High · DX attribution
+
+On d367c4a run stage_summary.py --intro on DV12g. The translated timer
+surrounds ExecuteThread including nested callbacks, other Runs and waits.
+A sum of these durations overstates replaceable guest CPU. Require sampled
+executing JIT PCs and a separate control before assessing runtime changes.
+[Investigation](native-directx/PROFILING.md). Resolved for the selected
+single-process protocol. Three PC runs separated executed translations
+from host time. Median DDRAW and D3DIM700 CPU 0.265 ms/frame.
+
+## PISSUE-020 · IN PROGRESS · Medium · Repeated vertex copies
+
+Run dx_summary.py on PC14a. At 536 draws/frame the HAL reads 10.28 MB
+of vertices, 10.23 MB already copied in that packet. HalDrawPrimitives2
+grows the scratch buffer and rereads from vertex zero for each new high
+index. Expect bounded work proportional to the vertices needed. Test a
+selective change against equivalent geometry, access failures, reordered
+and indexed draws. Do not relax guest memory checks.
+
+## PISSUE-021 · PASSED · High · Missing device methods
+
+In COM14a, require that vtables reside in a DX PE. QueryInterface and
+CreateDevice were seen but device draw counts were empty despite Vulkan
+traffic. COM14b verifies an IUnknown entry pointing into DX for heap
+vtables, plus actual method target. Found 551.37 API draws/frame. Verified
+the classifier on DEMO3D HAL and T&L (native-directx/PROFILING.md).
+Log only recognized full GUIDs since slot 4 can also be a callback.
+
+## PISSUE-022 · PASSED · Low · Profile activity launch
+
+Launching a Profile build via the debug-only launch.py produced an
+Android permission error instead of starting DEMO3D on emulator-5580.
+Only Debug exports MachineActivity. For Profile keep the selector and
+start the exported SetupActivity, as on SM-X910. Both emulator scenes
+ran, exited normally and the original package and selector were restored.
+No change to the export policy.

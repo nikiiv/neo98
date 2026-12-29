@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+#ifdef NEO98_DX_PROBE
+#include "../platform/android/dx_probe.h"
+#endif
 #include "win98_serialui_pages.h"
 #include "dll_routes.h"
 // New NEO98 module graph, file loading and DLL lifecycle. Export search and
@@ -781,6 +784,9 @@ bool Application::InitializeModule(unsigned index)
         last_error = 1114;
         return false;
     }
+#ifdef NEO98_DX_PROBE
+    if (m.pe) DxProbe::Image(Leaf(m.path), m.handle, m.pe->SizeOfImage());
+#endif
     m.initializing = true;
     for (unsigned i = 1; i < module_watermark; ++i)
         if (m.dependencies.Has(i) && !InitializeModule(i))
@@ -865,6 +871,9 @@ void Application::DeleteModule(unsigned index)
     for (auto &resource : resource_handles)
         if (resource.id && resource.module == index) resource = {};
     ReleaseModuleHeader(index);
+#ifdef NEO98_DX_PROBE
+    if (m.pe) DxProbe::Unload(m.handle);
+#endif
     if (m.kind == 3)
     {
         if (cpu && m.pe)

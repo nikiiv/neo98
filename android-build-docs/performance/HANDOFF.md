@@ -48,3 +48,9 @@ its installed digest, the desktop selector, unchanged 1280×1024 INI and
 stable controls and registry hashes across replacement. The candidate
 remains local, with normal game writes preserved on the tablet. Do not
 assume the user is still on the same APK next session.
+
+## PERF-010 · [Native DirectX](native-directx/HANDOFF.md)
+
+EXP-014 measured about 0.265 ms/frame of executing Microsoft graphics
+translations in the S9 intro. No runtime replacement. Investigating
+PISSUE-020 in the shared HAL as EXP-015.

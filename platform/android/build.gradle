@@ -27,7 +27,8 @@ android {
             jniDebuggable false
             ndk.debugSymbolLevel 'FULL'
             externalNativeBuild.cmake.arguments '-DNEO98_PROFILE=ON',
-                    "-DNEO98_TIMINGS=" + (project.hasProperty('timings') ? "ON" : "OFF")
+                    "-DNEO98_TIMINGS=" + (project.hasProperty('timings') ? "ON" : "OFF"),
+                    "-DNEO98_DX_PROBE=" + (project.findProperty("dxProbe") ?: "OFF")
         }
     }
 

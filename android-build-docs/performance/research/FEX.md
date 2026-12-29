@@ -27,3 +27,12 @@ Track independently from warm block lookup. Begin with the library and
 the application adapter boundary. Require separate cold-start, first-use
 and warm-window measurements before enabling an offline compilation flow.
 The synthetic host renderer never executes FEX.
+
+Feature detection uses getauxval AT_HWCAP and AT_HWCAP2 on Android. CRC,
+atomics, RCpc, AES and additional ARM flags are selected individually.
+TSO switches are disabled by the adapter's fiber scheduling model.
+Reread the reduced x87 precision policy before comparing workloads.
+B1280 samples show roughly 2–9 new blocks/s during the interval and a
+higher cold burst (see device log). T1280-A measured a 0.130 ms compile
+delta per frame. Compile time alone cannot supply the entire shortfall.
+Compare block lookup and execution costs separately.

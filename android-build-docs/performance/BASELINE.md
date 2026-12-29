@@ -15,3 +15,12 @@ APK SHA-256 `14794b107d1e0d4c9fbd47e167acebe398390eb7d0a4ae725d8b219a8870f647`.
 The saved FPS setting wins over an empty overlay line. Preserve it for comparisons.
 Do not mix the retained debug backend with renderer changes until a matched
 control exists. P0 measurements are the baseline for subsequent variants.
+
+## Matrix
+
+See [B series](reports/COMBAT.md). Every resolution has three accepted
+windows. Keep over-budget intervals in the distributions. All windows ended
+with Android thermal status 0. No continuous-thermal assertion follows.
+Startup and restart signatures vary. A common selector, DPI and preserved
+journal are used. Proprietary input stays device-side. C1280-A onward is
+the optimized profile control with frame pointers retained and no timers.

@@ -30,6 +30,27 @@ int main()
         line[4 * i + 1] = 0;
     }
 
+    // Point sampling must preserve the exact guest pixel and stride for
+    // both upscaling and downscaling, including opaque alpha on a guest XRGB.
+    for (int w : {1, 7, 32, 57, 128, 113, 2310, 2464})
+    {
+        constexpr int source_width = 137, source_height = 13, height = 37;
+        std::vector<unsigned char> bgra(source_width * source_height * 4 + 1);
+        for (size_t i = 0; i < bgra.size(); ++i)
+            bgra[i] = static_cast<unsigned char>(i * 193u ^ (i >> 7));
+        const int pitch = w + 11;
+        std::vector<uint32_t> actual(height * pitch, 0x1234), expected(actual);
+        auto src = bgra.data() + 1;
+        for (int y = 0; y < height; ++y)
+            for (int x = 0; x < w; ++x)
+            {
+                auto p = src + 4 * (y * source_height / height * source_width + x * source_width / w);
+                expected[y * pitch + x] = AndroidFrames::Pixel(p);
+            }
+        Scale(actual.data(), pitch, w, height, src, source_width, source_height, false);
+        assert(actual == expected);
+    }
+
     // Integer zoom, fullscreen games and smaller windows keep point samples.
     uint32_t zoom[16];
     Scale(zoom, 4, 4, 4, tile, 2, 2, true);

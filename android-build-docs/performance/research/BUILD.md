@@ -57,3 +57,19 @@ records have their own settings. The timed build adds only the counters
 macro on the matching graph. The original release log initially failed
 with an uncached lint artifact. Retry succeeded without skipping lint.
 No newer NDK required to compare. Release signing stays a separate step.
+
+Debug baseA, sampling nativeA and opt-in timedA on the tablet with the same
+driver. See [table](../reports/RENDERER.md). Three fresh processes per build.
+At 1280×1024, 820 Vulkan draws of two triangles with group four, the control
+profile moved from 16.97 to 16.87 ms and p95 from 18.18 to 18.82 ms. The
+instrumentation variant hit 16.29 ms. Case-to-case drift was larger than the
+0.55% apparent improvement. Keep it as a profiling target. Binaries must be
+compared from a single AGP configuration directory. Check the ELF Build IDs.
+A stale shell selection produced convertA (controls again, all identical
+symbols). This explains why versioned paths matter.
+
+The source-attribution Profile APK built offline with -Ptimings. Its packaged
+library contained writable_reads. The following plain assembleDebug passed
+and its packaged library omitted this string. The normal Android benchmark
+executable linked without AndroidProfile::Report on the plain graph.
+Keep the APK and NDK library Build IDs paired even when stripping symbols.

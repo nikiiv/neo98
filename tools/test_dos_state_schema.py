@@ -13,8 +13,11 @@ from unittest.mock import patch
 import build_dosbox_pure as core
 
 # The identity covers the compiler flags, and those differ per platform
-# (-fPIC on Linux). Each value changes only on a reviewed archive change.
+# (-fPIC on Linux). Each value changes only on a reviewed archive change:
+# REVIEWED is the key the states carry, SOURCES the one of the sources, which
+# also changes when the states stay readable (core.COMPATIBLE_KEYS).
 REVIEWED = {'darwin': '7730e2d0f87a', 'linux': 'fbe7d185adee'}[sys.platform]
+SOURCES = {'darwin': 'c7445d6a1617', 'linux': 'e52aa02f2b6d'}[sys.platform]
 
 
 class ArchiveIdentity(unittest.TestCase):
@@ -30,6 +33,18 @@ class ArchiveIdentity(unittest.TestCase):
             helper.write_text(core.EXTRA['neo98_adc.inc'].read_text() + '\nstatic unsigned probe;\n')
             with patch.dict(core.EXTRA, {'neo98_adc.inc': helper}):
                 self.assertNotEqual(core.state_identity(), REVIEWED)
+
+    def test_the_reviewed_sources_keep_the_key_of_the_states(self):
+        self.assertEqual(core.archive_identity(), SOURCES)
+        self.assertEqual(core.COMPATIBLE_KEYS[SOURCES], REVIEWED)
+
+    def test_any_other_change_of_the_files_or_the_dpmi_host_changes_the_key(self):
+        for name in ('neo98_files.inc', 'neo98_dpmi.inc'):
+            with self.subTest(name), tempfile.TemporaryDirectory() as folder:
+                helper = Path(folder) / name
+                helper.write_text(core.EXTRA[name].read_text() + '\nstatic unsigned probe;\n')
+                with patch.dict(core.EXTRA, {name: helper}):
+                    self.assertNotEqual(core.state_identity(), REVIEWED)
 
     def test_a_native_field_in_the_bios_patch_changes_the_key(self):
         original = core.PATCHES['src/ints/bios.cpp']

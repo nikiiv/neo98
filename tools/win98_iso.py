@@ -26,8 +26,9 @@ EXTRACT_TIMEOUT = 30
 # What a copy into the temporary directory leaves free there.
 MIN_FREE_SPACE = 64 << 20
 MANIFEST = Path(__file__).with_name('win98_isos.json')
-# Setup's name in the WIN98 folder: the Spanish CD translates it.
-SETUP_PROGRAMS = {'EN': 'SETUP.EXE', 'DE': 'SETUP.EXE', 'ES': 'INSTALAR.EXE'}
+# Recognizing the installer lets us read SETUPPP.INF and report an
+# unsupported language (e.g. Norwegian). Only a content profile can match it.
+SETUP_PROGRAMS = {'EN': 'SETUP.EXE', 'DE': 'SETUP.EXE', 'ES': 'INSTALAR.EXE', 'NO': 'INSTALL.EXE'}
 SAFE_NAME = re.compile(r'[A-Z0-9_][A-Z0-9_.-]{0,126}\Z')
 
 
@@ -53,6 +54,10 @@ def _both(data, offset, width):
     if a != b:
         _fail('Invalid ISO9660 byte-order fields')
     return a
+
+
+def _normal_file(files, name):
+    return name in files and not (files[name][2] & 2) and files[name][1] > 0
 
 
 def setup_files(iso: Path) -> dict:
@@ -140,9 +145,14 @@ def setup_files(iso: Path) -> dict:
         if 'WIN98' not in entries:
             _fail('ISO has no WIN98 setup directory')
         files = directory(entries['WIN98'])
-        for name in (next((n for n in SETUP_PROGRAMS.values() if n in files), 'SETUP.EXE'), 'SMARTDRV.EXE'):
-            if name not in files or files[name][2] & 2 or not files[name][1]:
-                _fail(f'WIN98 is missing a normal file {name}')
+        # An unrelated empty entry must not hide a usable localized installer.
+        # content_record checks the exact name once it knows the language.
+        programs = [name for name in SETUP_PROGRAMS.values() if name in files]
+        if not any(_normal_file(files, name) for name in programs):
+            name = programs[0] if programs else 'SETUP.EXE'
+            _fail(f'WIN98 is missing a normal file {name}')
+        if not _normal_file(files, 'SMARTDRV.EXE'):
+            _fail('WIN98 is missing a normal file SMARTDRV.EXE')
         return files
 
 
@@ -471,10 +481,13 @@ def content_record(iso: Path, *, digest=None) -> dict:
     version, language, product_type = _metadata(metadata['SETUPPP.INF'])
     languages = sorted({p['language'] for p in profiles})
     if language not in languages:
+        if language == 'NO':
+            _fail('Norwegian Windows 98 installation media is not supported yet (SETUPPP.INF language NO). '
+                  'Supported languages: ' + ', '.join(languages))
         _fail(f'Unsupported SETUPPP.INF language {language!r}; expected ' + ' or '.join(languages))
     # setup_files took the name of any language.
     program = SETUP_PROGRAMS[language]
-    if program not in files or files[program][2] & 2 or not files[program][1]:
+    if not _normal_file(files, program):
         _fail(f'WIN98 is missing a normal file {program}')
     candidates = [p for p in profiles if p['os_version'] == version and p['language'] == language]
     if not candidates:

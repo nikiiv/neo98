@@ -85,11 +85,11 @@ Setup works the same way as on the Mac: choose your CD image, type in your produ
 
 **Your files.** Drive C: is an ordinary folder on your Mac, `Neo98/C` in your home folder. Copy programs and files into it with Finder. **Machine → Choose drive D:…** turns any folder into drive D:.
 
-**CDs.** Many games want their CD in the drive. Choose **Machine → Mount ISO or folder as CD-ROM…**, or double-click the CD image in Finder.
+**CDs.** Many games want their CD in the drive. Choose **Machine → Mount ISO, CUE, NRG or folder as CD-ROM…**, or double-click the CD image in Finder.
 
 **Seamless mode.** **View → Seamless** hides the Windows desktop and puts every program in its own window.
 
-**Full screen.** **View → Fullscreen** (Control-Command-F) fills the whole screen, up to the camera housing of a MacBook. The menu bar and the Dock stay hidden there, so the top and the bottom of the Windows desktop can be clicked; Control-Shift-M shows the menu bar and hides it again.
+**Full screen.** **View → Fullscreen** (Control-Command-F) fills the whole screen, up to the camera housing of a MacBook. The menu bar and the Dock stay hidden there, so the top and the bottom of the Windows desktop can be clicked; Control-Shift-M shows the menu bar and hides it again. If the text is too small there, choose a smaller screen area with the shape of your screen in Display Properties, on the Settings page: 1152 by 744 instead of 1728 by 1117, for example.
 
 **Refresh rate.** Windows runs at 60 Hz, as games of the time expect. If your monitor shows more, **View → Refresh rate** lets games use it. Set it back to 60 for a game that then runs too fast.
 
@@ -137,7 +137,7 @@ Some limits you should know about:
 You need the Xcode Command Line Tools (`xcode-select --install`) and a few packages from [Homebrew](https://brew.sh):
 
 ```sh
-brew install llvm lld cmake ninja pkg-config sdl2 qemu mtools cabextract tesseract
+brew install llvm lld cmake ninja pkg-config sdl2 qemu mtools cabextract
 git clone https://github.com/horvath456/neo98.git
 cd neo98
 python3 neo98.py app
@@ -152,7 +152,7 @@ On Ubuntu 24.04:
 ```sh
 sudo apt install git make clang-18 llvm-18 lld-18 libsdl2-dev libgtk-3-dev \
     cmake python3-venv pkg-config zlib1g-dev xwayland \
-    qemu-system-x86 mtools cabextract tesseract-ocr \
+    qemu-system-x86 mtools cabextract \
     libvulkan-dev libshaderc-dev glslang-tools mesa-vulkan-drivers
 git clone https://github.com/horvath456/neo98.git
 cd neo98

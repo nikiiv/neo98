@@ -46,6 +46,21 @@ int main()
         std::vector<unsigned char> got(s.pitch * height + 2, 0xa5), expected=got;
         s.bits=got.data()+1; HostSurfacePixels::FromBgra(s,input.data());
         s.bits=expected.data()+1; Reference(s,input.data()); assert(got==expected);
+        const bool standard = f.bits==32 && f.r==0xff0000 && f.g==0xff00 && f.b==0xff;
+        assert(HostSurfacePixels::Bgra32(s)==standard);
+        if (standard)
+        {
+            std::vector<unsigned> uploaded(input.size()+2,0x11223344);
+            HostSurfacePixels::UploadBgra32(s,uploaded.data()+1);
+            assert(uploaded.front()==0x11223344 && uploaded.back()==0x11223344 && got==expected);
+            for (size_t i=0; i<input.size(); ++i)
+                assert(uploaded[i+1]==(input[i] | (f.a ? 0u : 0xff000000u)));
+            s.color_key=true; assert(!HostSurfacePixels::Bgra32(s)); s.color_key=false;
+            s.bump=true; assert(!HostSurfacePixels::Bgra32(s)); s.bump=false;
+            s.indexed=true; assert(!HostSurfacePixels::Bgra32(s)); s.indexed=false;
+            s.a_mask=0xc0000000; assert(!HostSurfacePixels::Bgra32(s)); s.a_mask=f.a;
+            s.pitch=width*4-1; assert(!HostSurfacePixels::Bgra32(s));
+        }
     }
     // The dither: over a 4x4 tile every flat colour averages to its own
     // eight-bit value within half a step of eight bits, where rounding is off
@@ -69,7 +84,7 @@ int main()
             };
             for (unsigned mask : {f.r, f.g, f.b}) {
                 const double m = mean(mask);
-                assert(m > v - 8.5 && m < v + 8.5);
+                assert(m > v - 0.5 && m < v + 0.5);
                 if (v == 0 || v == 255) assert(m == v);
             }
             if (f.a) for (int n = 0; n < 16; ++n) assert((px[n * 2 + 1] & 0x80) != 0);
@@ -107,5 +122,5 @@ int main()
     const auto start=std::chrono::steady_clock::now();
     for(int n=0;n<30;++n) HostSurfacePixels::FromBgra(s,input.data());
     const double milliseconds=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count()/30;
-    printf("HOST SURFACE PIXELS PASS: 11 formats, all channel values, row padding; RGB565 800x600 %.3f ms\n",milliseconds);
+    printf("HOST SURFACE PIXELS PASS: 11 formats, BGRA uploads, all channel values, row padding; RGB565 800x600 %.3f ms\n",milliseconds);
 }

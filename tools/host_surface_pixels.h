@@ -1,11 +1,41 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// CPU readback of Metal BGRA pixels into the guest's unchanged pixel layout.
+// Transfer between Metal BGRA pixels and the guest's unchanged pixel layout.
 #pragma once
 #include "../src/gpu_backend.h"
 #include <cstddef>
 #include <cstring>
 namespace HostSurfacePixels
 {
+// The two standard little-endian DirectDraw 32-bit colour layouts. A
+// colour key or a bump map still needs the full texture conversion.
+inline bool Bgra32(const Gpu::Surface &s)
+{
+    return s.bits && s.width > 0 && s.height > 0 && s.pitch > 0 && s.width <= s.pitch / 4 &&
+           s.bit_count == 32 && !s.indexed && !s.bump && !s.color_key && !s.depth && !s.fourcc &&
+           s.r_mask == 0xff0000 && s.g_mask == 0xff00 && s.b_mask == 0xff &&
+           (s.a_mask == 0 || s.a_mask == 0xff000000);
+}
+
+// Write straight into a tightly packed BGRA buffer. A guest row may be
+// unaligned or padded. X8R8G8B8 has opaque alpha even if X contains zero.
+inline void UploadBgra32(const Gpu::Surface &s, unsigned *out)
+{
+    for (int y = 0; y < s.height; ++y)
+    {
+        const auto *src = s.bits + size_t(y) * size_t(s.pitch);
+        auto *dst = out + size_t(y) * size_t(s.width);
+        if (s.a_mask)
+            std::memcpy(dst, src, size_t(s.width) * 4);
+        else
+            for (int x = 0; x < s.width; ++x)
+            {
+                unsigned pixel;
+                std::memcpy(&pixel, src + size_t(x) * 4, 4);
+                dst[x] = pixel | 0xff000000u;
+            }
+    }
+}
+
 inline void PackChannel(unsigned mask, unsigned (&out)[256])
 {
     unsigned shift = 0, bits = 0;

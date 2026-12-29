@@ -76,6 +76,7 @@ const unsigned char *scanout_bits = nullptr;
 int scanout_stride = 0;
 void *host_scanout_context = nullptr;
 HostScanout host_scanout = nullptr;
+HostScanoutView host_scanout_view = nullptr;
 HostFullColor host_full_color = nullptr;
 bool published_deferred = false;
 void MaterializeScreen();
@@ -472,7 +473,7 @@ bool ScreenModeSupported(int width, int height, int depth)
 {
     return Modes::Supported(width, height, depth);
 }
-bool SetScreenPanel(int width, int height) { return Modes::SetPanel(width, height); }
+bool SetScreenPanel(int width, int height, bool scaled) { return Modes::SetPanel(width, height, scaled); }
 void ScreenPanel(int &width, int &height)
 {
     width = Modes::PanelMode().width; height = Modes::PanelMode().height;
@@ -611,8 +612,16 @@ void PublishScreen()
     // Coalesce CPU conversion just as the GPU readback is coalesced. Pixels
     // reads the latest bytes, including direct stores made after a flip or
     // after ScanoutScreen. The cursor is composed when those bytes are read.
-    const bool cpu_deferred = !host_scanout && !rendering &&
+    bool cpu_deferred = (!host_scanout || host_scanout_view) && !rendering &&
         screen_surface.depth == 16 && (ScreenModeActive() || exclusive_mode || scanout_bits);
+#if defined(__APPLE__) && defined(__aarch64__)
+    // A 32-bit flip chain may notify USER after every GDI operation. Take
+    // one snapshot at Pixels() rather than copying the same front buffer
+    // on each notification. A Metal view can also supply this frame directly.
+    if ((!host_scanout || host_scanout_view) && !rendering && (exclusive_mode || scanout_bits) &&
+        PublishedDirect(screen_surface.width, screen_surface.height, screen_surface.depth))
+        cpu_deferred = true;
+#endif
     published_deferred = cpu_deferred || DeferScreenRead();
     if (published_deferred) return;
     if (host_scanout) host_scanout(host_scanout_context, ScanoutBits(), true);
@@ -628,11 +637,12 @@ void MaterializeScreen()
     PublishScreenBytes();
 }
 }
-void SetHostScanoutProvider(void *context, HostScanout provider)
+void SetHostScanoutProvider(void *context, HostScanout provider, HostScanoutView view)
 {
     MaterializeScreen();
     host_scanout_context = context;
     host_scanout = provider;
+    host_scanout_view = provider ? view : nullptr;
 }
 namespace {
 // Republish a rectangle in mode coordinates using Publish's mapping: host
@@ -722,6 +732,26 @@ void ResetScanout()
     scanout_stride = 0;
 }
 const unsigned char *ScanoutBits() { return scanout_bits ? scanout_bits : screen_surface.bits; }
+const unsigned char *PresentationPixels()
+{
+    int ow = 0, oh = 0;
+    unsigned serial = 0;
+    if (published_deferred && (!host_scanout || host_scanout_view) && !rendering && !gamma_active &&
+        (exclusive_mode || scanout_bits || ScreenModeActive()) && !PointerVisible() && !Overlay(ow, oh, serial) &&
+        PublishedDirect(screen_surface.width, screen_surface.height, screen_surface.depth))
+    {
+        const auto *bits = ScanoutBits();
+        if (host_scanout_view)
+            if (const auto *view = host_scanout_view(bits, published_width, published_height)) return view;
+        const int stride = scanout_bits ? scanout_stride : screen_surface.stride;
+        if (bits && stride == published_width * 4 && !(reinterpret_cast<uintptr_t>(bits) % alignof(unsigned)))
+        {
+            if (host_scanout) host_scanout(host_scanout_context, bits, true);
+            return bits;
+        }
+    }
+    return Pixels();
+}
 namespace
 {
 const unsigned *overlay_bits = nullptr;

@@ -30,3 +30,5 @@ any costs on the timing variant. Deploy only the compatible local signature.
 * EXP-016 · DEFERRED native bridge. No measured S9 uplift. Retain the shared D24S8 correctness fix only.
 
 * EXP-017 · PASSED. Check runnable children before sleeping on Explorer's message wait. Session DX telemetry includes the game.
+
+* EXP-018 · PASSED. Shorten idle waits for a pending paced child. Median 57.19 layer/s from Explorer. PISSUE-018 remains.

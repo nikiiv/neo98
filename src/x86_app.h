@@ -4624,6 +4624,7 @@ public:
     unsigned ThreadEip(unsigned index); // EIP of a thread, live or from its saved context
     // Any thread of this process or of a live descendant is runnable.
     bool SystemRunnable();
+    unsigned IdleMicroseconds(unsigned limit);
     bool AnyRunnableExcept(const Application *app, unsigned thread);
     void ComposeIfQuiet();
     bool ComposeQuiet();

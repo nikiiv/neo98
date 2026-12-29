@@ -324,10 +324,15 @@ near the lower edge after the first positive move. Final relative move
 then normal quit returned to Windows. Evidence repro17/cur17*.png. Avoid
 assuming one fixed swipe works across rounds. No input code change.
 
-## PISSUE-033 · IN PROGRESS · Medium · Residual shell pacing gap
+## PISSUE-033 · PASSED for the deadline cap · Medium · Residual shell pacing gap
 
 Compare FIX17abc to the direct protocol. Even with the scheduler fix,
 guest rate was 55.26/s vs 59.02/s in DIRECT17a and 58.41/s for the
 earlier DP15 controls. A guest parked by PaceFrame can wake before
 Android finishes its idle yield. Measure a deadline cap separately.
 PISSUE-018 still applies to Android presentation.
+
+[EXP-018](experiments/EXP-018.md) limits host sleep by the nearest
+pending display deadline. Guest median 57.29/s and layer 57.19/s.
+All three SDK-independent Microsoft runtime trials exited the game
+back to Windows. Remaining frame pacing work is tracked in PISSUE-018.

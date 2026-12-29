@@ -1229,8 +1229,11 @@ struct Guest
                     report();
                 // Explorer may be parked in GetMessage while a child is
                 // rendering. Only yield when the whole machine is quiet.
-                if (app.WaitingForInput() && !app.SystemRunnable())
-                    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                if (app.WaitingForInput())
+                {
+                    if (const unsigned delay = app.IdleMicroseconds(2000))
+                        std::this_thread::sleep_for(std::chrono::microseconds(delay));
+                }
             }
             else
                 std::this_thread::sleep_for(std::chrono::milliseconds(20));

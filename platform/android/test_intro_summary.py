@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from intro_summary import details, measure
+from intro_summary import details, measure, overlay
 
 
 class IntroTest(unittest.TestCase):
@@ -54,11 +54,20 @@ class IntroTest(unittest.TestCase):
                 f"{t}.100 sample ms=1000 displayed={5 if t == 10 else 51} frames={rate*t} "
                 f"draws={490*t} readbacks={49*t} mode=1280x1024x16\n" for t in range(10, 59)))
             _, stats = measure(self.path)
+            self.assertEqual(overlay(self.path, 47), "overlay min/median/max=51/51/51 below50=0/46")
             if not rate:
                 with self.assertRaisesRegex(ValueError, "check child counters"):
                     details(self.path, 47, stats)
             else:
                 self.assertIn("posts=51.00/s guest=49.00/s", details(self.path, 47, stats))
+
+    def test_overlay_rounding(self):
+        self.history(65000)
+        log = self.path / "guest.log"
+        log.write_text("9.100 cpu=FEX gpu=Vulkan: test\n" + log.read_text().replace(
+            "ms=1000", "ms=1010 displayed=50").replace(
+            "20.100 sample ms=1010", "20.100 sample ms=1011"))
+        self.assertEqual(overlay(self.path, 47), "overlay min/median/max=49/50/50 below50=1/46")
 
     def test_missing_endpoint(self):
         self.history(57000)

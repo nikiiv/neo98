@@ -106,3 +106,10 @@ HAL pixel comparison failed. Separate synthetic experiment only.
 20328b1 → child17. Three desktop intro medians 47.38→54.79 layer/s,
 22.44→22.33 low, DX unavailable→55.26/s. Direct 20328b1 control
 58.32/s, 25.45 low. Keep launch modes separate.
+
+## EXP-018 · [Bound idle sleep by pending retrace](experiments/EXP-018.md)
+
+01b820f → deadline18. Three 47 s desktop trials. Median layer
+54.79→57.19, 1% low 22.33→25.92, DX 55.26→57.29. The user's original
+20328b1 APK had 127/137 complete overlay samples below 50. Candidate
+3/137. Independent of the single direct launch check.

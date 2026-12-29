@@ -42,6 +42,24 @@ const char *Application::FailedChild(unsigned index){
 }
 // The child table is one flat, process-wide list, so no recursion is needed.
 bool Application::SystemRunnable(){if(AnyRunnable())return true;for(auto &c:children)if(c.used&&!c.done&&c.app&&c.app!=this&&c.app->AnyRunnable())return true;return false;}
+// A shell waiting on GetMessage may have clients blocked in PaceFrame.
+// Yield no longer than the earliest pending retrace. Use the same guest
+// clock as Step and recheck after the runnable scan.
+unsigned Application::IdleMicroseconds(unsigned limit)
+{
+    const auto start = Now();
+    if (SystemRunnable()) return 0;
+    auto wake = start + limit;
+    auto consider = [&](const Application &app) {
+        if (app.dci_frame_time > start && app.dci_frame_time < wake)
+            wake = app.dci_frame_time;
+    };
+    consider(*this);
+    for (auto &c : children)
+        if (c.used && !c.done && c.app) consider(*c.app);
+    const auto now = Now();
+    return wake > now ? unsigned(wake - now) : 0;
+}
 // The children that still do the work of this session. A process that called
 // RegisterServiceProcess(0, 1) is none of them: Win98 marks it with bit 8 of
 // its process flags, keeps it out of the task list and lets it outlive the

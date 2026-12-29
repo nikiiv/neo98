@@ -30,3 +30,5 @@ Commit only procedures, analysis and aggregate data.
 * [SDK x86 control and depth validation](native-directx/CONTROL.md)
 
 * [Explorer game scheduling and DX overlay](experiments/EXP-017.md)
+
+* [Idle waits and guest frame deadlines](experiments/EXP-018.md)

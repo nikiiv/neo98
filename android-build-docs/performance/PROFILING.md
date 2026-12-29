@@ -136,3 +136,15 @@ includes Flip and primary Blt. Neither counter proves distinct content.
 When a legacy desktop capture has Vulkan activity but no guest frames,
 --details rejects it. Use the plain summary for layer metrics. Never
 substitute readbacks for missing DX data.
+
+Use --overlay with intro_summary.py for reported dips in the Android
+FPS number. It prints min/median/max and counts samples rounded below
+50 by the same integer calculation as frame_overlay.h. The sample
+interval that straddles the press is excluded. Layer timing still uses
+all 47 seconds. The DX and post counters may legitimately differ.
+
+```sh
+python3 -B platform/android/intro_summary.py --overlay build/android/perf/DESK17[abc]
+python3 -B platform/android/intro_summary.py --overlay --details build/android/perf/FIX17[abc]
+python3 -B platform/android/intro_summary.py --overlay --details build/android/perf/WAKE18[abc]
+```

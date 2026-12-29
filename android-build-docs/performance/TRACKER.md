@@ -170,3 +170,13 @@ PISSUE-029, PISSUE-030, PISSUE-031.
 [EXP-017 evidence](experiments/EXP-017.md). Improved shell launch in
 three S9 trials and restored DX counting. Low FPS stayed near 22.
 Desktop launch remains a separate release test from direct launch.
+
+## PERF-012 · PASSED · EXP-018 deadline-aware idle wait
+
+Parent 01b820f. Test whether capping a host idle sleep to the next
+PaceFrame deadline restores guest cadence after launching via Explorer.
+Compare child17 and deadline18, both with child reporting enabled.
+
+[EXP-018 results](experiments/EXP-018.md). Three fresh launches on S9,
+three normal returns to Windows. Nine tests and three Android builds.
+Next correlate unique guest events with SurfaceFlinger and test combat.

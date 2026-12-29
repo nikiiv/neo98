@@ -69,3 +69,11 @@ with 58.32 directly. Use [EXP-017](experiments/EXP-017.md) and
 [desktop protocol](PROFILING.md) when reproducing. Check guest child
 presents and post rate separately. The control is repro17/control.apk.
 The installation's saved selector remains desktop.
+
+EXP-017 committed as 01b820f. Keep [EXP-018](experiments/EXP-018.md)
+on the performance branch. S9 left on deadline18.apk, launched via
+normal desktop selector after clean Windows shutdown. SHA256 confirmed
+after launch. FPS overlay preference unchanged. Windows shortcut tests
+are the priority. Use --overlay to check for sub-50 readings and retain
+direct tests separately. Three normal returns to Explorer. PISSUE-018
+and combat acceptance remain open.

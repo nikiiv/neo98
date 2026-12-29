@@ -79,7 +79,7 @@ def measure(path, seconds=INTRO_SECONDS):
     return len(stamps) / seconds, pacing(stamps)
 
 
-def details(path, duration, stats):
+def samples(path, duration):
     start, end = window(path, duration)
     log = (path / "guest.log").read_text()
     if "cpu=FEX" not in log or "gpu=Vulkan:" not in log:
@@ -97,6 +97,25 @@ def details(path, duration, stats):
     seconds = rows[-1][0] - rows[0][0]
     if seconds < duration - 3:
         raise ValueError(f"{path}: short guest observation")
+
+    return rows, seconds
+
+
+def overlay(path, duration):
+    rows, _ = samples(path, duration)
+    rates = []
+    # Match AndroidFrames::PerSecond. The first interval overlaps the title.
+    for _, values in rows[1:]:
+        ms = int(values.get("ms", 0))
+        if not ms or "displayed" not in values:
+            raise ValueError(f"{path}: missing overlay sample")
+        rates.append((1000 * int(values["displayed"]) + ms // 2) // ms)
+    return (f"overlay min/median/max={min(rates)}/{statistics.median(rates):g}/{max(rates)} "
+            f"below50={sum(rate < 50 for rate in rates)}/{len(rates)}")
+
+
+def details(path, duration, stats):
+    rows, seconds = samples(path, duration)
 
     def delta(key):
         return int(rows[-1][1][key]) - int(rows[0][1][key])
@@ -123,6 +142,7 @@ if __name__ == "__main__":
     parser.add_argument("--seconds", type=int, choices=(INTRO_SECONDS, 55), default=INTRO_SECONDS,
                         help="Measure the first 47 s (55 reproduces EXP-011)")
     parser.add_argument("--details", action="store_true", help="Include guest counters and layer pacing")
+    parser.add_argument("--overlay", action="store_true", help="Compare one-second FPS readings with layer timing")
     parser.add_argument("windows", type=Path, nargs="+")
     args = parser.parse_args()
     values, lows = [], []
@@ -131,5 +151,6 @@ if __name__ == "__main__":
         values.append(average)
         lows.append(stats["low"])
         print(f"{folder.name} {args.seconds}s avg={average:.2f} FPS 1% low={lows[-1]:.2f} FPS"
-              + (" " + details(folder, args.seconds, stats) if args.details else ""))
+              + (" " + details(folder, args.seconds, stats) if args.details else "")
+              + (" " + overlay(folder, args.seconds) if args.overlay else ""))
     print(f"Median avg={statistics.median(values):.2f} FPS 1% low={statistics.median(lows):.2f} FPS")

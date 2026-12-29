@@ -349,3 +349,38 @@ Pooled 1% lows using only within-run gaps were 35.29 → 36.36 at
 in the flyby and 0.18% over the combined interval. Changes are small
 relative to run variation. No reliable sustained FPS or pacing win.
 The S9 budgeted warm CPU controls took 38.1% and 40.7% less time.
+
+## EXP-040 · Vulkan fan descriptors
+
+[Protocol and synthetic results](experiments/EXP-040.md). A is the EXP-039
+candidate on the step 4 merge base, B is 80d95af. S9 slot 2 via Explorer
+with Lmaps=1, 1280×1024×16, FEX 300, Vulkan 60 Hz target and persistence
+off. A1–3, B1–6, A4–6. Six valid restores per arm for every interval.
+Thermal status 0 at all endpoints. Medians of run rates and statistics.
+1% low and percentiles use SurfaceFlinger layer intervals. Layer events
+can repeat. The guest rate counts frame submissions. Unique images remain
+unmeasured. Logical draws, Vulkan draws and downloads per guest frame.
+
+| Seconds | Arm | Guest/s | Layer/s | Layer 1% low | p95 ms | p99 ms | Logical | Vulkan | Reads |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 6–9 | A | 52.55 | 53.54 | 40.00 | 25.00 | 25.00 | 1065.70 | 493.10 | 1.01 |
+| 6–9 | B | 52.85 | 53.74 | 37.14 | 25.00 | 25.00 | 1097.39 | 502.98 | 1.01 |
+| 5–9 | A | 52.14 | 53.61 | 40.00 | 25.00 | 25.00 | 1061.51 | 493.57 | 1.01 |
+| 5–9 | B | 52.50 | 54.00 | 38.00 | 25.00 | 25.00 | 1074.79 | 490.44 | 1.00 |
+| 14–16 | A | 59.32 | 59.62 | 40.00 | 25.00 | 25.00 | 894.46 | 210.33 | 1.01 |
+| 14–16 | B | 59.08 | 59.25 | 40.00 | 25.00 | 25.00 | 924.92 | 217.26 | 1.01 |
+| 4–19 | A | 56.86 | 57.69 | 39.29 | 25.00 | 25.00 | 737.27 | 239.06 | 1.01 |
+| 4–19 | B | 57.00 | 57.86 | 38.62 | 25.00 | 25.00 | 739.73 | 237.88 | 1.01 |
+
+Guest FPS at 6–9 s in capture order within each arm
+
+* A 52.60, 53.14, 53.05, 52.51, 52.40, 52.13
+* B 54.05, 52.41, 52.88, 52.65, 53.03, 52.82
+
+The first triplets moved from 53.05 to 52.88, the last from 52.40 to
+52.82. The overall +0.57% is within observed variation. Actual Vulkan
+draws/frame increased in the plain flyby with 3% more logical work.
+The separate traced A/B demonstrates fewer switches. No new pipelines
+in the plain flyby. Pooled layer lows at 6–9 s were 37.50 → 36.36,
+at 4–19 s 39.02 → 38.08. PISSUE-069 remains open. The 18.92 ms guest
+interval still needs about 2.25 ms for 60 FPS.

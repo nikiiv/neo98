@@ -132,3 +132,13 @@ The unlimited calls case was less consistent and its invalidated
 S9 run was slower. No default cap, SMC, x87, scheduling or cache
 change. The replay does not establish a general FPS improvement.
 Keep the CPU saving and review independently of the 60 FPS gate.
+
+## EXP-040 · PASSED for changing fan descriptors
+
+Keep 80d95af on the review branch. Sharing vertex buffers across
+multi-stage descriptor changes reduced commands on matched images
+and time in all three alternating-map S9 pairs at both sizes.
+The flyby improvement is inconclusive and the short layer low
+slipped. No weaker bounds, topology conversion or larger buffers.
+Overlap remains a barrier. [Evidence](experiments/EXP-040.md).
+Before claiming a gameplay gain, recheck layer misses and live combat.

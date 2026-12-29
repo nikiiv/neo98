@@ -2,9 +2,22 @@
 
 ## Current state · android-perf-vulkan-batching
 
-PERF-037 IN PROGRESS from b82e630. Step 4 fast-forwarded into
-android-perf-intro and local topic deleted. No push. See [EXP-040](experiments/EXP-040.md).
-Use only Explorer slot 2 with light maps. Keep persistence disabled.
+PERF-037 PASSED for descriptor changes. Step 4 fast-forwarded into
+android-perf-intro at b82e630 and local android-perf-fex-execution
+deleted. Step 7 commit 80d95af remains on its own branch. No push.
+Stop for review. [EXP-040](experiments/EXP-040.md) and [results](BENCHMARKS.md#exp-040--vulkan-fan-descriptors).
+Actual pipeline changes fell 6.4%. S9 alternating-map synthetic
+21–23% faster. Plain flyby 52.55 → 52.85 guest FPS with mixed
+direction by triplet. Layer low 40.00 → 37.14. PISSUE-069 open.
+If proceeding, isolate missed latches or independent work before the
+writable lock. Keep all overlap guards.
+
+S9 at handoff PID 28087 paused in cockpit on slot 2 via Explorer
+(20261229-170741-00), 1280×1024, Lmaps=1, FEX 300, Adreno 740, FPS on,
+pipeline persistence off. Use build/android/perf/state25/exp40/B/cache.apk
+and B/cache.layout together. Check live state before use. Verify shutdown
+by session ended flags=1 code=0 and absent PID, see PISSUE-070. Continue
+to exclude slot 9. Protected file checks passed.
 
 ## Previous state · android-perf-fex-execution
 

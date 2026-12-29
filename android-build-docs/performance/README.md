@@ -23,20 +23,19 @@ unless measured.
 | 4 | FEX translated-code execution | PASSED for warm CPU workloads | [EXP-039](experiments/EXP-039.md) · Out-of-line budget exits reduced warm S9 CPU test times by 33–41% across two batches at a 256-block budget. The game difference was inconclusive. |
 | 5 | Persistent Vulkan pipeline cache | PASSED | [EXP-035](experiments/EXP-035.md) and [Video control](experiments/EXP-037.md) · Repeat-launch pipeline creation in the first report fell from 99.70 to 3.34 ms. No creations during the 6–9 s dip. |
 | 6 | Persistent FEX translations and AOT | DEFERRED | [Adapter audit](research/FEX.md) · Mainly a startup candidate. Guest memory access, relocation and invalidation need validation before a trial. |
-| 7 | Vulkan pipeline switching and advanced batching | IN PROGRESS | [Guarded batching](experiments/EXP-019.md), [strip joins](experiments/EXP-030.md) and [disjoint fans](experiments/EXP-032.md) landed. Measure remaining real switches and compatible runs before expanding batching. Preserve order and blending. |
+| 7 | Vulkan pipeline switching and advanced batching | PASSED for descriptor changes | [EXP-040](experiments/EXP-040.md) extends [disjoint fans](experiments/EXP-032.md). Actual pipeline switches fell 6.4%. Alternating-map synthetic time fell 21–23%. No clear flyby FPS gain. Preserve overlapping order. |
 | 8 | Asynchronous rendering and CPU/GPU overlap | TODO | [Lock evidence](reports/LOCKS.md) · Potentially high, with substantial correctness risk. Identify independent work before the required guest read. Shares the same wait as step 3. |
 | 9 | Android scheduling and frame pacing | IN PROGRESS | [Bounded polling](experiments/EXP-021.md) landed. Investigate missed latches and inconsistent 1% lows in [PISSUE-069](ISSUES.md). High priority for smoothness. |
 | 10 | Native DirectX runtime replacement | DEFERRED | [Intro CPU samples](native-directx/BENCHMARKS.md) attributed 0.23–0.28 ms/frame to translated DDRAW and D3DIM700. [SDK control](native-directx/CONTROL.md) gave no demonstrated advantage. Low priority. |
 
-**Latest S9 comparison** · [EXP-039](BENCHMARKS.md#exp-039--fex-block-exits)
-used six valid restores per build and interval, Explorer slot 2 at
-1280×1024, light maps on, FEX 300 and persistence off. Flyby guest
-FPS went from 52.29 to 52.53 at 6–9 s. Median layer 1% low went
-from 34.29 to 37.14 FPS, but fell from 37.86 to 36.62 over 4–19 s.
-Layer events can repeat. The 19.04 ms guest interval leaves about
-2.37 ms to recover for 60 FPS. Separate experiments have different
-controls and their gains cannot be added. Sustained combat and
-thermal acceptance remain open.
+**Latest S9 comparison** · [EXP-040](BENCHMARKS.md#exp-040--vulkan-fan-descriptors)
+used six restores per build at 1280×1024, Explorer slot 2, light maps
+on, FEX 300 and persistence off. Flyby guest FPS moved from 52.55 to
+52.85. Median layer 1% low went from 40.00 to 37.14. Across 4–19 s,
+guest FPS went from 56.86 to 57.00 and layer low from 39.29 to 38.62.
+Layer events can repeat. The 18.92 ms guest interval leaves about
+2.25 ms to recover for 60 FPS. Sustained combat and thermal acceptance
+remain open.
 
 ## Experiment index
 

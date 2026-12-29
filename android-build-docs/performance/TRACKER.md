@@ -407,8 +407,11 @@ build and interval showed 52.29 → 52.53 guest FPS at 6–9 s. The sign
 changed across batches. PISSUE-073 resolved. PISSUE-069 remains open.
 Stop for review. No sustained-combat claim.
 
-## PERF-037 · IN PROGRESS · Vulkan pipeline switching
+## PERF-037 · PASSED for descriptor changes · Vulkan pipeline switching
 
-Step 7 on android-perf-vulkan-batching from b82e630. [EXP-040](experiments/EXP-040.md)
-measures emitted pipeline changes and the reasons that prevent further
-batching. Compare plain builds with Explorer slot 2 and indexed references.
+Step 7 on android-perf-vulkan-batching, b82e630 → 80d95af. See
+[EXP-040](experiments/EXP-040.md) for implementation, fixture, checks
+and risks and [benchmark table](BENCHMARKS.md#exp-040--vulkan-fan-descriptors).
+S9 switches fell 6.4% in traces. S9 and AVD exact references passed.
+Six plain restores per arm. No confirmed game gain. Track PISSUE-069.
+Stop for branch review before new work.

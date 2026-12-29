@@ -856,7 +856,7 @@ increased from 10/5,191 to 14/5,201 in that longer window. No confirmed
 change in missed latches attributable to FEX. P95/P99 stayed at 25 ms.
 The late coverage loss in A1 was replaced by A7 per PISSUE-054.
 
-## PISSUE-074 · Medium · IN PROGRESS · Remaining blend pipeline switches
+## PISSUE-074 · Medium · PASSED for descriptor changes · Remaining blend pipeline switches
 
 Replay slot 2 at 1280×1024 with light maps and count actual pipeline
 binds per download with timings and texture trace. Expect independent
@@ -871,3 +871,20 @@ The new per-fan sets keep the existing overlap guards. Actual switches
 fell from 263 to 246 per read in three S9 traces per build. Alternating
 two maps in renderer_bench.py --fan-sets cut Vulkan commands from 360
 to 264 at identical output. Overlap remains the dominant barrier.
+
+### PISSUE-069 · EXP-040 · IN PROGRESS
+
+See the [plain switchback](BENCHMARKS.md#exp-040--vulkan-fan-descriptors).
+Median short layer low went from 40.00 to 37.14. With ~160 intervals
+per run, the worst two determine a run's 1% low. Two controls and
+three candidates fell below 35. Gaps over 26 ms rose from 2/962 to
+3/969 at 6–9 s and 4/5203 to 8/5225 at 4–19 s. The absolute counts
+are small and workloads differ. No established causal link. Keep
+checking missed latches independently of draw and FPS improvements.
+
+### PISSUE-070 · EXP-040 follow-up · PASSED
+
+The temporary deployment check repeated the status=0 assumption on A6.
+end-26900.log recorded Idle (1), session ended flags=1 code=0 and no
+error. Verified no remaining process and unchanged protected files.
+Corrected the local check to use the session end code and PID.

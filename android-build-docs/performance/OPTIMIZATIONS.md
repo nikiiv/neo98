@@ -56,3 +56,9 @@ EXP-026 · Keep ARM64 RGBA to dithered RGB555 for applicable
 Vulkan surfaces. Verified actual masks, channel equivalence,
 and S9 5–10 s guest rate gain of 4.5%. EXP-005 RGB565 remains
 reverted. Preserve full-color sidecar and writable synchronization.
+
+EXP-030 · Keep ordered joins for adjacent nonindexed solid
+four-vertex strips with matching effective Vulkan state. Repeat
+endpoints only for actual joins, at most 11 quads per 64 vertices.
+No change to indexed, packed, programmable, multi-stage, CPU-device
+or Glide paths. See [measurements](experiments/EXP-030.md).

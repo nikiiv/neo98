@@ -605,3 +605,26 @@ TA and TB both ran through the revised script and passed new PID,
 rebuilt, ID and complete-window validation. Shell syntax and rejection
 of invalid slot and poll counts verified. The guard checks pause
 state, not dialog identity. Start with a running, focused guest.
+
+## PISSUE-059 · PASSED · High · Unbatched strip particles
+
+At 106cb6a, replay EXP-029 A and B at 1280×1024. Expected adjacent
+compatible particles to share Vulkan commands. At 14–16 s the renderer
+excluded strips and issued 1,200/1,134 commands per guest frame at
+31.94/34.35 guest FPS. Over 900 strips per frame in both traces.
+The first EXP-030 implementation expanded all eligible quads to lists.
+It fixed much of the explosion cost but the isolated texture sweep
+(group 1) got slower. Retained joining only matching filled strips.
+EXP-030 strip30. Isolated groups within 3.1%, identical synthetic
+checksums, reference strip test passed on S9 and AVD. Three runs
+per slot now give 334/322 commands and 53.39/56.49 guest FPS.
+
+## PISSUE-060 · PASSED · Medium · Replay summaries omitted topology
+
+Run replay_summary.py over EXP-029 TA with --start 14 --end 16.
+The Vulkan timing logs include topology counters, but prior summaries
+dropped them because intervals() only parsed work, snapshot and reuse
+rows. This obscured strip pressure without affecting FPS calculations.
+test_topology_attribution reproduced 0 instead of 420 with a synthetic
+log. Added the topology row and verified 19 summary tests and 1,006.8
+strips per guest frame from TA, matching the raw report deltas.

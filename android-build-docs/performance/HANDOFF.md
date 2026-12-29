@@ -2,11 +2,13 @@
 
 ## Current state · android-perf-intro
 
-[EXP-029](experiments/EXP-029.md) · Instructor comparison complete.
-S9 left paused just inside slot 10 on media28, Lmaps=0. All six
-states verified. Keep external mounts clear for replay. The second
-dip is an explosion with heavy additive blending even with light
-maps off. Prioritize that workload for PERF-020.
+[EXP-030](experiments/EXP-030.md) · Particle batching retained.
+S9 left paused near the start of slot 10 on strip30, Lmaps=0.
+Six states verified. Keep external mounts clear for replay.
+The explosion now runs at 53–56 guest/s. Next isolate the 5–9 s
+flyby at 44–49 guest/s. Reuse EXP-029 TA/TB topology and texture
+counters, including the repeated alpha and additive passes. Preserve
+multi-stage guards. Check layer tail latency in slot 10 again.
 Save states > Load 1 restores Lmaps=1. Load 10 restores Lmaps=0.
 Verified the slot 10 archive against S9 including a second stream
 digest. See EXP-029 for IDs and comparison windows. Use the
@@ -18,7 +20,8 @@ files/state-lab belongs to org.neo98.android. The usual files/launch
 still says desktop. No shared configuration changes. See
 [replay procedure](PROFILING.md#exp-024) before touching the device.
 Use the exact tested APK and layout. Never uninstall or clear app data.
-Current APK and layout are build/android/perf/state25/media28.*.
+Current APK and layout are build/android/perf/state25/strip30.*.
+Use media28.* in that directory for the pre-batching control.
 Control files are build/android/perf/state24/tested.*.
 Restore ordinary Debug only when the user has finished testing,
 using the ordinary Debug APK built from the optimized revision.

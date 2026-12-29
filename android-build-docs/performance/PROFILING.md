@@ -388,3 +388,26 @@ second dip. The pause log check requires measurement logging. If
 restart or coverage fails keep the failed attempt separate.
 Report the median for each metric across valid runs. Use separate
 replays for screenshots and for texture diagnostics.
+
+## EXP-030
+
+Set ANDROID_SERIAL for a single target with the guest stopped. Use two
+NDK libraries built with the same options, keeping the AGP variant and
+hash in the path as in state25/{control30,joined30}/Debug/5e71w3a5/obj/arm64-v8a/libneo98.so.
+Use a fresh label per sweep.
+
+```sh
+python3 -B platform/android/renderer_bench.py "$control" "$label" --against "$candidate" --particles --1280
+base=build/android/perf/$label
+python3 -B platform/android/renderer_summary.py --1280 "$base/control" "$base/candidate"
+grep '^width=' "$base/candidate/trial0.txt"
+```
+
+15 warmup and 60 measured frames per case. RGB555, dithering enabled,
+1280×1024, full clear, 1,000 textured four-vertex strips with source
+alpha and destination ONE. Writable sync per frame. Group 1 switches
+textures every draw, 16 and 64 keep textures for longer runs. Expect
+1,000, 125 and 94 commands respectively after joining at most 11 quads.
+Check both sizes and all trials. Use the EXP-029 procedure separately
+for S9 game replays. Avoid treating the synthetic fill as a calibrated
+estimate of the pixels covered by game particles.

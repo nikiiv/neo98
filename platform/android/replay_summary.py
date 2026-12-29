@@ -23,7 +23,8 @@ def intervals(log, limit):
             match = re.search(r"stage (\w+) n=\d+ ns=(\d+)", line)
             if match:
                 timers[match[1]] += int(match[2])
-        if any(tag in line for tag in ("work draws=", "snapshot distinct=", "reuse full_clears=")):
+        if any(tag in line for tag in ("work draws=", "snapshot distinct=", "reuse full_clears=",
+                                        "topology lists=")):
             work.update({k: int(v) for k, v in re.findall(r"(\w+)=(\d+)", line)})
         if "sample ms=" not in line:
             continue

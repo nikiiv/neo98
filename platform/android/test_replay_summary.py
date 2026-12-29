@@ -11,6 +11,7 @@ class ReplayTest(unittest.TestCase):
     def setUp(self):
         self.log = """11.0 state probe rebuilt=1
 12.0 sample ms=1000 displayed=40 frames=1040 mode=1280x1024x16
+13.0 topology lists=0 fans=2 strips=420 points=0 lines=0 line_strips=3 same_bindings=390
 13.0 stage draw n=239 ns=100
 13.0 snapshot distinct=41 repeats=2 replaced=0
 13.0 sample ms=1000 displayed=43 frames=1081 mode=1280x1024x16
@@ -23,6 +24,14 @@ class ReplayTest(unittest.TestCase):
         self.assertEqual(b[2]["repeats"], 2)
         self.assertEqual(b[3]["draw"], 100)
         self.assertFalse(c[3])
+
+    def test_topology_attribution(self):
+        a, b, c = intervals(self.log, 3)
+        self.assertEqual(b[2]["strips"], 420)
+        self.assertEqual(b[2]["line_strips"], 3)
+        self.assertEqual(b[2]["same_bindings"], 390)
+        self.assertNotIn("strips", a[2])
+        self.assertNotIn("strips", c[2])
 
     def test_late_layer_history(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -585,6 +585,70 @@ static void TestDither(Gpu::Backend &gpu)
     }
 }
 
+static void TestStripQuads(Gpu::Backend &gpu)
+{
+    std::vector<unsigned> pixels(64 * 64);
+    Gpu::Surface target;
+    target.bits = reinterpret_cast<unsigned char *>(pixels.data());
+    target.width = target.height = 64;
+    target.pitch = 256;
+    target.bit_count = 32;
+    target.r_mask = 0xff0000; target.g_mask = 0xff00; target.b_mask = 0xff;
+
+    Gpu::State state;
+    state.viewport_width = state.viewport_height = 64;
+    state.render[19] = 5; state.render[20] = 6; state.render[27] = 1;
+    state.stage[0][1] = state.stage[0][4] = 2; // Select diffuse color and alpha.
+    state.stage[1][1] = 1;
+    struct Vertex { float x, y, z, rhw; unsigned color; };
+    const unsigned short identity[] = {0, 1, 2, 3};
+    Gpu::Draw d;
+    d.primitive = Gpu::TriangleStrip;
+    d.primitive_count = 2;
+    d.vertex_count = 4;
+    d.fvf = 0x44;
+    d.stride = sizeof(Vertex);
+
+    // Compare ordered, overlapping quads across run boundaries to independent
+    // indexed strips. A reversed odd triangle will fail one of the cull modes.
+    for (unsigned fill : {1u, 2u, 3u})
+    for (unsigned cull : {1u, 2u, 3u})
+    {
+        state.render[8] = fill;
+        state.render[22] = cull;
+        std::vector<unsigned> reference;
+        for (bool indexed : {true, false})
+        {
+            d.indices = indexed ? identity : nullptr;
+            d.index_count = indexed ? 4 : 0;
+#ifdef __ANDROID__
+            const auto before = HostVulkan::MergedDraws();
+#endif
+            assert(gpu.Begin(target, nullptr));
+            gpu.Clear(1, 0xff000000, 1, 0, nullptr, 0, state);
+            for (unsigned i = 0; i < 25; ++i)
+            {
+                float x = float(i + 2), y = float((7 * i) % 29 + 2);
+                Vertex strip[] = {{x,y,0,1,0x80ff0000}, {x+32,y,0,.5f,0x8000ff00},
+                                  {x,y+32,0,1,0x800000ff}, {x+32,y+32,0,.5f,0x80ffffff}};
+                if (i >= 12) std::swap(strip[1], strip[2]);
+                d.vertices = reinterpret_cast<const unsigned char *>(strip);
+                gpu.Draw(d, state);
+            }
+            gpu.End();
+            gpu.Sync(target, false);
+#ifdef __ANDROID__
+            if (indexed || fill != 3) assert(HostVulkan::MergedDraws() == before);
+#endif
+            if (fill == 3) assert(std::count(pixels.begin(), pixels.end(), 0u) < 64 * 64 - 1000);
+            if (indexed) reference = pixels;
+            else assert(reference == pixels);
+        }
+    }
+    gpu.Release(target.bits, pixels.size() * sizeof(unsigned));
+    puts("VULKAN STRIP QUADS PASS");
+}
+
 // A base texture and light map with independent coordinates must give
 // the same RGB in one draw or two passes. Exercise both ADD and MODULATE.
 static void TestLightMap(Gpu::Backend &gpu)
@@ -672,6 +736,7 @@ int main()
         fprintf(stderr, "No Vulkan device is available for this test.\n");
         return 77;
     }
+    TestStripQuads(*gpu);
     TestLightMap(*gpu);
     TestSignedBytesShader(*gpu);
     TestClippedSky(*gpu);

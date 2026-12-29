@@ -30,7 +30,7 @@ struct Layers
 
 void Run(Gpu::Backend &gpu, int w, int h, int calls, int group, int area, bool mixed = false,
          bool writable = false, bool clear_first = false, bool packet = false, bool compact = false,
-         bool dense = false, Layers layers = {})
+         bool dense = false, Layers layers = {}, bool particles = false)
 {
     std::vector<unsigned short> image(size_t(w) * h);
     Gpu::Surface target;
@@ -39,8 +39,8 @@ void Run(Gpu::Backend &gpu, int w, int h, int calls, int group, int area, bool m
     target.height = h;
     target.pitch = w * 2;
     target.bit_count = 16;
-    target.r_mask = 0xf800;
-    target.g_mask = 0x7e0;
+    target.r_mask = particles ? 0x7c00 : 0xf800;
+    target.g_mask = particles ? 0x3e0 : 0x7e0;
     target.b_mask = 31;
     Gpu::State state;
     state.viewport_width = w;
@@ -48,7 +48,7 @@ void Run(Gpu::Backend &gpu, int w, int h, int calls, int group, int area, bool m
     state.render[22] = 1;
     state.render[26] = 1;
     state.render[19] = 5;
-    state.render[20] = 6;
+    state.render[20] = particles ? 2 : 6;
     state.stage[0][1] = 4;
     state.stage[0][2] = 2;
     state.stage[0][3] = 0;
@@ -143,6 +143,14 @@ void Run(Gpu::Backend &gpu, int w, int h, int calls, int group, int area, bool m
             // blend pressure. Periodic indexed draws interrupt compatible runs.
             const Vertex fan[] = {geometry[0], geometry[1], geometry[5], geometry[2]};
             draw.vertices = reinterpret_cast<const unsigned char *>(geometry);
+            const Vertex strip[] = {geometry[0], geometry[1], geometry[2], geometry[5]};
+            if (particles)
+            {
+                state.render[27] = 1;
+                draw.primitive = Gpu::TriangleStrip;
+                draw.vertex_count = 4;
+                draw.vertices = reinterpret_cast<const unsigned char *>(strip);
+            }
             if (dense)
             {
                 const bool line = i < 165;
@@ -216,6 +224,14 @@ int main(int argc, char **argv)
     puts(gpu->Name());
     const bool target_only = argc > 1 && !strcmp(argv[argc - 1], "--1280");
     if (target_only) --argc;
+    if (argc == 2 && !strcmp(argv[1], "particles"))
+    {
+        // EXP-030. Hold additive strip count fixed. Group 1 prevents merging.
+        for (int group : {1, 16, 64})
+            for (int side : {24, 96})
+                Run(*gpu, 1280, 1024, 1000, group, side, false, true, true, false, false, false, {}, true);
+        return 0;
+    }
     if (argc == 3 && !strcmp(argv[1], "coverage"))
     {
         // Rotate pairs between fresh processes and reverse blend order.

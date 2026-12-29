@@ -281,3 +281,10 @@ PERF-024 · PASSED for comparison on media28, target unmet.
 [EXP-029](experiments/EXP-029.md) covers all six measured replays,
 two visual checks, TA/TB trace pair, PISSUE-058 and slot 10 restore.
 Next PERF-020 focus on additive draws in the second dip.
+
+PERF-025 · PASSED for particle throughput. [EXP-030](experiments/EXP-030.md)
+at 106cb6a plus shared Vulkan strip batching. 31.94 → 53.39 and
+34.35 → 56.49 guest/s at 14–16 s. Three replays per slot per build.
+Paired synthetic images, S9 and AVD Vulkan tests, visual checks,
+19 summary tests and save checks passed. PISSUE-059/060 resolved.
+PERF-020 remains open for the 5–9 s dip and sustained combat.

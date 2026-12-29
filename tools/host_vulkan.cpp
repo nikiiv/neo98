@@ -221,10 +221,19 @@ class Vulkan final : public Gpu::Backend
     unsigned run_vertices = 0;
     unsigned long long merged = 0;
 
-    void AppendRun(bool fan)
+    void AppendRun(bool fan, bool strip_quad)
     {
         auto *bytes = static_cast<unsigned char *>(draws[draw_at - 1].mapped);
         auto *out = bytes + run_vertices * sizeof(Vertex);
+        if (strip_quad && run_vertices)
+        {
+            // Duplicate both endpoints. All four connecting triangles have
+            // zero area and the next strip starts at the same winding parity.
+            memcpy(out, out - sizeof(Vertex), sizeof(Vertex));
+            memcpy(out + sizeof(Vertex), converted.data(), sizeof(Vertex));
+            out += 2 * sizeof(Vertex);
+            run_vertices += 2;
+        }
         if (!fan)
         {
             memcpy(out, converted.data(), converted.size() * sizeof(Vertex));
@@ -2161,16 +2170,21 @@ class Vulkan final : public Gpu::Backend
         AndroidProfile::vertices.Record((AndroidProfile::Clock::now() - vertexStart).count());
 #endif
         const bool fan = topology == VK_PRIMITIVE_TOPOLOGY_TRIANGLE_FAN;
-        // Leave multi-stage fans alone (dependent texture reads can
+        // Leave multi-stage draws alone (dependent texture reads can
         // amplify small interpolation differences). CPU triangle lists
         // also need the clipping workaround above. Never join partial lines.
-        const bool small_fan = fan && state.stage[1][1] <= 1 && converted.size() >= 3 &&
-                               converted.size() <= 8 && properties.deviceType != VK_PHYSICAL_DEVICE_TYPE_CPU;
+        const bool simple = state.stage[1][1] <= 1 && properties.deviceType != VK_PHYSICAL_DEVICE_TYPE_CPU;
+        const bool small_fan = simple && fan && converted.size() >= 3 && converted.size() <= 8;
+        // Degenerate triangles can still produce fragments in line/point modes.
+        const bool strip_quad = simple && topology == VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP &&
+                                converted.size() == 4 && state.render[8] != 1 && state.render[8] != 2;
         const bool points = topology == VK_PRIMITIVE_TOPOLOGY_POINT_LIST;
         const bool lines = topology == VK_PRIMITIVE_TOPOLOGY_LINE_LIST && converted.size() % 2 == 0;
         const bool batch = !indexed && !packed && !glide && !state.vertex_shader.tokens &&
-                           !state.pixel_shader.tokens && converted.size() <= MaxVertices && (small_fan || points || lines);
-        const auto vertices = fan && batch ? (converted.size() - 2) * 3 : converted.size();
+                           !state.pixel_shader.tokens && converted.size() <= MaxVertices &&
+                           (small_fan || strip_quad || points || lines);
+        // Include the two connecting vertices when testing remaining capacity.
+        const auto vertices = strip_quad ? 6 : fan && batch ? (converted.size() - 2) * 3 : converted.size();
         VkPipeline pipeline = Pipeline(fan && batch ? VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST : topology,
                                        state, glide, packed != nullptr);
         if (!pipeline)
@@ -2218,7 +2232,7 @@ class Vulkan final : public Gpu::Backend
         const Run run{pipeline, set, viewport, scissor, state.render[47], state.render[57] & 255};
         if (batch && run_vertices && run_vertices + vertices <= MaxVertices && last_run.Matches(run))
         {
-            AppendRun(fan);
+            AppendRun(fan, strip_quad);
             ++merged;
             return;
         }
@@ -2228,7 +2242,7 @@ class Vulkan final : public Gpu::Backend
         if (!buffer)
             return;
         if (batch)
-            AppendRun(fan);
+            AppendRun(fan, strip_quad);
         else
             memcpy(buffer->mapped,
                    packed ? static_cast<const void *>(packed->vertices)

@@ -66,3 +66,5 @@ Commit only procedures, analysis and aggregate data.
 * [EXP-034 FEX translation size and compilation cost](experiments/EXP-034.md)
 
 * [EXP-035 Vulkan pipeline cache persistence](experiments/EXP-035.md)
+
+* [EXP-036 Vulkan command recording and draw state](experiments/EXP-036.md)

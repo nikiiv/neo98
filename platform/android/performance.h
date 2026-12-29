@@ -39,6 +39,8 @@ inline Counter accepted, textured, indexed, blend, primitives, small, pipeline_c
 inline Counter lists, fans, strips, points, lines, line_strips, same_bindings;
 inline Counter distinct_posts, replaced, repeats;
 inline Timer decode, restore, stage_copy;
+inline Timer pipeline_lookup, record_bindings;
+inline Counter bind_commands;
 inline Counter full_clears, restored, budget_exits, gate_calls;
 
 // Tag the actual color transfer, including nested callbacks. A HAL Sync
@@ -89,6 +91,10 @@ inline void Report()
     report("draw", draw);
     report("vertices", vertices);
     report("bindings", bindings);
+    report("pipeline_lookup", pipeline_lookup);
+    __android_log_print(ANDROID_LOG_INFO, "Neo98", "binding runs=%lu commands=%lu",
+                        record_bindings.calls.load(), bind_commands.exchange(0));
+    report("record_bindings", record_bindings);
     report("wait", wait);
     report("submit", submit);
     report("download", download);

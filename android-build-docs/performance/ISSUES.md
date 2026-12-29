@@ -747,3 +747,14 @@ UBSan and -fno-sanitize-recover=all, including file truncation, changed
 device, driver or UUID, length errors, version errors, checksum errors
 and preservation of a previously valid file. PASSED. No change to
 serialized files or Vulkan commands.
+
+## PISSUE-069 · IN PROGRESS · Medium · Layer pacing during faster flyby
+
+EXP-036 A1–A3 vs B1–B3. Replay slot 2 with warmed pipelines.
+Expected stable or better frame pacing as guest throughput rises.
+At 5–9 s median SurfaceFlinger 1% low fell from 40 to 36 while guest
+rate increased. At 6–9 s both medians were 40. Same 25 ms p95/p99.
+The slowest tail of a short 120 Hz layer window is sensitive to
+individual missed latches and to the transition at second 5.
+Causality open. Check final warm and cold runs, guest progress
+and longer intervals before accepting pacing improvements.

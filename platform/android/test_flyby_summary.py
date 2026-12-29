@@ -38,6 +38,29 @@ class FlybyTest(unittest.TestCase):
             with self.subTest(old=old), self.assertRaises(ValueError):
                 self.read(self.log.replace(old, new))
 
+    def test_binding_changes(self):
+        rows = []
+        for line in self.log.splitlines():
+            if line.startswith("flyby="):
+                mode, group = (line.split()[i].split("=")[1] for i in (0, 4))
+                runs = 48 if mode == "batched" else 480
+                changes = runs if group == "1" else 2
+                sets = 1 if mode == "fixed" else changes
+                rows.extend([line.replace("commands=480", f"commands={runs}"),
+                             "stage pipeline_lookup n=28800 ns=100", "stage bindings n=28800 ns=200",
+                             f"binding runs={runs*60} commands={(runs+changes+sets+4)*60}",
+                             f"stage record_bindings n={runs*60} ns=100"])
+            else:
+                rows.append(line)
+        path = Mock()
+        path.read_text.return_value = "\n".join(rows)
+        data = trial(path, timed=True, disjoint=True, binding="reused")
+        self.assertEqual(data["batched", 3, 1]["emitted"], 148)
+        self.assertEqual(data["fixed", 48, 240]["emitted"], 487)
+        path.read_text.return_value = "\n".join(rows).replace("commands=8880", "commands=8881")
+        with self.assertRaisesRegex(ValueError, "binding count"):
+            trial(path, timed=True, disjoint=True, binding="reused")
+
     def test_disjoint_requires_actual_merges(self):
         with self.assertRaises(ValueError):
             self.read(self.log, True)

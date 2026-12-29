@@ -954,6 +954,37 @@ int main()
     finish();
     gpu->SyncDepth(depth);
     assert(pixels[16 * 64 + 16] == 0xff0000 && depths[16 * 64 + 16] >> 24 == 7);
+    // Same pipeline and descriptor throughout. Change only the dynamic
+    // scissor, stencil reference or viewport, then restart recording.
+    state.render[56] = 8;
+    state.render[174] = 1;
+    state.scissor[2] = 24;
+    state.scissor[3] = 32;
+    for (unsigned pass = 0; pass < 2; ++pass)
+    {
+        assert(gpu->Begin(surface, &depth));
+        gpu->Clear(7, 0xff0000ff, 1, 0, nullptr, 0, state);
+        state.render[57] = 3;
+        render(closer);
+        state.scissor[0] = 12;
+        render(farther);
+        state.render[57] = 5;
+        state.viewport_width = 32;
+        render(farther);
+        state.scissor[0] = 0;
+        state.viewport_width = 64;
+        state.scissor[2] = 10;
+        state.render[57] = 3;
+        render(closer);
+        finish();
+        gpu->SyncDepth(depth);
+        assert(pixels[16 * 64 + 11] == 0xff0000 && (depths[16 * 64 + 11] >> 24) == 3);
+        assert(pixels[16 * 64 + 16] == 0xff00 && (depths[16 * 64 + 16] >> 24) == 5);
+        assert(pixels[16 * 64 + 26] == 0xff && (depths[16 * 64 + 26] >> 24) == 0);
+        state.scissor[2] = 24;
+    }
+    puts("VULKAN DYNAMIC STATE PASS");
+    state.render[174] = 0;
     state.render[52] = 0;
     struct Textured
     {

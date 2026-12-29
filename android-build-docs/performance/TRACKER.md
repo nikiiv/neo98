@@ -330,3 +330,9 @@ on 9. Synthetic output matched within each device across all pairs. See
 [BENCHMARKS](BENCHMARKS.md) for early gaps, steady FPS and layer lows.
 PISSUE-068 fixed and covered. PISSUE-061 remains open. Next isolate
 switches between existing pipelines in a separate branch after review.
+
+## PERF-031 · IN PROGRESS · Vulkan draw preparation
+
+[EXP-036](experiments/EXP-036.md) from f98ed16. Compare actual
+state emissions, CPU recording time, GPU time and S9 replays with
+the driver cache primed. Only Explorer slot 2, Lmaps=1.

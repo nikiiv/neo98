@@ -11,7 +11,7 @@ CASES = list(product(("indexed", "fixed", "batched"), (3, 48), (1, 240)))
 STAGES = dict(device=60, wait=60, draw=480 * 60, convert=60)
 
 
-def trial(path, timed, disjoint=False):
+def trial(path, timed, disjoint=False, binding=None):
     rows = {}
     pending = None
     for line in path.read_text().splitlines():
@@ -27,8 +27,22 @@ def trial(path, timed, disjoint=False):
                 pending = row
         elif pending:
             stage = re.search(r"stage (\w+) n=(\d+) ns=(\d+)", line)
-            if stage and stage[1] in STAGES:
-                if int(stage[2]) != STAGES[stage[1]] or stage[1] in pending:
+            counts = STAGES
+            if binding:
+                counts = dict(STAGES, bindings=480 * 60, pipeline_lookup=480 * 60,
+                              record_bindings=commands * 60)
+                if "binding runs=" in line:
+                    # Each test frame starts one pass, so all four dynamic
+                    # values must be set exactly once. Each run binds vertices.
+                    changes = commands if group == 1 else 2
+                    sets = 1 if mode == "fixed" else changes
+                    total = commands + changes + sets + 4
+                    if (binding != "reused" or "emitted" in pending or
+                            not line.endswith(f"binding runs={commands*60} commands={total*60}")):
+                        raise ValueError(f"{path}: wrong binding count at {key}")
+                    pending["emitted"] = total
+            if stage and stage[1] in counts:
+                if int(stage[2]) != counts[stage[1]] or stage[1] in pending:
                     raise ValueError(f"{path}: unexpected {stage[1]} count")
                 pending[stage[1]] = int(stage[3]) / 60e6
             if "work draws=" in line:
@@ -38,7 +52,11 @@ def trial(path, timed, disjoint=False):
                 expected = dict(draws=480, indexed=0 if mode == "batched" else 480,
                                 pipeline_changes=changes, set_changes=bindings, blend=480,
                                 textures=bindings, primitives=960, other_reads=1, passes=1)
-                if not STAGES.keys() <= pending.keys() or any(int(work[k]) != n*60 for k, n in expected.items()):
+                if binding == "full":
+                    pending["emitted"] = commands * 7
+                elif binding and "emitted" not in pending:
+                    raise ValueError(f"{path}: missing binding counts at {key}")
+                if not counts.keys() <= pending.keys() or any(int(work[k]) != n*60 for k, n in expected.items()):
                     raise ValueError(f"{path}: mismatched timing or draw counters at {key}")
                 pending = None
     if pending or rows.keys() != set(CASES):
@@ -46,12 +64,16 @@ def trial(path, timed, disjoint=False):
     return rows
 
 
-def compare(folder, disjoint=None, paired=False):
+def compare(folder, disjoint=None, paired=False, binding_control=None):
     def series(directory, **options):
         return [trial(path, **options) for path in sorted(directory.glob("trial*.txt"))]
 
-    plain = series(folder / "control", timed=False)
-    timed = [] if paired else series(folder / "candidate", timed=True)
+    if binding_control:
+        plain = series(folder / "control", timed=True, disjoint=True, binding=binding_control)
+        timed = series(folder / "candidate", timed=True, disjoint=True, binding="reused")
+    else:
+        plain = series(folder / "control", timed=False)
+        timed = [] if paired else series(folder / "candidate", timed=True)
     if paired:
         disjoint = folder / "candidate"
     extra = [] if disjoint is None else series(disjoint, timed=False, disjoint=True)
@@ -66,6 +88,13 @@ def compare(folder, disjoint=None, paired=False):
             raise ValueError(f"Different output for side {size}")
     if plain[0]["fixed", 3, 1]["checksum"] == plain[0]["fixed", 48, 1]["checksum"]:
         raise ValueError("Changing tile size did not change output")
+    if binding_control:
+        fields = ("emitted", "pipeline_lookup", "bindings", "record_bindings", "draw", "device", "median")
+        print("mode side group", *(f"{f}_A {f}_B" for f in fields))
+        for key in CASES:
+            print(*key, *(f"{median(float(t[key][f]) for t in trials):.3f}"
+                          for f in fields for trials in (plain, timed)))
+        return
     print("mode side group commands plain_ms plain_p95",
           "timed_ms device wait draw convert" if timed else "",
           "new_commands new_ms new_p95" if extra else "")
@@ -87,5 +116,7 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--paired", action="store_true", help="Compare plain control and plain disjoint candidate")
     mode.add_argument("--disjoint", type=Path, help="Additional plain trials with disjoint fan batching")
+    mode.add_argument("--binding-control", choices=("full", "reused"),
+                      help="Both arms timed with disjoint batching. Select the control binding policy.")
     args = parser.parse_args()
-    compare(args.folder, args.disjoint, args.paired)
+    compare(args.folder, args.disjoint, args.paired, args.binding_control)

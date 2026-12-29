@@ -14,6 +14,7 @@ def intervals(log, limit):
     rows = []
     restored = None
     pipelines = None
+    has_bindings = "binding runs=" in log
     has_pipeline = "pipeline loaded=" in log
     fex = None
     has_totals = "fex totals " in log
@@ -36,10 +37,17 @@ def intervals(log, limit):
             fex = {k: int(v) for k, v in re.findall(r"(\w+)=(\d+)", line.split("fex totals ")[1])}
             if set(fex) != {"compile_ns", "clears", "invalidations", "drops"}:
                 raise ValueError("Incomplete FEX totals")
+        if "binding runs=" in line:
+            match = re.search(r"binding runs=(\d+) commands=(\d+)$", line)
+            if not match or "bind_runs" in work:
+                raise ValueError("Malformed or duplicate binding counters")
+            work["bind_runs"], work["bind_commands"] = map(int, match.groups())
         if "stage " in line:
-            match = re.search(r"stage (\w+) n=\d+ ns=(\d+)", line)
+            match = re.search(r"stage (\w+) n=(\d+) ns=(\d+)", line)
             if match:
-                timers[match[1]] += int(match[2])
+                if has_bindings and match[1] == "record_bindings":
+                    work["record_calls"] += int(match[2])
+                timers[match[1]] += int(match[3])
         if any(tag in line for tag in ("work draws=", "snapshot distinct=", "reuse full_clears=",
                                         "topology lists=")):
             work.update({k: int(v) for k, v in re.findall(r"(\w+)=(\d+)", line)})
@@ -50,6 +58,11 @@ def intervals(log, limit):
         if last is None or not .97 <= stamp - last <= 1.2 or "mode=1280x1024x16" not in line:
             raise ValueError("Missing or irregular 1280x1024 replay sample")
         counts = {k: int(v) for k, v in re.findall(r"(\w+)=(\d+)", line)}
+        if has_bindings:
+            runs = work.get("bind_runs")
+            if (runs is None or runs != work.pop("record_calls", 0) or
+                    not runs <= work["bind_commands"] <= 7 * runs):
+                raise ValueError("Inconsistent binding counters")
         if has_pipeline:
             if (pipelines is None or
                     (rows and any(v != rows[-1][1][k] for k, v in pipelines.items() if k in ("loaded", "load_ns"))) or

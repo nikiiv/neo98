@@ -201,7 +201,6 @@ class Vulkan final : public Gpu::Backend
     }
 #ifdef NEO98_TEXTURE_TRACE
     AndroidProfile::TextureTrace texture_trace;
-    VkPipeline emitted_pipeline = VK_NULL_HANDLE;
 #endif
     bool color_initialized = false;
     bool staging_current = false;
@@ -225,7 +224,7 @@ class Vulkan final : public Gpu::Backend
             return pipeline == b.pipeline && set == b.set && bias == b.bias && stencil == b.stencil &&
                    !memcmp(&viewport, &b.viewport, sizeof viewport) && !memcmp(&scissor, &b.scissor, sizeof scissor);
         }
-    } last_run{}, deferred{};
+    } last_run{}, deferred{}, emitted{};
     static constexpr unsigned MaxVertices = 64;
     static constexpr VkDeviceSize RunBytes = MaxVertices * sizeof(Vertex);
     struct Bounds
@@ -294,18 +293,36 @@ class Vulkan final : public Gpu::Backend
     }
     void BindRun(const Run &run, VkBuffer buffer)
     {
-#ifdef NEO98_TEXTURE_TRACE
-        texture_trace.Binding(emitted_pipeline != run.pipeline);
-        emitted_pipeline = run.pipeline;
+        // All graphics pipelines share one layout and the same four dynamic
+        // states. Compare actual emission order, including deferred runs.
+#ifdef NEO98_TIMINGS
+        AndroidProfile::Scope recording(AndroidProfile::record_bindings);
 #endif
+        const bool first = !emitted.pipeline;
+        const bool pipeline = emitted.pipeline != run.pipeline;
+        const bool descriptor = emitted.set != run.set;
+        const bool viewport = first || memcmp(&emitted.viewport, &run.viewport, sizeof run.viewport);
+        const bool scissor = first || memcmp(&emitted.scissor, &run.scissor, sizeof run.scissor);
+        const bool bias = first || emitted.bias != run.bias;
+        const bool stencil = first || emitted.stencil != run.stencil;
+#ifdef NEO98_TEXTURE_TRACE
+        texture_trace.Binding(pipeline);
+#endif
+#ifdef NEO98_TIMINGS
+        AndroidProfile::bind_commands.fetch_add(1 + pipeline + descriptor + viewport + scissor + bias + stencil,
+                                                std::memory_order_relaxed);
+#endif
+        if (pipeline)
+            vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_GRAPHICS, run.pipeline);
+        if (descriptor)
+            vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &run.set, 0, nullptr);
         VkDeviceSize offset = 0;
-        vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_GRAPHICS, run.pipeline);
-        vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &run.set, 0, nullptr);
         vkCmdBindVertexBuffers(command, 0, 1, &buffer, &offset);
-        vkCmdSetViewport(command, 0, 1, &run.viewport);
-        vkCmdSetScissor(command, 0, 1, &run.scissor);
-        vkCmdSetDepthBias(command, -float(int(run.bias)), 0, 0);
-        vkCmdSetStencilReference(command, VK_STENCIL_FACE_FRONT_AND_BACK, run.stencil);
+        if (viewport) vkCmdSetViewport(command, 0, 1, &run.viewport);
+        if (scissor) vkCmdSetScissor(command, 0, 1, &run.scissor);
+        if (bias) vkCmdSetDepthBias(command, -float(int(run.bias)), 0, 0);
+        if (stencil) vkCmdSetStencilReference(command, VK_STENCIL_FACE_FRONT_AND_BACK, run.stencil);
+        emitted = run;
     }
     void FlushRun()
     {
@@ -784,6 +801,7 @@ class Vulkan final : public Gpu::Backend
         ++AndroidProfile::passes;
         prior_pipeline = VK_NULL_HANDLE;
 #endif
+        emitted = {};
         vkCmdBeginRenderPass(command, &render, VK_SUBPASS_CONTENTS_INLINE);
     }
     bool StartCommand()
@@ -887,6 +905,9 @@ class Vulkan final : public Gpu::Backend
     }
     VkPipeline Pipeline(VkPrimitiveTopology topology, const Gpu::State &state, bool glide = false, bool packed = false)
     {
+#ifdef NEO98_TIMINGS
+        AndroidProfile::Scope lookup(AndroidProfile::pipeline_lookup);
+#endif
         std::array<unsigned, 29 + FixedConstants> key = {unsigned(topology), unsigned(has_depth)};
         key[24] = glide;
         const bool flat = state.render[9] == 1;

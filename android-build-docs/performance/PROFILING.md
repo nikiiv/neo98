@@ -533,3 +533,32 @@ before first presentation. Never count layer updates as unique images.
 The Vulkan header-only host test builds with a C++20 compiler and
 Vulkan include path. Run it in a writable scratch directory with
 address and undefined behavior sanitizers enabled.
+
+## EXP-036
+
+Use the EXP-035 warm replay protocol for slot 2 only. The timing
+variant adds -Ptimings to -PstateOpt. In measurement builds the
+record_bindings scope counts actual binding groups after draw
+batching, including deferred groups. The binding log counts Vulkan
+commands emitted inside BindRun. Index-buffer binding is outside
+this scope. Logical changes before batching remain in the work row.
+The replay parser checks group counts against scope calls. Use
+per_frame.bind_runs and per_frame.bind_commands and the ms object.
+
+Use two unstripped timing libraries with the AGP directory structure
+preserved, on an idle ARM64 device. For the original control with the
+two new timers and all seven calls per run, use full. With both
+libraries reusing bindings, substitute reused.
+
+```sh
+python3 -B platform/android/renderer_bench.py "$control" "$label" --against "$candidate" --flyby --1280
+python3 -B platform/android/flyby_summary.py "build/android/perf/$label" --binding-control full
+```
+
+The same logical blend and texture changes can yield different actual
+binding counts. In this fixed single-pass workload there is one vertex
+buffer bind per emitted group and four initial dynamic commands. Each
+alternating group changes pipeline, grouped passes need two pipeline
+binds and fixed texture needs only one descriptor bind. Validate
+these predictions against the log. Full control uses seven commands
+per measured group by construction.

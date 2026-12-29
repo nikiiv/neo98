@@ -52,6 +52,16 @@ class ReplayTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Nonoverlapping"):
             first_gap_max(dumps, times, 1, 2)
 
+    def test_binding_counts(self):
+        row = "13.0 binding runs=3 commands=11\n13.0 stage record_bindings n=3 ns=50\n"
+        log = self.log.replace("12.0 sample", row.replace("13.0", "12.0") + "12.0 sample")
+        log = log.replace("13.0 topology", row + "13.0 topology")
+        self.assertEqual(intervals(log, 2)[1][2]["bind_commands"], 11)
+        for bad in (log.replace("commands=11", "commands=22"), log.replace("n=3 ", "n=4 "),
+                    log.replace(row, ""), log.replace(row, row + row)):
+            with self.assertRaisesRegex(ValueError, "binding"):
+                intervals(bad, 2)
+
     def test_topology_attribution(self):
         a, b, c = intervals(self.log, 3)
         self.assertEqual(b[2]["strips"], 420)

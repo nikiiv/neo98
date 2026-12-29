@@ -758,3 +758,25 @@ The slowest tail of a short 120 Hz layer window is sensitive to
 individual missed latches and to the transition at second 5.
 Causality open. Check final warm and cold runs, guest progress
 and longer intervals before accepting pacing improvements.
+
+## PISSUE-070 · Low · PASSED · Local exit check confused state and return code
+
+While switching builds during EXP-036, a local shell check expected
+guest stop status=0. PID 6590 logged status=1 and an empty error
+after session ended flags=1 code=0, then exited. See exp36/B/stop.log.
+The check read X86::Application::State as the exit code. In
+src/x86_app.h 0 is Running and 1 is Idle. The session-end callback
+can stop the worker while Explorer is idle. Both are valid here.
+Use the committed session code and verify process exit before install.
+The subsequent deployment procedure accepted code 0 with no PID.
+No app or repository exit behavior changed.
+
+### PISSUE-069 update · IN PROGRESS
+
+EXP-037 C vs A. Warm 5–9 s median returned to 40. Warm 4–19 s
+fell 40 → 33.75 and 14–16 s fell 40 → 34.29. The corresponding
+cold comparison improved or held steady. P95 and p99 25 ms.
+C4 covered missing C1 late history per PISSUE-054. Do not pool the
+arms. Short windows, changing guest progress and CPU scheduling
+remain confounders. Compare longer interleaved runs and attribute
+missed latches before claiming better pacing.

@@ -103,7 +103,7 @@ def first_gap_max(dumps, times, start, end):
     return max(b - a for a, b in zip(history, history[1:])) / 1e6
 
 
-def report(path, start, end, *, launch_mode=None):
+def report(path, start, end, *, launch_mode=None, pipeline_cache=None):
     if not 1 <= start < end:
         raise ValueError("Skip at least one warmup interval")
     log = (path / "guest.log").read_text()
@@ -113,6 +113,10 @@ def report(path, start, end, *, launch_mode=None):
     if launch_mode is not None and launches != [(launch_mode, "FEX")]:
         raise ValueError(f"Expected one {launch_mode} FEX launch, found {launches}")
     samples = intervals(log, end)
+    if pipeline_cache is not None:
+        loaded = samples[0][1].get("loaded")
+        if loaded is None or bool(loaded) != (pipeline_cache == "warm"):
+            raise ValueError(f"Expected {pipeline_cache} pipeline cache, found loaded={loaded}")
     rows = samples[start-1:]
     result = summarize(path, window=(rows[0][0], rows[-1][0]))
     if "created" in samples[0][1]:
@@ -156,6 +160,8 @@ def report(path, start, end, *, launch_mode=None):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--pipeline-cache", choices=("cold", "warm"),
+                        help="Require zero (cold) or positive (warm) driver cache bytes at launch")
     parser.add_argument("--first-gap", action="store_true", help="Include maximum first-sample layer gap")
     parser.add_argument("--start", type=int, default=1)
     parser.add_argument("--end", type=int, default=11)
@@ -164,7 +170,8 @@ if __name__ == "__main__":
     parser.add_argument("paths", type=Path, nargs="+")
     args = parser.parse_args()
     for folder in args.paths:
-        result = report(folder, args.start, args.end, launch_mode=args.launch_mode)
+        result = report(folder, args.start, args.end, launch_mode=args.launch_mode,
+                        pipeline_cache=args.pipeline_cache)
         if args.first_gap:
             log = (folder / "guest.log").read_text()
             restored, = [float(line.split()[0]) for line in log.splitlines() if "state probe rebuilt=1" in line]

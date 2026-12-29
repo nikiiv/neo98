@@ -33,7 +33,9 @@ class ReplayTest(unittest.TestCase):
             for i, line in enumerate(lines[2:], 1):
                 log.extend([f"pipeline loaded=32 created={i} valid={i} hits=1 create_ns={i * 50} load_ns=12", line])
             (path / "guest.log").write_text("\n".join(log))
-            pipeline = report(path, 1, 3)["pipeline"]
+            pipeline = report(path, 1, 3, pipeline_cache="warm")["pipeline"]
+            with self.assertRaisesRegex(ValueError, "cold pipeline cache"):
+                report(path, 1, 3, pipeline_cache="cold")
             self.assertEqual(pipeline["first"]["create_ns"], 50)
             self.assertEqual(pipeline["window"]["create_ns"], 100)
             self.assertEqual(pipeline["total"]["created"], 3)
@@ -105,6 +107,19 @@ class ReplayTest(unittest.TestCase):
                 (path / "guest.log").write_text(bad)
                 with self.assertRaisesRegex(ValueError, "FEX"):
                     report(path, 1, 3)
+
+    def test_cold_cache_requires_explicit_zero(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)
+            lines, _ = self._capture(path)
+            with self.assertRaisesRegex(ValueError, "cold pipeline cache"):
+                report(path, 1, 3, pipeline_cache="cold")
+            stats = "pipeline loaded=0 created=3 valid=3 hits=2 create_ns=100 load_ns=12"
+            log = lines[:2] + [item for line in lines[2:] for item in (stats, line)]
+            (path / "guest.log").write_text("\n".join(log))
+            self.assertEqual(report(path, 1, 3, pipeline_cache="cold")["pipeline"]["loaded"], 0)
+            with self.assertRaisesRegex(ValueError, "warm pipeline cache"):
+                report(path, 1, 3, pipeline_cache="warm")
 
     def test_nested_compilation_overcount(self):
         with tempfile.TemporaryDirectory() as tmp:

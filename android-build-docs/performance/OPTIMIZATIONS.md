@@ -100,3 +100,14 @@ or after cache eviction remain possible.
 The 60 FPS flyby target FAILED. No pipeline creation during 6–9 s.
 Investigate the cost of switching existing pipelines and bindings
 in a separate branch. Keep compilation and recurring work separate.
+
+## EXP-036 and EXP-037 · Retain both draw changes
+
+Skip duplicate bindings in actual command order at b84b886 and reuse
+descriptor key capacity on lookups. The binding count fell by 63% in
+the 6–9 s diagnostic. Matched synthetic BindTextures timings roughly
+halved. The two changes together improved 6–9 s S9 guest throughput
+6.3% with persistence off and 7.9% with it on. The isolated second
+change has a much smaller replay delta. See [measurements](BENCHMARKS.md).
+Monitor PISSUE-069 and descriptor misses. No generic pacing win or
+60 FPS claim. Keep the existing default of persistent driver data.

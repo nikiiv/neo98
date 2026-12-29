@@ -285,3 +285,25 @@ The layer can repeat frames. These are replay rates, with no unique
 image or sustained combat claim. The first second is outside both FPS
 windows. No creation in any 6–9 s window. Light-mapped 5–9 s lows
 varied from 30 to 40 warm and 34.29 to 40 cold.
+
+## EXP-036 and EXP-037 · S9 draw preparation
+
+Explorer slot 2, 1280×1024, Lmaps=1, FEX 300. Three complete
+samples per median. A f98ed16, B b84b886, C adds descriptor key
+storage reuse. Cold means no persistent pipeline file loaded. 1%
+lows refer to layer intervals that can include repeats.
+
+| File | Interval | Guest/s A → B → C | Layer/s A → B → C | Layer 1% low A → B → C |
+|---|---|---|---|---|
+| Warm | 5–9 | 48.11 → 50.59 → 51.15 | 49.85 → 51.32 → 52.50 | 40 → 36 → 40 |
+| Warm | 6–9 | 48.55 → 52.06 → 52.40 | 49.61 → 52.14 → 53.52 | 40 → 40 → 40 |
+| Warm | 14–16 | 58.29 → 57.86 → 58.77 | 58.49 → 58.73 → 59.50 | 40 → 40 → 34.29 |
+| Warm | 4–19 | 55.44 → 56.36 → 56.69 | 56.57 → 57.14 → 57.34 | 40 → 37.24 → 33.75 |
+| Cold | 5–9 | 48.55 → — → 50.84 | 49.40 → — → 52.11 | 34.29 → — → 36 |
+| Cold | 6–9 | 48.48 → — → 51.52 | 49.53 → — → 52.67 | 40 → — → 40 |
+| Cold | 14–16 | 57.88 → — → 58.68 | 57.74 → — → 59.25 | 40 → — → 40 |
+| Cold | 4–19 | 55.42 → — → 56.52 | 56.11 → — → 57.40 | 33.75 → — → 37.24 |
+
+B was only tested warm. All median layer p95 and p99 values
+25 ms. No new pipelines in 6–9 s. [EXP-037](experiments/EXP-037.md)
+documents the coverage exclusions and controls. PISSUE-069 remains open.

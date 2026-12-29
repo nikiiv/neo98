@@ -135,6 +135,7 @@ class Vulkan final : public Gpu::Backend
     std::map<std::array<unsigned, 29 + FixedConstants>, VkPipeline> pipelines;
     std::map<std::array<unsigned, 9>, VkSampler> samplers;
     std::unordered_map<std::string, VkDescriptorSet> descriptor_sets;
+    std::string descriptor_key;
     struct CachedTexture
     {
         Image image;
@@ -1330,7 +1331,10 @@ class Vulkan final : public Gpu::Backend
         u.flags[0] = state.render[28];
         u.w_range = {{state.w_near, state.w_far > state.w_near ? state.w_far : state.w_near + 1, 0, 0}};
         const size_t uniform_size = glide ? sizeof *glide : sizeof u;
-        std::string key;
+        // Most lookups hit. Reuse the scratch allocation across draws and
+        // copy the complete key into map-owned storage only on a miss.
+        auto &key = descriptor_key;
+        key.clear();
         auto append = [&](const void *data, size_t size)
         { key.append(static_cast<const char *>(data), size); };
         const unsigned kind[] = {unsigned(glide != nullptr), unsigned(state.vertex_shader.tokens != nullptr),
@@ -1427,7 +1431,7 @@ class Vulkan final : public Gpu::Backend
                 vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
             }
         }
-        descriptor_sets.emplace(std::move(key), set);
+        descriptor_sets.emplace(key, set);
 #ifdef NEO98_TIMINGS
         ++AndroidProfile::descriptors;
 #endif

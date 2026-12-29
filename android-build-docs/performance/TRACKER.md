@@ -331,8 +331,26 @@ on 9. Synthetic output matched within each device across all pairs. See
 PISSUE-068 fixed and covered. PISSUE-061 remains open. Next isolate
 switches between existing pipelines in a separate branch after review.
 
-## PERF-031 · IN PROGRESS · Vulkan draw preparation
+## PERF-031 · PASSED · Vulkan draw preparation
 
 [EXP-036](experiments/EXP-036.md) from f98ed16. Compare actual
 state emissions, CPU recording time, GPU time and S9 replays with
 the driver cache primed. Only Explorer slot 2, Lmaps=1.
+
+PERF-031 · PASSED at b84b886. Command suppression reduced actual
+binding calls in the 6–9 s flyby by 63% in the timed replay. Three
+plain S9 runs each, guest/s 48.55 → 52.06. Layer 1% lows varied by
+window. See PISSUE-069. Screenshots v36b2_6 and v36b2_14 showed
+ships, nebula and debris. The 60 FPS gate remains open.
+
+## PERF-032 · PASSED · Descriptor key storage
+
+[EXP-037](experiments/EXP-037.md). Measure an isolated storage change
+above b84b886 on the same roadmap branch. Repeat the final comparison
+with persistence disabled against the original f98ed16 control.
+
+PERF-032 verified. Three matched synthetic pairs on S9 with identical
+output and roughly half the BindTextures time. The combined 6–9 s
+guest rate increased 48.48 → 51.52 with no file loaded. No new
+pipelines there. Layer low remained 40. Adreno and emulator Vulkan
+tests passed. The warm combined window pacing risk remains open.

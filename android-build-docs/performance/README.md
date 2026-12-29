@@ -68,3 +68,5 @@ Commit only procedures, analysis and aggregate data.
 * [EXP-035 Vulkan pipeline cache persistence](experiments/EXP-035.md)
 
 * [EXP-036 Vulkan command recording and draw state](experiments/EXP-036.md)
+
+* [EXP-037 Descriptor preparation and the cache-disabled comparison](experiments/EXP-037.md)

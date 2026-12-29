@@ -21,3 +21,9 @@ and [device table](reports/COMBAT.md). 1280×1024 and 1024×768 have three
 30 s intervals each. Same Direct3D installation. Captured controls and HUD
 with FEX and Vulkan. See PISSUE-002 for variability. Next, lower resolutions
 and deterministic renderer fixture. No A/B gain claimed.
+
+## PERF-009 · Synthetic controls · PASSED
+
+[EXP-003](experiments/EXP-003.md) meets the first deterministic native
+fixture gate on the S9. Recalibrate material mix and switch frequency when
+the sampled renderer trace is ready. This native timing excludes x86.

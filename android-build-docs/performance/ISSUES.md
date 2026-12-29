@@ -33,3 +33,10 @@ Offline assembleRelease failed in lintVitalAnalyzeRelease with the missing
 31.10.1 lint-gradle dependency. Retried with network on the existing cache.
 See release-original.log and release-online.log under the private evidence
 root. Full assembleRelease passed including lint, unsigned output preserved.
+
+## PISSUE-005 · Low · PASSED
+
+Starting the first native test binary on the AVD failed to load
+libc++_shared.so. The APK runtime is statically linked. Use the same
+NDK driver with -static-libstdc++ on the probe. Three 24-case runs on
+each target completed with Vulkan and real synchronous readback (EXP-003).

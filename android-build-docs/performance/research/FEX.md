@@ -1,0 +1,29 @@
+# CPU translation · PERF-006 · IN PROGRESS
+
+The adapter in tools/host_fex_cpu.cpp uses a 32-bit guest on ARM64. The
+pinned patch charges every block head including loops, and the signal path
+handles invalidation. Default multiblock on, instruction cap 300, L2 on.
+NEO98_FEX_MULTIBLOCK=0 is an isolated control. Never change page access,
+code write guards, memory ordering or x87 guarantees for benchmark scores.
+The Android stats field is a cumulative translation count. NEO98_FEX_STATS
+in the desktop host prints per-second compilations, compile time, clears,
+range invalidations, SMC drops, memory faults, JIT exits and budget exits.
+stderr needs a capture route on Android. The timed variant samples compile
+time from the same patched statistics and counts translated returns.
+Translated wall time includes compilation and traps. Translation count is
+not an L1 miss count.
+
+## Startup caching
+
+Cost upper bound for eliminating compilation alone is the observed CompileNs
+delta on the critical path. Compare cold launch, restart and active targeting.
+Linking cached code across launches would require stable code identity,
+feature/version matching, address relocation, invalidation and W^X-safe
+reconstruction. Study the pinned revision before designing an on-disk format.
+
+## Ahead-of-time compilation
+
+Track independently from warm block lookup. Begin with the library and
+the application adapter boundary. Require separate cold-start, first-use
+and warm-window measurements before enabling an offline compilation flow.
+The synthetic host renderer never executes FEX.

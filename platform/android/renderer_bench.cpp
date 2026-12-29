@@ -1,0 +1,141 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Native offscreen Vulkan throughput. No guest, compositor or refresh cap.
+#include "../../src/gpu_backend.h"
+#include "../../tools/host_vulkan.h"
+#include <algorithm>
+#ifdef __ANDROID__
+#include <android/log.h>
+// Resolve the optional reporter only when linked to the timed variant.
+namespace AndroidProfile { void Report() __attribute__((weak)); }
+#endif
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <vector>
+
+namespace
+{
+using Clock = std::chrono::steady_clock;
+struct Vertex { float x, y, z, rhw; unsigned color; float u, v; };
+
+void Run(Gpu::Backend &gpu, int w, int h, int calls, int group, int area)
+{
+    std::vector<unsigned short> image(size_t(w) * h);
+    Gpu::Surface target;
+    target.bits = reinterpret_cast<unsigned char *>(image.data());
+    target.width = w;
+    target.height = h;
+    target.pitch = w * 2;
+    target.bit_count = 16;
+    target.r_mask = 0xf800;
+    target.g_mask = 0x7e0;
+    target.b_mask = 31;
+    Gpu::State state;
+    state.viewport_width = w;
+    state.viewport_height = h;
+    state.render[22] = 1;
+    state.render[26] = 1;
+    state.render[19] = 5;
+    state.render[20] = 6;
+    state.stage[0][1] = 4;
+    state.stage[0][2] = 2;
+    state.stage[0][3] = 0;
+    state.stage[0][4] = 2;
+    state.stage[0][5] = 0;
+    state.stage[1][1] = 1;
+    state.stage[1][4] = 1;
+    std::vector<unsigned> atlas(16 * 64 * 64);
+    for (unsigned i = 0; i < atlas.size(); ++i)
+        atlas[i] = 0xff000000 | ((i * 7333u) & 0xffffff);
+    Gpu::Surface texture;
+    texture.width = texture.height = 64;
+    texture.pitch = 256;
+    texture.bit_count = 32;
+    texture.r_mask = 0xff0000;
+    texture.g_mask = 0xff00;
+    texture.b_mask = 255;
+    texture.owner = 1;
+    texture.generation = 1;
+    Gpu::Draw draw;
+    draw.primitive = Gpu::TriangleList;
+    draw.fvf = 0x144;
+    draw.stride = sizeof(Vertex);
+    draw.vertex_count = 6;
+    draw.primitive_count = 2;
+    std::vector<double> samples;
+    unsigned checksum = 0;
+    auto initial = HostVulkan::Counters();
+    for (int frame = -15; frame < 60; ++frame)
+    {
+        if (frame == 0)
+        {
+#ifdef __ANDROID__
+            if (AndroidProfile::Report) AndroidProfile::Report();
+#endif
+            initial = HostVulkan::Counters();
+        }
+        auto start = Clock::now();
+        if (!gpu.Begin(target, nullptr)) std::abort();
+        gpu.Clear(1, 0xff183c45, 1, 0, nullptr, 0, state);
+        for (int i = 0; i < calls; ++i)
+        {
+            if (!(i % group))
+            {
+                texture.handle = 1 + (i / group) % 16;
+                texture.bits = reinterpret_cast<unsigned char *>(atlas.data() + (texture.handle - 1) * 4096);
+                gpu.SetTexture(0, &texture);
+            }
+            state.render[27] = (i / 8) % 2;
+            float x = float((i * 97 + frame + 15) % (w - area));
+            float y = float((i * 53 + frame + 15) % (h - area));
+            float r = x + area, b = y + area;
+            unsigned c = 0x8040ffff | ((i * 17u) & 0xff0000);
+            const Vertex quad[] = {{x,y,.2f,1,c,0,0}, {r,y,.2f,1,c,1,0}, {x,b,.2f,1,c,0,1},
+                                   {x,b,.2f,1,c,0,1}, {r,y,.2f,1,c,1,0}, {r,b,.2f,1,c,1,1}};
+            draw.vertices = reinterpret_cast<const unsigned char *>(quad);
+            gpu.Draw(draw, state);
+        }
+        gpu.End();
+        gpu.Sync(target, false);
+        if (frame >= 0)
+            samples.push_back(std::chrono::duration<double, std::milli>(Clock::now() - start).count());
+    }
+    auto final = HostVulkan::Counters();
+    if (final.draws - initial.draws != samples.size() * calls ||
+        final.readbacks - initial.readbacks != samples.size()) std::abort();
+    unsigned changed = 0;
+    for (auto pixel : image)
+    {
+        checksum = (checksum ^ pixel) * 16777619u;
+        if (pixel != image[0]) ++changed;
+    }
+    if (changed < 128) std::abort();
+    std::sort(samples.begin(), samples.end());
+    printf("width=%d height=%d calls=%d group=%d side=%d median=%.3f p95=%.3f pixels=%u checksum=%08x\n",
+           w, h, calls, group, area, (samples[29] + samples[30]) / 2, samples[56], changed, checksum);
+    fflush(stdout);
+#ifdef __ANDROID__
+    if (AndroidProfile::Report) AndroidProfile::Report();
+#endif
+    gpu.Release(target.bits, image.size() * 2);
+    gpu.Release(reinterpret_cast<unsigned char *>(atlas.data()), atlas.size() * 4);
+}
+}
+
+int main()
+{
+#ifdef __ANDROID__
+    __android_log_set_logger(__android_log_stderr_logger);
+#endif
+    auto gpu = HostVulkan::Install();
+    if (!gpu) return 1;
+    puts(gpu->Name());
+    for (int width : {640, 800, 1024, 1280})
+    {
+        int height = width == 1280 ? 1024 : width * 3 / 4;
+        for (int calls : {1, 560, 820, 1300})
+            Run(*gpu, width, height, calls, 4, 24);
+        Run(*gpu, width, height, 820, 1, 24);
+        Run(*gpu, width, height, 820, 4, 96);
+    }
+}

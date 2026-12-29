@@ -100,3 +100,9 @@ profiles DP2 1.913→1.608 ms. Retain the lower cost. No proven FPS gain.
 7d7e200 plus diagnostic routing and packed-depth fix. S9 T&L HAL 60.00
 guest/s for both x86 implementations. No observed FPS gain. Standard
 HAL pixel comparison failed. Separate synthetic experiment only.
+
+## EXP-017 · [Explorer launches](experiments/EXP-017.md)
+
+20328b1 → child17. Three desktop intro medians 47.38→54.79 layer/s,
+22.44→22.33 low, DX unavailable→55.26/s. Direct 20328b1 control
+58.32/s, 25.45 low. Keep launch modes separate.

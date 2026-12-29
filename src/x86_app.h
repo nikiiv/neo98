@@ -249,6 +249,10 @@ class Application final : private Pe32::AddressSpace
     // Pictures the display driver put on the screen: flips, and blits into
     // the primary surface (a game in a window). A frame counter for tests.
     unsigned HalPresents() const { return hal_presents; }
+    // A desktop's DirectDraw clients are separate guest processes. Count
+    // events on the machine worker, including clients that have since exited.
+    // Hosts sample unsigned deltas from the beginning of their session.
+    static unsigned SessionHalPresents() { return session_hal_presents; }
     // Progress the host can see from outside: API calls, plus the turns of a
     // DOS machine's loop, which runs DOSBox natively and calls no API while a
     // DOS program has the keyboard, and the turns of a modal loop of USER
@@ -4306,6 +4310,8 @@ private:
     void WithdrawFastGate(Import &item, unsigned gate, const char *why);
     unsigned import_count = 0, pending = 0, api_calls = 0, callbacks = 0, depth = 0, native_turns = 0;
     unsigned hal_presents = 0;   // HalPresents
+    static inline unsigned session_hal_presents = 0;
+    void RecordHalPresent() { ++hal_presents; ++session_hal_presents; }
     // A turn of a thread and the directed turn of the receiver of a
     // SendMessage (src/x86_app.cpp, HandSendOver).
     bool RunTurn(unsigned index, unsigned &remaining);

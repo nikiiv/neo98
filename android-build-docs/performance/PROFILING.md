@@ -112,3 +112,27 @@ arm. Pass both directories and --1280 to renderer_summary.py. Check
 the case set, changed pixels and final checksum before comparing medians.
 The default sweep still expects 24 cells. Rebuild consumers of the
 C++ backend interface when moving between these revisions.
+
+## EXP-017 · Desktop launch regression
+
+Keep the same game, overlay, guest refresh and 47 s protocol. Use the
+desktop selector with measure, and open the game via the Windows shell.
+The game must run as an Explorer child. Confirm mode=desktop at startup.
+Use normal guest controls to exit a mission, quit to Explorer and verify
+the original desktop stays responsive. Exit Windows normally to change
+packages. A direct run must instead return to Android on game exit.
+
+Save the PID-scoped log before the first exit gesture. A desktop log can
+contain earlier clicks and other runs. The first uptime line of raw
+identifies when the current test was armed. Require exactly one exclusive
+click since that marker and keep both clock checks. Use 89 polls,
+560 ms apart plus capture time. Check the observed layer history extends
+past 47 s. Keep the final 8 s out of averages.
+
+Use intro_summary.py --details to compare three quantities. Layer counts
+actual SurfaceFlinger events. Posts uses summed displayed interval counts
+and corresponds to the FPS overlay. Guest uses the DX counter delta and
+includes Flip and primary Blt. Neither counter proves distinct content.
+When a legacy desktop capture has Vulkan activity but no guest frames,
+--details rejects it. Use the plain summary for layer metrics. Never
+substitute readbacks for missing DX data.

@@ -477,10 +477,11 @@ python3 -B platform/android/launch.py 'C:\Program Files\Microsoft Games\StarLanc
 
 **FPS** counts successful posts to the Android window. The presenter can
 skip queued images or post a repeated picture. **DX** counts DirectDraw
-updates by the launched process, including flips and primary surface blits.
-It can stay at zero when a child of the desktop is rendering. Launch the
-game directly for this reading. Both counts use elapsed time and reset
-after pause. Neither counts individual Vulkan commands.
+updates across the Windows session, including flips and primary surface
+blits by games opened from Explorer. If several applications update the
+display, their activity contributes to the same DX reading. Both rates
+use elapsed time and restart sampling after a pause. Neither measures
+unique displayed images or individual Vulkan commands.
 
 The presenter draws the text on the final Android buffer after scaling.
 Guest textures, readback images and guest screenshots stay clean. The

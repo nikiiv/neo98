@@ -270,3 +270,64 @@ hashes. All three differed. llvm-readobj showed the order of imports varied
 because Python iterated a set. Pinned library and object order in the
 local build recipe. cmp passed on D16M.EXE, D16N.EXE and NDX16.DLL in
 replay16 against the measured files. No product build change.
+
+## PISSUE-029 · PASSED for root-only sleep · High · Game slower when launched from Explorer
+
+On SM-X910 at 20328b1 launch the desktop and double click StarLancer,
+then Instant Action. Expect similar throughput to the direct test. DESK17a
+produced 46.62 layer/s and 18.59 low. The earlier direct DP15abc median
+was 58.81 and 27.10. Android sleeps 2 ms after each pump if the root
+process waits for messages, regardless of children's work. Explorer can
+be idle while a child renders. Test with the existing SystemRunnable
+check used by the desktop hosts. Keep the guest clock and idle yield.
+[EXP-017](experiments/EXP-017.md) improved desktop median to 54.79/s
+in three trials. Direct check on the original APK was 58.32. PISSUE-033
+tracks the residual gap.
+
+## PISSUE-030 · PASSED · Medium · DX counter ignores child processes
+
+Same reproduction. Expected guest Flip activity. DX stayed at zero
+throughout DESK17a despite Vulkan draws, submissions and readbacks.
+The Android host sampled only the root Application's hal_presents.
+Test a machine-wide monotonic counter with unsigned deltas. Preserve
+per-process HalPresents and avoid a negative jump after a game exits.
+FIX17a/b/c logged 54.56/55.69/55.26 guest events/s. Normal exits to
+the desktop showed stable cumulative counts 4915, 9790, 14736. No
+counter reset or spike when a child exited.
+
+## PISSUE-031 · PASSED · Low · Direct-only harness assumptions
+
+Run the intro collector through a desktop shortcut. Earlier clicks
+invalidate the single-press test and the quit assertion expects the whole
+machine to exit. DESK17a returned to the desktop correctly, but the
+direct-only quit assertion failed. Select only presses since the raw
+pre-tap marker, reject extra presses and verify the desktop survives.
+Eight analyzer tests passed, including multiple desktop launches in the
+same log, a second click inside the measurement and missing guest frames.
+DESK17a/b/c were measured with the current marker check. DP15abc and
+V12abc still give the original medians.
+
+## PISSUE-032 · PASSED · Medium · Repeated round exit
+
+With DESK17b and c in the same game process, after the second capture
+press Escape and use the previously working relative swipes for Leave
+Mission. The option screen remained open instead of returning to the
+title. Reopening it and repeating the gesture after the countdown appeared
+also failed. Windows received exclusive clicks. The in-game pointer is
+absent from the captured menu. Unclear whether the input state or swipe
+target changed across rounds. Evidence in DESK17c-menu-exit, retryleave17
+and retryescmenu2. All exit attempts were after the measured window.
+Waiting was unnecessary. Escape, then use a screenshot to measure the
+remaining pointer displacement. In this round the pointer was already
+near the lower edge after the first positive move. Final relative move
+(+83,+151) positioned it over Leave Mission. Click returned to the title,
+then normal quit returned to Windows. Evidence repro17/cur17*.png. Avoid
+assuming one fixed swipe works across rounds. No input code change.
+
+## PISSUE-033 · IN PROGRESS · Medium · Residual shell pacing gap
+
+Compare FIX17abc to the direct protocol. Even with the scheduler fix,
+guest rate was 55.26/s vs 59.02/s in DIRECT17a and 58.41/s for the
+earlier DP15 controls. A guest parked by PaceFrame can wake before
+Android finishes its idle yield. Measure a deadline cap separately.
+PISSUE-018 still applies to Android presentation.

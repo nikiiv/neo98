@@ -60,3 +60,12 @@ EXP-016 finished. [Controlled results](native-directx/CONTROL.md).
 Both previous APKs and selectors restored. No shipped provider override.
 Retain shared packed depth correction. Next correlate actual display
 with changed posts (PISSUE-018) before evaluating further FPS changes.
+
+## Desktop launch investigation · PERF-011
+
+The previous intro protocol used a direct executable. On 20328b1 the
+same package via Explorer measured only 47.38 median layer/s, compared
+with 58.32 directly. Use [EXP-017](experiments/EXP-017.md) and
+[desktop protocol](PROFILING.md) when reproducing. Check guest child
+presents and post rate separately. The control is repro17/control.apk.
+The installation's saved selector remains desktop.

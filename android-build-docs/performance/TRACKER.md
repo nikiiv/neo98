@@ -159,3 +159,14 @@ guest CPU separately from nested host work before designing a bridge.
 * PASSED · EXP-014 CPU attribution and interface audit. [Results](native-directx/BENCHMARKS.md).
 * PASSED · EXP-015 [shared HAL staging](experiments/EXP-015.md). Three timed and three untimed S9 runs, matched synthetic and emulator controls. Verify PISSUE-018 separately.
 * PASSED · EXP-016 [x86 SDK feasibility control](native-directx/CONTROL.md) on S9 and AVD. Shared D24S8 fix. HAL pixel parity FAILED. Native COM bridge DEFERRED for lack of measured benefit.
+
+## PERF-011 · PASSED for scheduler and overlay · EXP-017 desktop performance
+
+Parent 20328b1. Reproduce the user's sub-50 overlay reading and compare
+desktop with direct launch on the S9. Validate scheduler and session
+counter behavior through game start, exit and subsequent launch.
+PISSUE-029, PISSUE-030, PISSUE-031.
+
+[EXP-017 evidence](experiments/EXP-017.md). Improved shell launch in
+three S9 trials and restored DX counting. Low FPS stayed near 22.
+Desktop launch remains a separate release test from direct launch.

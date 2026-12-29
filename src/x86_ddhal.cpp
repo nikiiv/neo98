@@ -2264,7 +2264,7 @@ unsigned Application::HalFlip(unsigned data)
         HalSync(view.bits, false);
     }
     User::ScreenChanged();
-    ++hal_presents;
+    RecordHalPresent();
     if (log && trace_calls)
     {
         char text[160];
@@ -2774,7 +2774,7 @@ unsigned Application::HalBlt(unsigned data)
     };
     HalPlane dst, src;
     if (!HalPlaneOf(Read32(data + D::BltDest), dst)) return answer(H::DDERR_INVALIDPARAMS);
-    if (dst.caps & H::DDSCAPS_PRIMARYSURFACE) ++hal_presents;
+    if (dst.caps & H::DDSCAPS_PRIMARYSURFACE) RecordHalPresent();
     const unsigned src_lcl = Read32(data + D::BltSource);
     const bool has_src = src_lcl && HalPlaneOf(src_lcl, src);
     auto rect_at = [&](unsigned at) {

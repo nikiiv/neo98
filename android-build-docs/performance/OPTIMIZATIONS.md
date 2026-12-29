@@ -28,3 +28,5 @@ any costs on the timing variant. Deploy only the compatible local signature.
 * EXP-015 · PASSED for copied bytes and DP2 time. Keep the span change on the performance branch. No change to lock or Flip.
 
 * EXP-016 · DEFERRED native bridge. No measured S9 uplift. Retain the shared D24S8 correctness fix only.
+
+* EXP-017 · PASSED. Check runnable children before sleeping on Explorer's message wait. Session DX telemetry includes the game.

@@ -1028,14 +1028,14 @@ struct Guest
                             program == "desktop" ? "desktop" : "direct",
                             app.cpu && app.cpu->Backend() == X86::CpuBackend::Fex ? "FEX" : "other");
         unsigned frames = 0;
-        unsigned previous_presents = app.HalPresents();
+        unsigned previous_presents = X86::Application::SessionHalPresents();
         std::optional<AndroidFrames::Rates> rates;
         bool first_sample = false;
         auto sample = std::chrono::steady_clock::now();
         auto report = [&] {
             const auto now = std::chrono::steady_clock::now();
             const long elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - sample).count();
-            const unsigned presents = app.HalPresents();
+            const unsigned presents = X86::Application::SessionHalPresents();
             if (controls.fps)
             {
                 first_sample = !rates;
@@ -1122,7 +1122,7 @@ struct Guest
                     if (paused)
                     {
                         sample = std::chrono::steady_clock::now();
-                        previous_presents = app.HalPresents();
+                        previous_presents = X86::Application::SessionHalPresents();
                         frames = 0;
                         rates.reset();
                         first_sample = false;
@@ -1168,7 +1168,7 @@ struct Guest
                             serial = User::FrameSerial();
                             const bool desktop_mode = !User::ScreenModeActive() && !User::ExclusiveMode();
 #ifdef NEO98_TIMINGS
-                            presenter->latest = app.HalPresents();
+                            presenter->latest = X86::Application::SessionHalPresents();
 #endif
                             presenter->Publish(User::Pixels(), width, height, desktop_mode, rates);
                             redraw = first_sample = false;
@@ -1227,7 +1227,9 @@ struct Guest
                 }
                 if ((measure || controls.fps) && std::chrono::steady_clock::now() - sample >= std::chrono::seconds(1))
                     report();
-                if (app.WaitingForInput())
+                // Explorer may be parked in GetMessage while a child is
+                // rendering. Only yield when the whole machine is quiet.
+                if (app.WaitingForInput() && !app.SystemRunnable())
                     std::this_thread::sleep_for(std::chrono::milliseconds(2));
             }
             else

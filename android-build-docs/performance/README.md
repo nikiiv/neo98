@@ -28,3 +28,5 @@ Commit only procedures, analysis and aggregate data.
 * [Selective HAL vertex staging](experiments/EXP-015.md)
 
 * [SDK x86 control and depth validation](native-directx/CONTROL.md)
+
+* [Explorer game scheduling and DX overlay](experiments/EXP-017.md)

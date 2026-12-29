@@ -550,7 +550,7 @@ unsigned Application::DxUnlock(unsigned handle)
     s->frame_lock = false;
     if (visible && frame)
     {
-        ++hal_presents;
+        RecordHalPresent();
         PaceFrame();
     }
     return DdOk;
@@ -690,7 +690,7 @@ unsigned Application::DxBlt(unsigned address, unsigned bytes)
     }
     if (dst && dst->host && dst->host == User::ScanoutBits())
     {
-        ++hal_presents;
+        RecordHalPresent();
         User::ScreenChanged();
         // A whole picture onto the visible surface waits for the rest of the
         // refresh period, like a flip.
@@ -754,7 +754,7 @@ unsigned Application::DxFlip(unsigned list, unsigned count, unsigned flags)
     if (shown.host == User::ScreenBits()) User::ResetScanout();
     else User::SetScanout(shown.host, shown.pitch);
     User::ScreenChanged();
-    ++hal_presents;
+    RecordHalPresent();
     // DDFLIP_NOVSYNC (8) is not honoured (HalFlip in src/x86_ddhal.cpp).
     if (!(flags & NEO98DX_FLIP_TOGDI)) PaceFrame();
     return DdOk;

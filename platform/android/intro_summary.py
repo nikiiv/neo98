@@ -14,7 +14,14 @@ INTRO_SECONDS = 47
 
 def window(path, seconds=INTRO_SECONDS):
     log = (path / "guest.log").read_text().splitlines()
-    presses = [line for line in log if "button=1 guest=" in line]
+    # The desktop shortcut and earlier rounds share this process log.
+    # Only the input after the device's pre-tap marker belongs to this run.
+    with (path / "raw").open() as history:
+        first = next(history, "").split()
+    if len(first) != 2:
+        raise ValueError(f"{path}: missing pre-tap marker")
+    armed = float(first[0])
+    presses = [line for line in log if "button=1 guest=" in line and float(line.split()[0]) >= armed]
     if len(presses) != 1 or "exclusive=1" not in presses[0]:
         raise ValueError(f"{path}: expected one exclusive guest press")
     # logcat -v monotonic uses seconds with millisecond precision.
@@ -95,9 +102,17 @@ def details(path, duration, stats):
         return int(rows[-1][1][key]) - int(rows[0][1][key])
 
     frames = delta("frames")
+    if frames == 0 and delta("draws") > 0:
+        raise ValueError(f"{path}: Vulkan active but no guest DirectDraw presents (check child counters)")
     if frames <= 0 or delta("draws") <= 0:
         raise ValueError(f"{path}: inactive guest")
-    return (f"guest={frames/seconds:.2f}/s over {seconds:.3f}s "
+    # The on-screen FPS counts completed posts per interval. DX is
+    # cumulative. The first interval starts before the measurement.
+    posts = ""
+    if all("displayed" in values for _, values in rows[1:]):
+        count = sum(int(values["displayed"]) for _, values in rows[1:])
+        posts = f"posts={count/seconds:.2f}/s "
+    return (f"{posts}guest={frames/seconds:.2f}/s over {seconds:.3f}s "
             f"draws={delta('draws')/frames:.1f}/frame reads={delta('readbacks')/frames:.3f}/frame "
             f"layer p95={stats['p95']:.2f}ms p99={stats['p99']:.2f}ms "
             f"over_budget={stats['over_budget']}/{stats['intervals']}")

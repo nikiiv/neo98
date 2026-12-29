@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from intro_summary import measure
+from intro_summary import details, measure
 
 
 class IntroTest(unittest.TestCase):
@@ -32,6 +32,33 @@ class IntroTest(unittest.TestCase):
         self.assertEqual((avg, stats["low"], stats["intervals"]), (50, 50, 2349))
         avg, stats = measure(self.path, 55)
         self.assertEqual((avg, stats["low"]), (2550 / 55, 25))
+
+    def test_desktop_shortcut_and_previous_round(self):
+        self.history(65000)
+        log = self.path / "guest.log"
+        log.write_text("1.000 button=1 guest=120,84 exclusive=0\n"
+                       "2.000 button=1 guest=311,181 exclusive=1\n" + log.read_text())
+        self.assertEqual(measure(self.path)[0], 50)
+        log.write_text(log.read_text() + "24.000 button=1 guest=311,181 exclusive=1\n")
+        with self.assertRaisesRegex(ValueError, "expected one exclusive"):
+            measure(self.path)
+
+    def test_child_counters(self):
+        self.history(65000)
+        log = self.path / "guest.log"
+        header = ("9.100 cpu=FEX gpu=Vulkan: test\n"
+                  "9.800 sample ms=1000 mode=640x480x16\n"
+                  "10.000 button=1 guest=311,181 exclusive=1\n")
+        for rate in (0, 49):
+            log.write_text(header + "".join(
+                f"{t}.100 sample ms=1000 displayed={5 if t == 10 else 51} frames={rate*t} "
+                f"draws={490*t} readbacks={49*t} mode=1280x1024x16\n" for t in range(10, 59)))
+            _, stats = measure(self.path)
+            if not rate:
+                with self.assertRaisesRegex(ValueError, "check child counters"):
+                    details(self.path, 47, stats)
+            else:
+                self.assertIn("posts=51.00/s guest=49.00/s", details(self.path, 47, stats))
 
     def test_missing_endpoint(self):
         self.history(57000)

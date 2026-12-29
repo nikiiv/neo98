@@ -47,3 +47,7 @@ Still need to turn the saved GPU wait into consistent presentation.
 and HAL serials to align the next exclusive poll. Give the next flip
 up to 8 ms slack, then restore 16 ms periodic sampling. EXP-020 only
 allowed early sampling, which increased repeats in dense scenes.
+
+EXP-023 · Keep eight-pixel ARM64 point sampling on Android game
+enlargement. Verified identical output and in-app Paint 13.622→3.273
+ms. PISSUE-040 limits any prediction about end-to-end throughput.

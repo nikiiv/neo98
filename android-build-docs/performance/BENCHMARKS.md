@@ -139,3 +139,6 @@ overall, 47.61/s and 29.47 low dense. PISSUE-038 limits comparisons.
 f1e33c3 · [EXP-022](experiments/EXP-022.md) · S9 synthetic,
 156 commands. GPU ms, small/spread/stacked with alpha 1.327/4.146/4.281.
 No product change or game FPS estimate.
+
+711e3a5 + [EXP-023](experiments/EXP-023.md) · S9 fixed x86 D3D
+demo. Scale 12.227→1.654 ms, guest 59.973→59.980/s. No FPS gain.

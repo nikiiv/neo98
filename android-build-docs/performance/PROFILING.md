@@ -225,3 +225,15 @@ This mode fixes 1280×1024. The summary requires all six layouts and
 blend combinations with distinct final pixels and stable command counts.
 Timed mode additionally checks work and GPU timer counts. Inspect
 thermal snapshots and trial ranges before comparing.
+
+## EXP-023
+
+Compile platform/android/scale_bench.cpp with NDK r29
+aarch64-linux-android35-clang++ -std=c++20 -O2 -Wall -Wextra -Werror
+-static-libstdc++ -landroid -lmediandk. Run from unique adb shell
+scratch space with guest stopped. Use --check for edge cases, --1280
+for RAM, --window for actual Android queue. Each invocation repeats
+the correctness checks. Repeat each mode three times with thermal
+readings. For the live fixture follow native-directx/CONTROL.md
+with only D16M.EXE, still hal 16 1280x1024 frames=600, profile timings,
+60 Hz and overlay. Compare screenshots and complete interval counters.

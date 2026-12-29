@@ -40,3 +40,5 @@ Commit only procedures, analysis and aggregate data.
 * [Bounded polling after an exclusive update](experiments/EXP-021.md)
 
 * [Controlled coverage and overlap](experiments/EXP-022.md)
+
+* [ARM64 scaling and in-app comparison](experiments/EXP-023.md)

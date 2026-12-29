@@ -2,6 +2,10 @@
 #pragma once
 #include <cstdint>
 #include <vector>
+#ifdef __aarch64__
+#include <algorithm>
+#include <arm_neon.h>
+#endif
 
 namespace AndroidFrames
 {
@@ -37,11 +41,58 @@ inline uint32_t Pixel(const unsigned char *p)
     return 0xff000000u | unsigned(p[0]) << 16 | unsigned(p[1]) << 8 | p[2];
 }
 
+#ifdef __aarch64__
+// EXP-023. At >= 1x, eight consecutive outputs span at most eight
+// inputs. Reuse the same byte selectors on every row. Never load across
+// the right edge, even for an unaligned source or a very large zoom.
+inline void ScalePoint8(uint32_t *output, int stride, int width, int height,
+                        const unsigned char *pixels, int sw, int sh)
+{
+    struct Block { int offset; uint8_t bytes[32]; };
+    std::vector<Block> blocks(width / 8);
+    for (int x = 0; x <= width - 8; x += 8)
+    {
+        auto &block = blocks[x / 8];
+        block.offset = 4 * std::min(x * sw / width, sw - 8);
+        for (int i = 0; i < 8; ++i)
+        {
+            int p = 4 * ((x + i) * sw / width) - block.offset;
+            block.bytes[4 * i] = p + 2;
+            block.bytes[4 * i + 1] = p + 1;
+            block.bytes[4 * i + 2] = p;
+            block.bytes[4 * i + 3] = 255;
+        }
+    }
+    const auto alpha = vreinterpretq_u8_u32(vdupq_n_u32(0xff000000));
+    for (int y = 0; y < height; ++y)
+    {
+        auto src = pixels + (y * sh / height) * sw * 4;
+        int x = 0;
+        for (const auto &block : blocks)
+        {
+            auto table = vld1q_u8_x2(src + block.offset);
+            auto first = vqtbl2q_u8(table, vld1q_u8(block.bytes));
+            auto last = vqtbl2q_u8(table, vld1q_u8(block.bytes + 16));
+            vst1q_u32(output + x, vreinterpretq_u32_u8(vorrq_u8(first, alpha)));
+            vst1q_u32(output + x + 4, vreinterpretq_u32_u8(vorrq_u8(last, alpha)));
+            x += 8;
+        }
+        for (; x < width; ++x)
+            output[x] = AndroidFrames::Pixel(src + x * sw / width * 4);
+        output += stride;
+    }
+}
+#endif
+
 // The guest publishes BGRA. Android owns the destination RGBA buffer.
 inline void Scale(uint32_t *output, int stride, int width, int height,
                   const unsigned char *pixels, int sw, int sh, bool desktop)
 {
     if (width <= 0 || height <= 0 || sw <= 0 || sh <= 0) return;
+#ifdef __aarch64__
+    if (!desktop && sw >= 8 && width >= sw)
+        return ScalePoint8(output, stride, width, height, pixels, sw, sh);
+#endif
     if (!desktop || width < sw || height < sh || (width % sw == 0 && height % sh == 0))
     {
         for (int y = 0; y < height; ++y)

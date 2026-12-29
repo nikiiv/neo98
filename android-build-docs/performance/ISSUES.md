@@ -424,3 +424,10 @@ and reject equal signatures.
 PISSUE-039 · PASSED. Distinct layer tints plus signature rejection.
 Stacked off/on 4328a25e/e48303ae on S9 in all six processes.
 Regression test rejects duplicated, missing and warmup results.
+
+PISSUE-040 · IN PROGRESS · Medium. EXP-023 fixed scene. Repeat
+six A/B launches via the recorded D16M command. Expected unchanged
+guest color conversion. Measured 3.577→4.891 ms/call on unchanged
+code as presenter took less time. May consume game CPU headroom.
+Suspect placement or frequency response, unconfirmed. Verify with
+frequency and CPU time per thread in a repeatable demanding scene.

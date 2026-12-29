@@ -222,3 +222,10 @@ presentation scaling separately. Keep manual S9 sessions undisturbed.
 
 PERF-015 · PASSED for synthetic coverage in EXP-022. Timed and
 ordinary S9 plus ordinary emulator. PISSUE-038 remains open.
+
+PERF-016 · IN PROGRESS at 711e3a5. EXP-023 measure a vectorized
+nearest scaler against current Scale and EXP-006 in the same process.
+
+PERF-016 · PASSED for the presenter. [EXP-023](experiments/EXP-023.md)
+verified in RAM, ANativeWindow and six FEX/Vulkan demo launches on S9.
+PISSUE-040 needs heavier replay before any game FPS conclusion.

@@ -2,6 +2,11 @@
 
 ## Current state · android-perf-intro
 
+[EXP-023](experiments/EXP-023.md) kept. S9 phase23.apk normal
+Debug installed, closed with desktop selector. 86.5% lower scale
+time in fixed scene. Check PISSUE-040 in heavier gameplay. Next
+investigate a full machine save/restore for repeatable flight.
+
 [EXP-022](experiments/EXP-022.md) isolated projected fill on the S9.
 Same 156 commands, alpha-on GPU 1.327→4.146 ms for an additional
 7.99 screens of geometry. No equivalent live area measurement yet.

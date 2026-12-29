@@ -530,18 +530,23 @@ struct Machine
     static bool GuestOf(void *context, const void *address, unsigned &processor, unsigned &guest)
     {
         auto &g = *static_cast<Guests *>(context);
-        const auto *p = static_cast<const unsigned char *>(address);
+        // Host allocations can carry a top-byte tag on Android. A signed
+        // difference against an unrelated guest mapping could then look
+        // negative and pass a 4 GiB upper bound. Compare unsigned offsets.
+        auto offset = [address](const X86::Cpu *cpu) {
+            return reinterpret_cast<uintptr_t>(address) - reinterpret_cast<uintptr_t>(cpu->memory);
+        };
         for (unsigned i = 0; i < g.count; ++i)
-            if (const auto *cpu = g.processes[i]->cpu; cpu && cpu->memory && p >= cpu->memory && p - cpu->memory < (1ll << 32))
+            if (const auto *cpu = g.processes[i]->cpu; cpu && cpu->memory && offset(cpu) < (1ull << 32))
             {
                 processor = i;
-                guest = (unsigned)(p - cpu->memory);
+                guest = (unsigned)offset(cpu);
                 return true;
             }
-        if (const auto *cpu = TrueTypeMachine::StateCpu(); cpu && cpu->memory && p >= cpu->memory && p - cpu->memory < (1ll << 32))
+        if (const auto *cpu = TrueTypeMachine::StateCpu(); cpu && cpu->memory && offset(cpu) < (1ull << 32))
         {
             processor = TrueTypeProcessor;
-            guest = (unsigned)(p - cpu->memory);
+            guest = (unsigned)offset(cpu);
             return true;
         }
         return false;
@@ -938,7 +943,7 @@ struct Machine
     static X86::Cpu *NewProcessor(const char *purpose, X86::CpuBackend engine, bool pair)
     {
         X86::Cpu *cpu = nullptr;
-#ifdef __linux__
+#if defined(__linux__) && !defined(__ANDROID__)
         if (engine == X86::CpuBackend::Fex || engine == X86::CpuBackend::Unicorn) engine = X86::CpuBackend::Native;
 #endif
         if (X86::CreateCpu(engine, cpu, purpose) != X86::CpuError::Ok || !cpu)

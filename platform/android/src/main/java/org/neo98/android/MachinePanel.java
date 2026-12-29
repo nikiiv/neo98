@@ -29,6 +29,7 @@ final class MachinePanel extends Dialog {
     final MachineActivity host;
     private final SharedPreferences settings;
     private final ArrayList<View> rows = new ArrayList<>();
+    private boolean stateLab, hasState;
     private boolean paused, exclusive, missingD, missingE, busy;
     private int tab;
     private LinearLayout frame, body;
@@ -380,8 +381,16 @@ final class MachinePanel extends Dialog {
     }
 
     private void machine() {
-        button("Restart…", () -> confirm(false));
-        button("Restart in safe mode…", () -> confirm(true));
+        if (stateLab) {
+            heading("Machine states · Experimental");
+            button("Save state", () -> finish("saveState"));
+            button("Load latest state", () -> finish("loadState")).setEnabled(hasState);
+            if (!hasState) rows.remove(rows.size() - 1);
+            note("Private session. Loading restarts Neo98 and restores the saved drives.");
+        } else {
+            button("Restart…", () -> confirm(false));
+            button("Restart in safe mode…", () -> confirm(true));
+        }
         button("Write crash report", () -> request("report", "", false));
         button(paused ? "Resume" : "Pause", () -> finish(paused ? "resume" : "pause"));
         option("Pause when Neo98 loses focus", "focus", "auto", true);
@@ -391,6 +400,7 @@ final class MachinePanel extends Dialog {
         if (!exclusive) rows.remove(rows.size() - 1);
         button("Send Ctrl+Alt+Delete", () -> finish("delete"));
         button("Send Alt+F4", () -> finish("closeApp"));
+        if (stateLab) return;
         heading("CD-ROM E:");
         String disc = settings.getString("disc", "");
         note(missingE ? "Unavailable · " + disc : disc.isEmpty() ? "Empty" : disc + " · Read-only");
@@ -449,6 +459,12 @@ final class MachinePanel extends Dialog {
     }
 
     void update(String event, String text, boolean value) {
+        if (event.equals("stateLab")) {
+            stateLab = true;
+            hasState = value;
+            if (isShowing() && body != null) render();
+            return;
+        }
         if (event.equals("adapter")) {
             adapter = text;
             if (isShowing() && tab == 2 && body != null) render();

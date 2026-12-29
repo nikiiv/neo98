@@ -10,17 +10,33 @@
 #include "../src/linux_shared_memory.h"
 #if __has_feature(address_sanitizer)
 #include <sanitizer/allocator_interface.h>
-#elif !defined(__ANDROID__)
+#elif !defined(__ANDROID__) || defined(NEO98_STATE_PROBE)
 extern "C" size_t neo98_state_allocation_bytes(const void *);
 #endif
 namespace LinuxStatePlatform
 {
+inline bool RuntimeImage(const dl_phdr_info *info)
+{
+#ifdef __ANDROID__
+    // The guest runtime lives in the APK's shared object, not app_process.
+    const auto here = reinterpret_cast<uintptr_t>(&RuntimeImage);
+    for (unsigned i = 0; i < info->dlpi_phnum; ++i)
+    {
+        const auto &p = info->dlpi_phdr[i];
+        const auto start = info->dlpi_addr + p.p_vaddr;
+        if (p.p_type == PT_LOAD && here >= start && here - start < p.p_memsz) return true;
+    }
+    return false;
+#else
+    return !info->dlpi_name || !*info->dlpi_name;
+#endif
+}
 struct Image { uint64_t slide = 0, begin = ~0ull, end = 0, writable = ~0ull; };
 inline Image MainImage()
 {
     Image image;
     dl_iterate_phdr(+[](dl_phdr_info *info, size_t, void *data) {
-        if (info->dlpi_name && *info->dlpi_name) return 0;
+        if (!RuntimeImage(info)) return 0;
         auto &image = *static_cast<Image *>(data); image.slide = info->dlpi_addr;
         for (unsigned i = 0; i < info->dlpi_phnum; ++i)
         {
@@ -39,7 +55,7 @@ inline bool Identity(unsigned char out[16])
     bool found = false;
     struct Result { unsigned char *out; bool *found; } result{out,&found};
     dl_iterate_phdr(+[](dl_phdr_info *info,size_t,void *data) {
-        if (info->dlpi_name && *info->dlpi_name) return 0;
+        if (!RuntimeImage(info)) return 0;
         auto &r = *static_cast<Result *>(data);
         for (unsigned i = 0; i < info->dlpi_phnum; ++i)
         {
@@ -80,7 +96,7 @@ inline size_t AllocationSize(const void *pointer)
 {
 #if __has_feature(address_sanitizer)
     const size_t bytes = pointer && __sanitizer_get_ownership(pointer) ? __sanitizer_get_allocated_size(pointer) : 0;
-#elif defined(__ANDROID__)
+#elif defined(__ANDROID__) && !defined(NEO98_STATE_PROBE)
     // Bionic has no desktop heap ledger. Only registered file mappings
     // have a known allocation size. Never query malloc on arbitrary pointers.
     const size_t bytes = 0;

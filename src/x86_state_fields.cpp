@@ -1136,11 +1136,12 @@ struct Writer
         }
         if (t.kind == Pointer)
         {
-            // Text is `char` (int1s in the table). Bytes (`unsigned char`: a font, a table) in
+            // Text is `char` (int1s or char1 on unsigned-char hosts). Bytes (`unsigned char`: a font, a table) in
             // the constants of the program are meant by their address, and
             // go by the symbol they lie in; taken for text they came back
             // as the empty string behind their first zero.
-            string_field = l.types[t.a].kind == Scalar && l.types[t.a].size == 1 && !strcmp(l.TypeName(t.a), "int1s");
+            string_field = l.types[t.a].kind == Scalar && l.types[t.a].size == 1 &&
+                           (!strcmp(l.TypeName(t.a), "int1s") || !strcmp(l.TypeName(t.a), "char1"));
             const bool okay = PutPointer(*reinterpret_cast<const uint64_t *>(address));
             string_field = false;
             return okay;

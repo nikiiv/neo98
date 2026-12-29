@@ -431,3 +431,84 @@ guest color conversion. Measured 3.577→4.891 ms/call on unchanged
 code as presenter took less time. May consume game CPU headroom.
 Suspect placement or frequency response, unconfirmed. Verify with
 frequency and CPU time per thread in a repeatable demanding scene.
+
+PISSUE-041 · High · IN PROGRESS. Android has the shared Windows
+serializer but no field table. Run machine_layout.py against ordinary
+Debug 685r3o1s. Expected zero unknown fields, got 465 guard failures
+including function-local and split globals. NDK Clang 21 rejects
+the Mac globalopt switch. Investigate DWARF5 and the Linux opt pipeline.
+Do not use a partial table.
+
+PISSUE-041 · PASSED for table generation. Opt-in diagnostic build
+uses NDK r29 DWARF5 and LLVM 21 O2 without globalopt. NDK backend
+rejected external opt bitcode (Invalid record). Use matching LLVM
+21 backend. fields2.log reports 961 variables and zero missing rules.
+
+PISSUE-042 · High · PASSED for call discovery. Run the existing
+frame guard on libneo98.so. Initial 438 mismatches instead of zero.
+The Android linker uses PLT calls even between runtime objects.
+Match @plt only for functions defined in the runtime. Eight remaining
+site-count differences reviewed in EXP-024. calls2.log zero.
+
+PISSUE-043 · High · IN PROGRESS. AVD save1 launch with allocator
+instrumentation crashed before the first frame in host_fex_cpu.cpp
+GlobalInit on CPUMIDRs.push_back. The wrapper sent aligned_alloc(4,4)
+to posix_memalign which requires pointer-sized alignment. Added
+tools/test_state_alloc_linux.cpp regression. Status 134 before,
+PASS on emulator using Bionic's actual aligned_alloc. Repeat launch.
+
+PISSUE-043 · PASSED. save2 reached 240 FEX/Vulkan frames and
+normal exit after the allocator fix. No changes to FEXCore.
+
+PISSUE-044 · High · IN PROGRESS. AVD save2 reached the 90-present
+save request then refused RenderProfile::Totals::Report()::names[0]
+as a pointer behind _$d+347. Expected serialization of a literal.
+NDK ARM64 emits DW_ATE_unsigned_char for both plain char and unsigned
+char. State writer recognized text only as int1s. Add distinct
+char1 to avoid treating binary data as a string. Python test checks
+both unsigned and signed plain chars. Awaiting live retry.
+
+PISSUE-044 · PASSED for text. AVD save3 serialized the literal.
+PISSUE-045 · High · PASSED. save3 refused session_end_context as
+a foreign pointer. Android uses a stack-local SessionEnd and Linux
+installs its own session_end. Both hook and context belong to the
+current host. Mark both host, preserving the fresh callback on load.
+save4 got through the field walk to processor serialization.
+PISSUE-046 · High · IN PROGRESS. AVD save4 and save5 refuse to
+serialize the backing pointer of a shared guest page. Expected a
+reference to the owned system VM allocation. At 0001c000, length
+4000, backing offset 1c000 in an 110000-byte LinuxSharedMemory
+block. Check the relationship to the saved process object and aliases.
+
+PISSUE-046 · PASSED for process discovery. save6 showed one process
+instead of two in the object walk. A tagged Bionic allocation passed
+the old signed 4 GiB range test against an unrelated guest mapping.
+Compare unsigned integer offsets for process and TrueType mappings.
+save7 traversed the child process and advanced to locale data.
+
+PISSUE-047 · High · IN PROGRESS. AVD save7 refused the end pointer of
+OriginalCountryNames. Expect vector encoding of live KernelName entries.
+The generated table used raw fields for NDK libc++ vectors, which call
+the offset-16 member __cap_ instead of __capacity_. Check all three
+member offsets and verify the resulting field table and live capture.
+
+PISSUE-047 · PASSED. The Android vector layout change produced
+1,429 types, 5,399 fields and no uncovered rules. AVD save8 finished,
+load1 resumed at frame 91 and ran exactly 150 more HAL frames.
+
+PISSUE-048 · Medium · DEFERRED for production. From a new lab
+save once, advance and load from Machine. Expected one quick save
+and one pre-load backup. S9 recorded three folders by 12:50:59
+(12:50:47, :58, :59). Prepare cannot see NEO98_STATE_KEPT from
+the exiting Android process and writes another automatic disk
+backup before applying the snapshot. Functional reload verified,
+extra storage and latency remain. Before general release transport
+the verified backup ID with the private restart and test cancellation,
+process death and retention. Keep both backups until then.
+
+PISSUE-049 · Low · PASSED. The staged release check flagged nine
+DWARF entry identifiers as German prose during EXP-024. Expected code
+identifiers to pass. Use descriptive local names and the existing
+per-line SHA-256 convention for the two remaining references to the
+DWARF API. Verify with tools/check_release.py --staged and the
+Android unit suite. No pattern or directory exemptions.

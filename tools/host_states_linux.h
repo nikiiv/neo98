@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
 #include "host_savestate.h"
+#ifndef __ANDROID__
 #include "host_state_window_linux.h"
+#else
+#include <android/log.h>
+#endif
 #include "host_machine_state.h"
 #include "linux_session.h"
 #include <filesystem>
@@ -24,6 +28,9 @@ class States
     void Refuse(const std::string &error)
     {
         refused = true;
+#ifdef __ANDROID__
+        __android_log_print(ANDROID_LOG_ERROR, "Neo98", "state load failed %s", error.c_str());
+#endif
         printf("NEO98 HOST state load id=%s failed: %s\n", loaded.id.c_str(), error.c_str()); fflush(stdout);
         setenv("NEO98_LINUX_STATE_ERROR", (error + " The game restarts using the state's files. Its previous state is under Before loading.").c_str(), 1);
     }
@@ -32,7 +39,14 @@ class States
         return app && app->DosVmProcess() ? (X86::Application::DosSettingsStateOpen() ? HostMachineState::DosUi() : HostMachineState::Dos())
                                           : HostMachineState::Windows();
     }
-    static std::string Revision() { const char *v = getenv("NEO98_REVISION"); return v && *v ? v : "linux-x64"; }
+    static std::string Revision()
+    {
+#ifdef __ANDROID__
+        return "android-arm64";
+#else
+        const char *v = getenv("NEO98_REVISION"); return v && *v ? v : "linux-x64";
+#endif
+    }
     HostSaveState::Context Context() const
     {
         HostSaveState::Context context;
@@ -47,7 +61,13 @@ class States
     {
         printf("NEO98 HOST state %s: %s%s%s\n", failed ? "refused" : "notice", title.c_str(), message.empty() ? "" : " ", message.c_str());
         fflush(stdout);
+#ifdef __ANDROID__
+        __android_log_print(failed ? ANDROID_LOG_ERROR : ANDROID_LOG_INFO, "Neo98",
+                            "state %s %s", title.c_str(), message.c_str());
+        if (notify) notify(title, message, failed);
+#else
         if (failed) HostMenu::Notice(title.c_str(), message.c_str());
+#endif
     }
     bool Find(const std::string &id, HostSaveState::Entry &wanted, std::string &error, bool verify = false) const
     {
@@ -98,6 +118,7 @@ class States
         fflush(stdout);
         return okay;
     }
+#ifndef __ANDROID__
     HostStateWindow::Model Model() const
     {
         HostStateWindow::Model model;
@@ -113,9 +134,15 @@ class States
         }
         return model;
     }
+#endif
   public:
+#ifdef __ANDROID__
+    std::function<void(const std::string &, const std::string &, bool)> notify;
+#endif
     explicit States(std::string game) : folder(std::move(game)) {}
+#ifndef __ANDROID__
     ~States() { HostStateWindow::Close(); }
+#endif
     bool Prepare(const std::string &id)
     {
         if (folder.empty())
@@ -196,7 +223,9 @@ class States
     // click, Pause), as on macOS; `stand` is the host's switch for it.
     std::function<void()> stand;
     bool HoldUi() const { return HostDosUiState::HoldUi(); }
+#ifndef __ANDROID__
     bool ListOpen() const { return HostStateWindow::IsOpen(); }
+#endif
     std::string Blocked(std::vector<std::pair<std::string, std::string>> *info = nullptr) const
     {
         if (folder.empty()) return "States are available only in a game machine.";
@@ -232,7 +261,9 @@ class States
         if (id.empty()) id = Last();
         std::string error; HostSaveState::Entry wanted;
         if (!Find(id, wanted, error)) { Notice("„" + wanted.name + "” could not be loaded.", error, true); return; }
+#ifndef __ANDROID__
         HostStateWindow::Close();
+#endif
         if (Blocked().empty()) { Save("", id); return; }
         pause(true, "a state is loaded"); std::string kept;
         if (!Write("auto", "", nullptr, kept, error)) { pause(false, "the load was given up"); Notice("Not loaded.", "The current state could not be saved, so nothing was loaded. " + error, true); return; }
@@ -247,8 +278,9 @@ class States
             for (const auto &state : HostSaveState::List(Context())) if (state.name == wanted) id = state.id;
         return id.empty() ? wanted : id;
     }
+#ifndef __ANDROID__
     void Open() { if (!folder.empty() && !saving && !loading) HostStateWindow::Open(Model()); }
-    void Poll()
+    void PollWindow()
     {
         HostStateWindow::Request request;
         while (HostStateWindow::Next(request))
@@ -266,6 +298,13 @@ class States
             if (!error.empty()) Notice("States", error, true);
             if (ListOpen()) HostStateWindow::Update(Model(), request.id);
         }
+    }
+#endif
+    void Poll()
+    {
+#ifndef __ANDROID__
+        PollWindow();
+#endif
         if (settling)
         {
             // The machine ran a moment on the state so its windows paint;
@@ -336,7 +375,9 @@ class States
             printf("NEO98 HOST state load id=%s: the machine starts over with it, before=%s\n", then_load.c_str(), kept.c_str());
             fflush(stdout);
             setenv("NEO98_STATE_KEPT", kept.c_str(), 1); restart(then_load); then_load.clear(); }
+#ifndef __ANDROID__
         if (ListOpen()) HostStateWindow::Update(Model(), kept);
+#endif
     }
 };
 }

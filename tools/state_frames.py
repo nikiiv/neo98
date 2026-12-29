@@ -64,6 +64,7 @@ import state_layout  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 LIST = ROOT / ('src/state_rules/frames.linux.calls' if sys.platform.startswith('linux')
                else 'src/state_rules/frames.calls')
+ANDROID_TOOLS = None
 CACHE = ROOT / 'build/native-app/state-frames-cache'
 KINDS = ('loop', 'entry', 'resumable', 'restart', 'transient')
 STEP = 'X86::Application::Step'
@@ -80,7 +81,8 @@ def calls_of(obj):
     """Counts of (caller, callee) sites in one object, including inline
     sites. Keeping each site catches another callback in a known function."""
     CACHE.mkdir(parents=True, exist_ok=True)
-    stamp = hashlib.sha256((obj.name + str(Path(__file__).stat().st_mtime_ns)).encode()).hexdigest()[:24]
+    identity = hashlib.sha256(obj.read_bytes()).hexdigest() if ANDROID_TOOLS else ''
+    stamp = hashlib.sha256((obj.name + identity + str(Path(__file__).stat().st_mtime_ns)).encode()).hexdigest()[:24]
     cached = CACHE / f'{stamp}.pickle'
     if cached.exists():
         return pickle.loads(cached.read_bytes())
@@ -146,7 +148,7 @@ def demangle(names):
     # platform (MachineState::SymbolOf, the step wstate=chains); LLVM's
     # c++filt reads "__Z" as well, GNU c++filt only "_Z".
     names = [name[1:] if name.startswith('__Z') else name for name in names]
-    return subprocess.run(['c++filt', '-n'], input='\n'.join(names), capture_output=True, text=True,
+    return subprocess.run([ANDROID_TOOLS / 'llvm-cxxfilt' if ANDROID_TOOLS else 'c++filt', '-n'], input='\n'.join(names), capture_output=True, text=True,
                           check=True).stdout.split('\n')[:len(names)]
 
 
@@ -220,7 +222,7 @@ def compilers_of(binary):
     names, one for each compiler whose objects are linked in; none for a
     Mach-O program."""
     try:
-        text = subprocess.run(['readelf', '-p', '.comment', str(binary)], capture_output=True, text=True,
+        text = subprocess.run([ANDROID_TOOLS / 'llvm-readelf' if ANDROID_TOOLS else 'readelf', '-p', '.comment', str(binary)], capture_output=True, text=True,
                               errors='replace', env=dict(os.environ, LC_ALL='C')).stdout
     except OSError:
         return set()
@@ -298,7 +300,7 @@ def instruction_calls(binary, objects):
     macho = binary.read_bytes()[:4] in (b'\xcf\xfa\xed\xfe', b'\xca\xfe\xba\xbe')
     # Mach-O symbols carry a leading underscore the debug information has not.
     symbol = (lambda name: name[1:] if name.startswith('_') else name) if macho else (lambda name: name)
-    nm = tool('llvm-nm') if macho else 'nm'
+    nm = tool('llvm-nm') if macho or ANDROID_TOOLS else 'nm'
     symbols = set()
     for obj in objects:
         for line in subprocess.check_output([nm, '--defined-only', str(obj)], text=True).splitlines():
@@ -306,7 +308,7 @@ def instruction_calls(binary, objects):
             # ltmp marks the start of a section in a Mach-O object.
             if len(row) == 3 and row[1] in 'tTwW' and not re.match(r'ltmp\d+$', row[2]):
                 symbols.add(symbol(row[2]))
-    objdump = tool('llvm-objdump') if macho else 'objdump'
+    objdump = tool('llvm-objdump') if macho or ANDROID_TOOLS else 'objdump'
     process = subprocess.Popen([objdump, '-d', '--no-show-raw-insn', str(binary)],
                                stdout=subprocess.PIPE, text=True, errors='replace')
     calls = []
@@ -317,8 +319,15 @@ def instruction_calls(binary, objects):
             caller = symbol(match[2])
         elif caller in symbols:
             match = BRANCH.match(line)
-            if match and '+' not in match[2] and '@' not in match[2]:
-                calls.append((int(match[1], 16), symbol(match[2])))
+            if not match:
+                continue
+            target = match[2]
+            # In Android's shared library a call to another runtime object
+            # can go through its PLT entry. Only resolve known definitions.
+            if ANDROID_TOOLS and target.endswith('@plt') and target[:-4] in symbols:
+                target = target[:-4]
+            if '+' not in target and '@' not in target:
+                calls.append((int(match[1], 16), symbol(target)))
     if process.wait():
         raise SystemExit('state frames: instruction reader failed')
     symbolize = [tool('llvm-symbolizer'), '--no-debuginfod', '--obj=' + str(binary), '--no-demangle',
@@ -351,7 +360,7 @@ def instruction_calls(binary, objects):
     return pairs
 
 
-def check(binary, propose=False, propose_sites=False):
+def check(binary, propose=False, propose_sites=False, reviewed=None):
     callers, sites = graph(binary)
     listed = read_list()
     compiler = compiler_of(binary)
@@ -405,7 +414,7 @@ def check(binary, propose=False, propose_sites=False):
         problems.append('the program names clang ' + ' and '.join(map(str, sorted(versions))) +
                         ' in its .comment section, so sites= applies and no llvmNN=: build every object with one compiler')
     for name, how in sorted(kind.items()):
-        expected = reviewed_sites(listed[name], compiler)
+        expected = (reviewed or {}).get(name, reviewed_sites(listed[name], compiler))
         if expected != counts_of_sites[name]:
             key = f'llvm{compiler}=' if compiler in listed[name][3] else 'sites='
             problems.append(f'{name} has {counts_of_sites[name]} callback/wait/tail sites, '

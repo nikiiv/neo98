@@ -98,3 +98,16 @@ if(NEO98_PROFILE AND NEO98_TIMINGS AND NEO98_DX_PROBE)
         target_compile_definitions(${part} PRIVATE NEO98_DX_PROBE)
     endforeach()
 endif()
+# Explicit developer build only. Preserve writable globals for the
+# desktop machine serializer without changing ordinary APKs.
+if(NEO98_STATE_OPT)
+    set_property(TARGET runtime PROPERTY CXX_COMPILER_LAUNCHER
+        "${Python3_EXECUTABLE};${CMAKE_CURRENT_LIST_DIR}/state_compile.py;${NEO98_STATE_OPT}")
+    target_compile_options(runtime PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:-gdwarf-5;-fstandalone-debug>")
+    target_compile_definitions(runtime PRIVATE NEO98_STATE_PROBE)
+    target_sources(runtime PRIVATE "${root}/tools/host_state_alloc_linux.cpp")
+    target_link_libraries(neo98 PRIVATE z)
+    foreach(function malloc calloc realloc free posix_memalign aligned_alloc)
+        target_link_options(neo98 PRIVATE "-Wl,--wrap=${function}")
+    endforeach()
+endif()

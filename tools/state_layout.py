@@ -32,6 +32,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+ELF = sys.platform.startswith('linux')
 ROOT = Path(__file__).resolve().parents[1]
 DWARFDUMP = os.environ.get('NEO98_DWARFDUMP') or '/opt/homebrew/opt/llvm/bin/llvm-dwarfdump'
 CACHE = ROOT / 'build/native-app/state-layout-cache'
@@ -348,7 +349,8 @@ def container(unit, die, table, depth):
     if not parameters or parameters[0] is None:
         return None
     if name == 'vector':
-        if [inside.get(n, (None,))[0] for n in ('__begin_', '__end_', '__capacity_')] != [0, 8, 16]:
+        capacity = '__cap_' if getattr(unit, 'android', False) else '__capacity_'
+        if [inside.get(n, (None,))[0] for n in ('__begin_', '__end_', capacity)] != [0, 8, 16]:
             return None
         element = describe(unit, parameters[0], table, depth + 1)
         return f'vector<{element}>', {'kind': 'vector', 'size': 24, 'fields': [{'name': 'element', 'offset': 0, 'type': element}]}
@@ -465,6 +467,10 @@ def describe(unit, offset, table, depth=0):
         encoding = die.text('DW_AT_encoding') or ''
         kind = 'float' if 'float' in encoding else 'bool' if 'boolean' in encoding else 'int'
         key = f'{kind}{size}' + ('s' if 'signed' in encoding and 'unsigned' not in encoding else '')
+        # ARM Android encodes both plain char and unsigned char as
+        # DW_ATE_unsigned_char. Only the former can name a text literal.
+        if size == 1 and die.text('DW_AT_name') == 'char' and 'unsigned' in encoding:
+            key = 'char1'
         table.setdefault(key, {'kind': 'scalar', 'size': size, 'name': die.text('DW_AT_name')})
     elif tag == 'DW_TAG_enumeration_type':
         size = die.number('DW_AT_byte_size', 4)
@@ -591,7 +597,8 @@ def source_objects(binary):
 def load_unit(item):
     source, obj = item
     CACHE.mkdir(parents=True, exist_ok=True)
-    stamp = hashlib.sha256((obj.name + str(Path(__file__).stat().st_mtime_ns) + ','.join(sorted(ADDRESSES))).encode()).hexdigest()[:24]
+    identity = hashlib.sha256(obj.read_bytes()).hexdigest() if getattr(Unit, 'android', False) else ''
+    stamp = hashlib.sha256((obj.name + identity + str(Path(__file__).stat().st_mtime_ns) + ','.join(sorted(ADDRESSES))).encode()).hexdigest()[:24]
     cached = CACHE / f'{stamp}.pickle'
     if cached.exists():
         return pickle.loads(cached.read_bytes())
@@ -734,9 +741,9 @@ RULE_CODES = {'none': 0, 'host': 1, 'skip': 2, 'auto': 3, 'count': 4, 'bytes': 5
 def read_rules():
     rules = {'field': {}, 'var': {}, 'type': {}, 'symbol': {}}
     for path in sorted(RULES.glob('*.rules')):
-        if path.name.endswith('.linux.rules') and not sys.platform.startswith('linux'):
+        if path.name.endswith('.linux.rules') and not ELF:
             continue
-        if path.name.endswith('.macos.rules') and sys.platform != 'darwin':
+        if path.name.endswith('.macos.rules') and (ELF or sys.platform != 'darwin'):
             continue
         for number, line in enumerate(path.read_text().splitlines(), 1):
             text = line.split('#', 1)[0].strip()
@@ -1017,13 +1024,13 @@ def check_and_write(binary, output, types, variables, rules, quiet=False):
     # How far a symbol of data reaches, where the debug information says: a
     # pointer behind its end names nothing (an unnamed constant).
     sized = {v['address']: types.get(v['type'], {}).get('size', 0) for v in variables}
-    if sys.platform.startswith('linux'):
+    if ELF:
         sized = {**sanitizer_global_sizes(binary), **sized}
     symbol_records = [struct.pack('<QIIII', address, text(name), text(obj), sized.get(address, 0), 0)
                       for address, name, obj in sorted(program_symbols(binary))]
     header = struct.pack('<8sIIIII', b'A98LAY04', len(type_records), len(field_records), len(variable_records),
                          len(symbol_records), len(strings))
-    if sys.platform.startswith('linux'):
+    if ELF:
         uuid = build_identity(binary)
     else:
         identity = subprocess.run(['dwarfdump', '--uuid', str(binary)], capture_output=True, text=True, check=True).stdout.split()
@@ -1163,7 +1170,7 @@ def main():
     return 1 if problems else 0
 
 
-if sys.platform.startswith('linux'):
+if ELF and os.environ.get('NEO98_STATE_TARGET') != 'android':
     from state_layout_elf import install
     install(sys.modules[__name__])
 

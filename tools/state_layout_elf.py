@@ -9,8 +9,14 @@ import shutil
 import subprocess
 
 
-def install(layout):
-    candidates = [os.environ.get('NEO98_DWARFDUMP'),
+def install(layout, *, android_tools=None, objects=None):
+    layout.ELF = True
+    layout.Unit.android = bool(android_tools)
+    nm_tool, readelf, demangle = ('nm', 'readelf', 'c++filt')
+    if android_tools:
+        nm_tool, readelf, demangle = [str(android_tools / ('llvm-' + name))
+                                     for name in ('nm', 'readelf', 'cxxfilt')]
+    candidates = [str(android_tools / 'llvm-dwarfdump') if android_tools else None, os.environ.get('NEO98_DWARFDUMP'),
                   str(Path(os.environ['NEO98_LLVM_BIN']) / 'llvm-dwarfdump') if os.environ.get('NEO98_LLVM_BIN') else None,
                   str(layout.ROOT / 'build/toolchain/usr/lib/llvm-18/bin/llvm-dwarfdump'),
                   shutil.which('llvm-dwarfdump'), shutil.which('llvm-dwarfdump-18')]
@@ -19,7 +25,7 @@ def install(layout):
     layout.CACHE = layout.CACHE / ('elf-' + __import__('hashlib').sha256(Path(__file__).read_bytes()).hexdigest()[:12])
     @lru_cache(maxsize=1024)
     def nm(path):
-        text = subprocess.check_output(['nm', '-a', '-p', str(path)], text=True)
+        text = subprocess.check_output([nm_tool, '-a', '-p', str(path)], text=True)
         source = ''; rows = []
         for line in text.splitlines():
             parts = line.split()
@@ -31,6 +37,7 @@ def install(layout):
                 rows.append((address, kind, '_' + name, source))
         return rows
     def source_objects(binary):
+        if objects is not None: return objects
         manifest = json.loads(Path(str(binary) + '.objects.json').read_text())
         # The sources of src/, and changed copies of them under build/ (a
         # host built with `replaced`), as the Mach-O reader takes them.
@@ -42,7 +49,7 @@ def install(layout):
         return {address: name for address, kind, name, source in nm(obj)}
     @lru_cache(maxsize=1024)
     def sections(path):
-        text = subprocess.check_output(['readelf','-WS',str(path)],text=True)
+        text = subprocess.check_output([readelf,'-WS',str(path)],text=True)
         found = {}
         for line in text.splitlines():
             match = re.match(r'\s*\[\s*(\d+)\]\s+(\S+)\s+\S+\s+([0-9a-f]+)\s+[0-9a-f]+\s+([0-9a-f]+)',line)
@@ -51,7 +58,7 @@ def install(layout):
     @lru_cache(maxsize=1024)
     def elf_objects(path):
         found = []; names = sections(path)
-        for line in subprocess.check_output(['readelf','-Ws',str(path)],text=True).splitlines():
+        for line in subprocess.check_output([readelf,'-Ws',str(path)],text=True).splitlines():
             parts = line.split()
             if len(parts) < 8 or parts[3] != 'OBJECT' or parts[6] not in names: continue
             name, base, length = names[parts[6]]
@@ -71,11 +78,11 @@ def install(layout):
     @lru_cache(maxsize=1024)
     def address_symbols(path):
         rows = {}; debug = False
-        for line in subprocess.check_output(['readelf','-Wr',str(path)],text=True).splitlines():
+        for line in subprocess.check_output([readelf,'-Wr',str(path)],text=True).splitlines():
             if line.startswith('Relocation section '): debug = "'.rela.debug_addr'" in line
             if not debug: continue
             parts = line.split()
-            if len(parts) < 7 or parts[2] != 'R_X86_64_64': continue
+            if len(parts) < 7 or parts[2] not in ('R_X86_64_64', 'R_AARCH64_ABS64'): continue
             value, symbol, extra = int(parts[3],16), parts[4], int(parts[6],16)
             if parts[5] == '-': extra = -extra
             target = '_' + symbol
@@ -86,7 +93,7 @@ def install(layout):
         return rows
     @lru_cache(maxsize=16384)
     def variable_name(symbol):
-        name = subprocess.check_output(['c++filt',symbol[1:]],text=True).strip()
+        name = subprocess.check_output([demangle,symbol[1:]],text=True).strip()
         stop = name.rfind(')::')
         if stop >= 0:
             depth = 1; at = stop-1
@@ -191,5 +198,5 @@ def install(layout):
         return f'map<{key},{mapped}>', {'kind':'map','size':48,'fields':[
             {'name':'key','offset':value,'type':key}, {'name':'mapped','offset':value+second,'type':mapped},
             {'name':'node','offset':node.number('DW_AT_byte_size',0),'type':'void'}]}
-    layout.container = container
-    layout.build_identity = lambda binary: bytes.fromhex(re.search(r'Build ID: ([0-9a-f]+)', subprocess.check_output(['readelf','-n',str(binary)],text=True,env=dict(os.environ,LC_ALL='C'))).group(1))[:16]
+    if not android_tools: layout.container = container
+    layout.build_identity = lambda binary: bytes.fromhex(re.search(r'Build ID: ([0-9a-f]+)', subprocess.check_output([readelf,'-n',str(binary)],text=True,env=dict(os.environ,LC_ALL='C'))).group(1))[:16]

@@ -140,7 +140,8 @@ var User::(anonymous namespace)::cursor_context auto             # a process
 var User::(anonymous namespace)::cursor_owner_context auto       # a process
 var User::(anonymous namespace)::capture_context auto            # a process
 var User::(anonymous namespace)::win_event_context auto          # a process
-var X86::Application::session_end_context auto                   # a process
+var X86::Application::session_end_context host                   # the current host's shutdown controller, installed before restore
+var X86::Application::session_end_hook host                      # the current host's paired shutdown callback
 field X86::Application::common_dialog_bytes bytes common_dialog_size # COMDLG32 raw file owned by this process
 field DibText::Font::data bytes length                          # initialized FNT bytes; preserve the allocation size but zero allocator padding
 field DibText::Font::outline as GdiTrueType::Font                # the outline font a view belongs to (src/gdi_truetype.cpp)

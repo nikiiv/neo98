@@ -139,7 +139,11 @@
   "tools/test_paths.py": {
     "eeef759b81375c801c5daf4e37b6c27e3893957ed15e20b843d1dcb57c2cc747": "Intentional localized guest text, filename, or character-conversion fixture; preserve expectations and byte lengths."
   },
+  "platform/android/test_machine_layout.py": {
+    "651b3da780e6bb776f039e1db30a69d992f560523bef9ff3d9c153d9c5e26c88": "DWARF debug information entry identifier."
+  },
   "tools/state_layout.py": {
+    "9daf3d594ec3079ec0875d46d10b81130e142606ab88300d1091b3127078c11f": "DWARF debug information entry identifier.",
     "7fc2bee7c215d93ba46eb91a3f62fe9a61ff80a694a25f2918163887aa3fa45f": "DWARF debug information entry identifier; not German prose.",
     "9ac5b5141129efaf3f90e368159598b03357ae50d4f0afa95155562e123d5e73": "DWARF debug information entry identifier; not German prose.",
     "bb573aea5f35d427c2ec239021b4dab14a7a126c3e140e1991aad8755a37750d": "DWARF debug information entry identifier; not German prose.",

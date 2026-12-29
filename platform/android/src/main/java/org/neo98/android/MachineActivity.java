@@ -91,7 +91,7 @@ public final class MachineActivity extends NativeActivity {
                 panel.close();
                 Bundle extras = new Bundle();
                 extras.putBinder("lifetime", lifetime);
-                extras.putInt("boot", value ? 2 : 1);
+                extras.putInt("boot", text.equals("state") ? 3 : value ? 2 : 1);
                 startActivity(new Intent(this, RestartActivity.class).putExtras(extras));
                 finish();
             } else if (event.equals("wifiScan")) {

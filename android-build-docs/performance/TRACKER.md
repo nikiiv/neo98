@@ -229,3 +229,13 @@ nearest scaler against current Scale and EXP-006 in the same process.
 PERF-016 · PASSED for the presenter. [EXP-023](experiments/EXP-023.md)
 verified in RAM, ANativeWindow and six FEX/Vulkan demo launches on S9.
 PISSUE-040 needs heavier replay before any game FPS conclusion.
+
+PERF-017 · IN PROGRESS at 22a8864. [EXP-024](experiments/EXP-024.md)
+Windows machine save-state support for repeatable flight sequences.
+
+PERF-017 · PASSED for opt-in replay. EXP-024 documents the changes,
+before/after, two AVD restores, two S9 restores and limitations.
+Ordinary Debug, Profile and Release still build without probe code.
+PERF-018 · TODO. Establish workload repeatability from the user's
+specific slow encounter and quantify diagnostic overhead. PISSUE-040
+remains open. Production state management is DEFERRED.

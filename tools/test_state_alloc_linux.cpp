@@ -15,6 +15,8 @@ int main()
     assert(static_cast<unsigned char *>(p)[7]==0x98);
     errno=EDOM; free(p); assert(errno==EDOM && !neo98_state_allocation_bytes(p));
     p=calloc(3,7); assert(p && neo98_state_allocation_bytes(p)==21); free(p);
+    // FEX's vector of 32-bit MIDRs requests a sub-pointer alignment.
+    p=aligned_alloc(4,4); assert(p && neo98_state_allocation_bytes(p)==4); free(p);
     void *aligned=nullptr; errno=ERANGE;
     assert(!posix_memalign(&aligned,4096,4096) && errno==ERANGE);
     assert(neo98_state_allocation_bytes(aligned)==4096); free(aligned);

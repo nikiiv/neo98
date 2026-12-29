@@ -38,7 +38,9 @@ inline std::string Engine()
     const char *test = getenv("NEO98_WINDOWS_STATE_ENGINE");
     if (test && *test) return test;
     return "windows-" + std::to_string(MachineState::FormatVersion) +
-#ifdef __linux__
+#if defined(__ANDROID__)
+        "-android-fex"
+#elif defined(__linux__)
         "-linux-native"
 #endif
         "-z" + std::to_string(Packing);
@@ -191,7 +193,11 @@ inline int Poll(std::vector<unsigned char> *bytes, std::string &error)
     if (!MachineState::Save(*first, stream, text, sizeof text)) {
         printf("NEO98 HOST state save: the machine was not written: %s\n", text);
         fflush(stdout);
+#ifdef __ANDROID__
+        error = std::string("Could not capture the game state. ") + text;
+#else
         error = "Could not capture the game state. See the log for details.";
+#endif
         return -1;
     }
     const auto written = std::chrono::steady_clock::now();

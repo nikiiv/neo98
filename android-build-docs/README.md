@@ -4,6 +4,8 @@
 
 [Combat protocol, build audit and results](performance/README.md)
 
+[Experimental Android machine states and S9 verification](performance/experiments/EXP-024.md)
+
 **Status** · The Apple Silicon AVD passed Stages 0–8. The phone passed through Stage 7 and completed a timed Instant Action round. The five-minute run was on the AVD. Linux execution and desktop graphics comparisons are BLOCKED. See [build instructions](../platform/android/README.md) and [flight results](execution/TRACKER.md#stage-8).
 The first target is Android 16 on ARM64. Use the current `$HOME/Neo98` installation for both direct launch and desktop launch. Windows and game installers are out of scope for this phase. QEMU installation is deferred.
 

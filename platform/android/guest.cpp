@@ -5,6 +5,9 @@
 #undef private
 #include "../../src/usb_keys.h"
 #include "../../tools/linux_session.h"
+#ifdef NEO98_STATE_PROBE
+#include "../../tools/host_states_linux.h"
+#endif
 #include "../../tools/guest_screen_scale.h"
 #include "../../tools/host_vulkan.h"
 #include "../../src/gpu_backend.h"
@@ -779,6 +782,9 @@ struct Guest
         return true;
     }
 
+#ifdef NEO98_STATE_PROBE
+    std::string state_action;
+#endif
     std::string queued_key;
     std::chrono::steady_clock::time_point key_after{};
     std::string WriteReport(LinuxHost::Session &session)
@@ -844,6 +850,15 @@ struct Guest
             controls.menu = false;
         }
         else if (!controls.menu) return;
+#ifdef NEO98_STATE_PROBE
+        else if (action == "saveState" || action == "loadState")
+        {
+            state_action = action;
+            controls.menu = controls.manual = false;
+        }
+        else if (action == "drive" || action == "disc" || action == "boot")
+            controls.Notify(activity, "error", "Storage and boot options are fixed during replay testing.");
+#endif
         else if (action == "online")
         {
             session.network.SetOnline(event.value);
@@ -937,7 +952,45 @@ struct Guest
         AndroidMachine::Media media;
         media.internal = media.folder = internal;
         char mount[] = "--drive";
+#ifdef NEO98_STATE_PROBE
+        // Explicit diagnostic build. Never point a restore at the ordinary
+        // writable installation. Both backing directories are read-only.
+        const std::string lab = folder + "/state-lab";
+        std::string operation;
+        std::ifstream(lab + "/request") >> operation;
+        HostSettings::Settings settings;
+        std::string layout;
+        char reason[256]{};
+        if ((operation != "save" && operation != "load" && operation != "manual") ||
+            !HostGameMachine::LoadSettings(lab, settings) || settings.game_source != machine ||
+            settings.game_program != program || settings.drives[3] != internal ||
+            !controls.drive.empty() || !controls.disc.empty() ||
+            !HostSaveState::ReadFile(lab + "/runtime.layout", layout) ||
+            !MachineState::SetLayout(layout.data(), layout.size(), reason, sizeof reason))
+        {
+            __android_log_print(ANDROID_LOG_ERROR, "Neo98", "state probe setup refused %s", reason);
+            ANativeActivity_finish(activity);
+            return;
+        }
+        LinuxHost::States states(lab);
+        states.notify = [&](const std::string &title, const std::string &message, bool failed) {
+            controls.Notify(activity, "notice", failed ? title + " " + message : "Machine state saved");
+        };
+        const bool loading = operation == "load" || controls.boot == 3;
+        const auto restore = loading ? states.Last() : std::string{};
+        if (loading && restore.empty())
+        {
+            __android_log_print(ANDROID_LOG_ERROR, "Neo98", "state probe has no usable state");
+            ANativeActivity_finish(activity);
+            return;
+        }
+        char tree[] = "--system-tree", below[] = "--drive-below";
+        std::string upper = HostGameMachine::Layer(lab);
+        std::string extra = "D=" + HostGameMachine::DriveLayer(lab, 'D');
+        char *args[] = {binary, tree, drive.data(), option, upper.data(), mount, extra.data(), below, mapping.data(), nullptr};
+#else
         char *args[] = {binary, option, drive.data(), mount, mapping.data(), nullptr};
+#endif
         LinuxHost::Options options;
         if (!desktop.empty())
         {
@@ -968,7 +1021,7 @@ struct Guest
         AndroidAudio audio;
         auto &wireless = controls.wireless;
         if (!options.safe_mode) HostDevices::current = &wireless;
-        LinuxHost::Session session(5, args, options);
+        LinuxHost::Session session(int(std::size(args)) - 1, args, options);
         auto *gpu = HostVulkan::Install();
         X86::Application::SetGpuBackend(gpu);
         X86::Application::SetRefreshRate(refresh);
@@ -998,7 +1051,16 @@ struct Guest
                 };
             return 0;
         };
+#ifdef NEO98_STATE_PROBE
+        if (!session.Start(false, [&] { return states.Prepare(restore); },
+                           [&](X86::Application &guest, const unsigned short *clock) {
+                               diagnostics(guest, clock);
+                               int result = states.BeforeStart(guest, clock);
+                               return !restore.empty() && !states.Rebuilt() ? -1 : result;
+                           }))
+#else
         if (!session.Start(false, {}, diagnostics))
+#endif
         {
             __android_log_print(ANDROID_LOG_ERROR, "Neo98", "Guest start failed: %s",
                                 session.app ? session.app->Error() : "mount or machine data");
@@ -1006,6 +1068,17 @@ struct Guest
             return;
         }
         auto &app = *session.app;
+#ifdef NEO98_STATE_PROBE
+        states.Attach(app, [](bool value, const char *) { X86::Application::PauseMachine(value); },
+                      [&](const std::string &id) {
+                          if (!id.empty()) reboot = 3;
+                          end.requested = true;
+                      });
+        controls.Notify(activity, "stateLab", "", !states.Last().empty());
+        if (states.Rebuilt()) controls.Notify(activity, "notice", "Machine state loaded");
+        bool requested = false;
+        __android_log_print(ANDROID_LOG_INFO, "Neo98", "state probe rebuilt=%d", states.Rebuilt());
+#endif
         if (!controls.drive.empty())
         {
             auto error = media.Swap(session, 'D', controls.drive, controls.readonly, false);
@@ -1230,7 +1303,34 @@ struct Guest
 #ifdef NEO98_TIMINGS
                 const auto pumpStart = AndroidProfile::Clock::now();
 #endif
+#ifdef NEO98_STATE_PROBE
+                if (!state_action.empty())
+                {
+                    if (states.NeedsRun() || app.DosVmProcess())
+                        controls.Notify(activity, "notice", "Wait for a running Windows session.");
+                    else if (state_action == "saveState")
+                        states.Save("");
+                    else if (auto latest = states.Last(); !latest.empty())
+                        // Back up the current machine before asking Android
+                        // for a fresh process. Never fall back to a files-only save.
+                        states.Save("", latest);
+                    else
+                        controls.Notify(activity, "notice", "No usable machine state.");
+                    state_action.clear();
+                }
+#endif
                 app.Pump(8);
+#ifdef NEO98_STATE_PROBE
+                if (!requested && operation == "save" && X86::Application::SessionHalPresents() >= 90)
+                {
+                    requested = true;
+                    states.Save("Replay");
+                }
+                const bool pending = states.NeedsRun();
+                states.Poll();
+                if (pending && !states.NeedsRun() && !end.requested)
+                    controls.Notify(activity, "stateLab", "", !states.Last().empty());
+#endif
 #ifdef NEO98_TIMINGS
                 AndroidProfile::pump.Record((AndroidProfile::Clock::now() - pumpStart).count());
 #endif
@@ -1282,7 +1382,17 @@ template<class Function> void Update(ANativeActivity *activity, Function change)
 bool StartGuest(ANativeActivity *activity)
 {
     std::string folder = activity->internalDataPath;
+#ifdef NEO98_STATE_PROBE
+    std::ifstream file(folder + "/state-lab/launch");
+    if (!file)
+    {
+        __android_log_print(ANDROID_LOG_ERROR, "Neo98", "Missing private state-lab/launch");
+        ANativeActivity_finish(activity);
+        return true;
+    }
+#else
     std::ifstream file(folder + "/launch");
+#endif
     if (!file) return false;
     std::string path, arguments, rate, trace, desktop, overlay;
     std::getline(file, path);
@@ -1341,7 +1451,7 @@ bool StartGuest(ANativeActivity *activity)
     if (desktop.empty() && guest->controls.high_resolution && guest->controls.boot != 2)
         desktop = "1280x1024";
     guest->desktop = desktop;
-    if (guest->controls.boot) guest->program = "desktop";
+    if (guest->controls.boot == 1 || guest->controls.boot == 2) guest->program = "desktop";
     activity->instance = guest;
     auto callbacks = activity->callbacks;
     callbacks->onNativeWindowCreated = [](ANativeActivity *a, ANativeWindow *w) {
@@ -1392,7 +1502,7 @@ bool StartGuest(ANativeActivity *activity)
         guest->Run();
         // Flush and release the old session and volume lock before boot.
         if (!guest->stop && guest->reboot)
-            guest->controls.Notify(guest->activity, "restart", "", guest->reboot == 2);
+            guest->controls.Notify(guest->activity, "restart", guest->reboot == 3 ? "state" : "", guest->reboot == 2);
     });
     return true;
 }

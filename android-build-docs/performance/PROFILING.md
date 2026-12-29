@@ -237,3 +237,79 @@ the correctness checks. Repeat each mode three times with thermal
 readings. For the live fixture follow native-directx/CONTROL.md
 with only D16M.EXE, still hal 16 1280x1024 frames=600, profile timings,
 60 Hz and overlay. Compare screenshots and complete interval counters.
+
+## EXP-024
+
+Use a standalone Debug build on a device with an existing Documents
+installation, internal D, no CD and no running session. See the
+[report](experiments/EXP-024.md) for private artifacts and limitations.
+Install matching LLVM 21 opt and clang++ in the same directory.
+Use the normal Android SDK, NDK, JDK and Gradle setup. Set OPT to
+the absolute path of opt (Mac test used /opt/homebrew/opt/llvm@21/bin/opt).
+
+```sh
+export GRADLE_USER_HOME="$PWD/build/android/gradle-home"
+gradle -p platform/android --offline --project-cache-dir "$PWD/build/android/cache" \
+    assembleDebug -PstateOpt="$OPT"
+# Use the actual variant key from this build's CMakeCache.txt.
+v=Debug/5e71w3a5
+b=build/android
+python3 -B platform/android/machine_layout.py \
+    "$b/native/$v/arm64-v8a/compile_commands.json" \
+    "$b/app/intermediates/cxx/$v/obj/arm64-v8a/libneo98.so" "$b/runtime.layout"
+```
+
+Check the return code. Both guards must pass. The library build ID
+is checked at runtime. Retain the APK, unstripped library and table
+together. Never put a table or machine state in public storage.
+Use a trusted local build only. Pick ANDROID_SERIAL explicitly.
+For a NEW private lab only, set PROGRAM to the absolute Windows
+executable path. Use the actual installed path in files/machine.path.
+The device shell must be able to read the public hives. Stop if
+any copy or comparison fails. This procedure never replaces a lab.
+
+```sh
+set -eu
+a=org.neo98.android
+l=files/state-lab
+m=/storage/emulated/0/Documents/Neo98
+test "$(adb shell run-as "$a" cat files/machine.path)" = "$m"
+test -z "$(adb shell 'pidof org.neo98.android || true')"
+test -n "$PROGRAM"
+adb shell run-as "$a" mkdir "$l"
+adb shell run-as "$a" mkdir -p "$l/C-Schicht/WINDOWS" "$l/D-Schicht"
+for d in C.registry C/WINDOWS/SYSTEM.DAT C/WINDOWS/USER.DAT
+do
+    dest="$l/C-Schicht${d#C}"
+    adb exec-out cat "$m/$d" | adb shell -T run-as "$a" tee "$dest" >/dev/null
+    test "$(adb shell run-as "$a" sha256sum "$dest" | cut -d' ' -f1)" = \
+         "$(adb shell sha256sum "$m/$d" | cut -d' ' -f1)"
+done
+printf '%s\n' "game.program = $PROGRAM" "game.source = $m" "drive.D = $m/D" |
+    adb shell -T run-as "$a" tee "$l/settings.ini"
+printf '%s\n' "$PROGRAM" "" 60 measure 1280x1024 fps |
+    adb shell -T run-as "$a" tee "$l/launch"
+echo manual | adb shell -T run-as "$a" tee "$l/request"
+adb shell -T run-as "$a" tee "$l/runtime.layout" < "$b/runtime.layout" >/dev/null
+adb exec-out run-as "$a" cat "$l/runtime.layout" | cmp "$b/runtime.layout" -
+adb install -r "$b/app/outputs/apk/debug/Neo98-debug.apk"
+```
+
+On S9 use PROGRAM='C:\Program Files\Microsoft Games\StarLancer\Lancer.exe'.
+Copy the installed game INI into the same relative path under
+C-Schicht and adjust only that copy for 1280×1024 before launching.
+Leave files/launch unchanged. Launch Neo98, start Instant Action,
+open Machine with Back or three-finger tap just before the target
+event. Save state, wait for the notification. Advance past it, Load
+latest state and confirm a new PID, rebuilt=1, FEX, Vulkan, matching
+guest frame progression and imagery. Store the quick state's exact
+folder ID and protect the private lab from changes to the underlying
+installation. App data removal destroys all these snapshots.
+
+For automated AVD verification set PROGRAM='C:\D16M.EXE', put the
+EXP-016 fixture into C-Schicht and use second launch line
+"still hal 16 1280x1024 frames=240". Use request save for capture at
+90 HAL presents. After normal exit change request to load and start
+again. Expect a rebuilt process, 150 new readbacks and completed
+frame 240. Restore request manual for menu testing. No automatic
+capture is performed in manual mode.

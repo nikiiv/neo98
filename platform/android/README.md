@@ -1,5 +1,11 @@
 # Native Android build
 
+The optional [machine state experiment](../../android-build-docs/performance/PROFILING.md#exp-024)
+requires a separate Debug build and private writable layers. Its
+Machine menu has **Save state** and **Load latest state** for a
+running Windows session. Ordinary APKs use the standard installation
+and do not expose these experimental actions.
+
 Use JDK 17 and Gradle 8.11.1 on Apple Silicon or Linux x86-64.
 Set ANDROID_HOME to the SDK root and put platform-tools on PATH.
 Install glslangValidator on PATH (Homebrew glslang or Linux glslang-tools).

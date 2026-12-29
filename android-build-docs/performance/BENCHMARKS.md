@@ -142,3 +142,10 @@ No product change or game FPS estimate.
 
 711e3a5 + [EXP-023](experiments/EXP-023.md) · S9 fixed x86 D3D
 demo. Scale 12.227→1.654 ms, guest 59.973→59.980/s. No FPS gain.
+
+EXP-024 · Parent 22a8864. Instrumented Debug, S9 1280×1024×16.
+Three quick saves took 1.662, 1.568 and 1.536 seconds. Two reloads
+from load command to rebuilt process took 4.847 and 4.851 seconds,
+including backup. New processes reported 50 and 49 HAL readbacks
+in the first second, including cold JIT. Exclude these from FPS
+comparisons. No new combat throughput or 1% low claim.

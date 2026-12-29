@@ -56,7 +56,7 @@ inline bool loaded = false;
 inline bool Layout()
 {
     static bool tried = false;
-    if (tried) return MachineState::HaveLayout();
+    if (tried || MachineState::HaveLayout()) return MachineState::HaveLayout();
     tried = true;
     char path[4096];
 #ifdef __APPLE__

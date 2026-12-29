@@ -134,9 +134,33 @@ final class MacMachine {
                     }
                 }
             }
-            if (count != size || crc.getValue() != checksum)
+            if (count != size || (checksum >= 0 && crc.getValue() != checksum))
                 throw new IOException("Incomplete or corrupt installation. Create a new ZIP and retry.");
             if (modified > 0) target.setLastModified(modified);
+        }
+
+        // ISO conversion runs in private storage. Stage with the same space,
+        // collision and cancellation checks used for ZIP entries.
+        void tree(File root, File directory) throws IOException {
+            File[] files = directory.listFiles();
+            if (files == null) throw new IOException("Cannot read the converted installation.");
+            for (File file : files) {
+                if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException();
+                if (Files.isSymbolicLink(file.toPath())) throw new IOException("Unexpected link in Windows files.");
+                String name = root.toPath().relativize(file.toPath()).toString();
+                if (directory.equals(root) && !name.equals("C") && !name.equals("C.registry")) continue;
+                safeName(name);
+                if (file.isDirectory()) {
+                    directory(new File(stage, name));
+                    tree(root, file);
+                } else {
+                    if (!file.isFile()) throw new IOException("Invalid Windows file.");
+                    requireSpace(stage, file.length());
+                    try (InputStream input = new FileInputStream(file)) {
+                        copy(name, input, file.length(), -1, file.lastModified());
+                    }
+                }
+            }
         }
 
         void extract(File source) throws IOException {
@@ -175,7 +199,7 @@ final class MacMachine {
         }
     }
 
-    private static void cleanup(File dir) throws IOException {
+    static void cleanup(File dir) throws IOException {
         if (Files.isDirectory(dir.toPath(), LinkOption.NOFOLLOW_LINKS)) {
             File[] files = dir.listFiles();
             if (files == null) throw new IOException("Cannot read the temporary import folder.");
@@ -185,14 +209,29 @@ final class MacMachine {
     }
 
     static void install(File source, File home, Progress progress) throws IOException {
+        publish(home, stage -> new Writer(stage, progress).extract(source));
+    }
+
+    private interface Source {
+        void stage(File dest) throws IOException;
+    }
+
+    static void publishTree(File source, File home, Progress progress) throws IOException {
+        validate(source);
+        publish(home, stage -> {
+            Writer writer = new Writer(stage, progress);
+            writer.tree(source, source);
+        });
+    }
+
+    private static void publish(File home, Source source) throws IOException {
         if (home.exists()) throw new IOException("Documents/Neo98 already exists. Move it aside before importing.");
         File parent = home.getParentFile();
         directory(parent);
         requireSpace(parent, 1);
         File stage = Files.createTempDirectory(parent.toPath(), ".neo98-import-").toFile();
         try {
-            Writer writer = new Writer(stage, progress);
-            writer.extract(source);
+            source.stage(stage);
             if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException();
             validate(stage);
             internalDrive(stage);

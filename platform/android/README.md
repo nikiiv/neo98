@@ -1,6 +1,8 @@
 # Native Android build
 
 Use JDK 17 and Gradle 8.11.1 on Apple Silicon or Linux x86-64.
+Gradle also builds the [ISO installer](installer/README.md) with Python 3.13+,
+bsdtar and the host LLVM tools.
 Set ANDROID_HOME to the SDK root and put platform-tools on PATH.
 Install glslangValidator on PATH (Homebrew glslang or Linux glslang-tools).
 Run from the checkout root. Install the SDK packages once.
@@ -41,10 +43,35 @@ CPU brand and topology via translated CPUID instructions. The Android
 backend registers one MIDR. Use guest APIC ID zero on every physical core
 so that FEX can look up that MIDR even after a worker migration. See lifecycle.log.
 
+## Install from a Windows 98 SE ISO
+
+For a build with on-device setup, follow the [installer build instructions](installer/README.md).
+The ISO and ZIP choices appear on first launch after granting storage access.
+Use the separate ISO test package when another machine already exists.
+
+1. Copy your full Windows 98 Second Edition ISO to **Download** or a subfolder.
+   Keep the product key handy. Allow at least 3 GiB plus the size of the CD
+   image in free internal storage.
+2. Select **Install from ISO**, browse to the image and confirm the filename
+   and destination. Enter your own 25-character key. Review the license
+   agreement before confirming unattended installation.
+3. Allow time for file copying, reboots, hardware detection and conversion.
+   Installation can take over an hour. Plug in the device and give it room
+   to dissipate heat. The progress display reports milestones after each
+   page closes. The Windows 98 picture appears below progress in portrait
+   and to its right in landscape. The preview pauses during registration.
+   Use **Cancel installation** to discard this attempt.
+4. The finished machine opens at the desktop. Later launches check the
+   registry journal, drive index and required Windows files before starting.
+   Keep the CD image as your backup. The app copies the Windows cabinet
+   files to drive C during setup.
+
+To replace a machine, close Windows and move the entire existing machine
+folder somewhere safe. The assistant refuses to merge two installations.
+
 ## Install from a Mac ZIP
 
-The APK contains the runtime and DOS core. Supply your own closed Mac
-installation. Windows starts at the desktop after import.
+Select **Import a Mac ZIP** to copy a closed installation, including its registry, programs and saves.
 
 1. Choose Start, Shut Down in Windows on the Mac. Wait for Neo98 to exit.
 2. In Finder press Command-Shift-G, enter `~/Neo98` and go up one level.

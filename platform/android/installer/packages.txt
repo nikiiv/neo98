@@ -1,0 +1,2 @@
+440c06ba20242a102b5f20150c9dab8573d259947e4e03b2d244edac9fad6c64 pool/main/c/cabextract/cabextract_1.12_aarch64.deb libcabextract.so=bin/cabextract
+912ce2aab6b57e61af420371bd7594d3dd0163984a2e6825d0f2ccf2c96c24f4 pool/main/m/mtools/mtools_4.0.51_aarch64.deb libmtools.so=bin/mtools

@@ -1,5 +1,20 @@
 # Android handoff
 
+## 2026-12-29 · Install from ISO on Android
+
+An English Windows 98 SE ISO in Downloads reached the S24 Ultra desktop
+without interaction after confirmation. The test machine in
+`Documents/Neo98-ISO-Test` reopened after a clean shutdown. A separate
+run verified live QEMU output and rotation during file preparation.
+
+The local branch integrates the desktop setup helper at `e01057f`.
+The [installer APK](../../platform/android/installer/README.md) uses the desktop
+conversion modules and native QEMU children on the device. It also keeps
+the Mac ZIP path. The [device plan](../planning/ON_DEVICE_SETUP.md) records
+the ARM64 boot, conversion and recovery results. Keep using the separate
+test package and destination on the S24, where an original machine already
+exists.
+
 ## 2026-12-27 · After Stage 8
 
 Resume at `c823c58`. Mac ARM64 emulator Stages 0–8 PASSED. Phone Stages 0–7 PASSED plus one full

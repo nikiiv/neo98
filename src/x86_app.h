@@ -190,8 +190,10 @@ class Application final : private Pe32::AddressSpace
     unsigned ConsoleInputSpace() const;
     unsigned ConsoleCodePage();
     void EndConsoleInput();
-    State Pump(unsigned slices = 32);
-    static void PumpChildren(unsigned slices = 8);
+    // A host following the guest refresh can display a completed frame
+    // before another guest turn in the same batch replaces it.
+    State Pump(unsigned slices = 32, bool yield_on_frame = false);
+    static void PumpChildren(unsigned slices = 8, bool yield_on_frame = false);
     static unsigned LiveChildren();
     // Called for every child process right after its image started; a host
     // runner uses it to install its watches there too.
@@ -253,6 +255,9 @@ class Application final : private Pe32::AddressSpace
     // events on the machine worker, including clients that have since exited.
     // Hosts sample unsigned deltas from the beginning of their session.
     static unsigned SessionHalPresents() { return session_hal_presents; }
+    // A host may present a synchronized flip immediately. The display's
+    // retrace clock is shared by all programs, including shell children.
+    static unsigned PacedFrameSerial() { return paced_frame_serial; }
     // Progress the host can see from outside: API calls, plus the turns of a
     // DOS machine's loop, which runs DOSBox natively and calls no API while a
     // DOS program has the keyboard, and the turns of a modal loop of USER
@@ -294,6 +299,7 @@ class Application final : private Pe32::AddressSpace
     void Mouse(int x, int y, bool down, bool up);
     void MouseButtons(int x, int y, unsigned buttons, const Gdi::POINT *motion = nullptr);
     void PointerMoveInPlace();
+    void RestPointer(int x, int y);
     // Win98 moves the real pointer when a program calls SetCursorPos, and the
     // mouse driver measures the next movement from the new place. A host that
     // only feeds absolute window coordinates has to move its own pointer along,
@@ -407,10 +413,11 @@ class Application final : private Pe32::AddressSpace
 
   private:
     struct ProcessLaunchEnvironment;
-    unsigned ProcessApi(ApiName, const unsigned *);
+    enum class ProcessInput { Internal, FileApi };
+    unsigned ProcessApi(ApiName, const unsigned *, ProcessInput = ProcessInput::Internal);
     struct LegacyProcessEnvironment;
     unsigned LegacyProcessApi(ApiName, const unsigned *);
-    unsigned LaunchChild(const unsigned *, const char *, const char *);
+    unsigned LaunchChild(const unsigned *, const char *, const char *, bool oem);
     Win98PathFamily::State *ProcessFileState();
     static void ReferenceChild(unsigned);
     static void ReleaseChild(unsigned);
@@ -463,8 +470,13 @@ private:
     unsigned input_head = 0, input_count = 0;
     void EnqueueInput(const User::InputPacket &);
     void DrainInput();
-    bool InputPending() const;
-    int MatchingInput(unsigned hwnd, unsigned minimum, unsigned maximum) const;
+    bool ReadsInput(unsigned thread_id, unsigned since);
+    bool InputUnread();
+    bool InputForStoppedThread(const User::InputPacket &);
+    int NextInput();
+    bool InputPending() { return NextInput() >= 0; }
+    unsigned HeldInputStatus(unsigned index, bool observe, unsigned mask);
+    int MatchingInput(unsigned hwnd, unsigned minimum, unsigned maximum);
     void RoutePacket(unsigned offset);
     unsigned InputThread();
     unsigned input_thread = 0;
@@ -1653,6 +1665,7 @@ private:
     unsigned DciBeginAccess(unsigned surface, int x, int y, int dx, int dy);
     bool dci_frame_access = false;
     unsigned long long dci_frame_time = 0;   // one clock for the whole display
+    static inline unsigned paced_frame_serial = 0;
     void PaceFrame();                        // src/x86_ddraw_driver.cpp
     unsigned DciEndAccess(unsigned surface);
     unsigned DciDestroySurface(unsigned surface);

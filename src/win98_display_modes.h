@@ -29,6 +29,8 @@ constexpr int NativeWidth = 800, NativeHeight = 600, NativeDepth = 32;
 struct Panel
 {
     unsigned short width = 0, height = 0;
+    // Also offer the sizes that fill the same panel with larger pixels.
+    bool scaled = false;
 };
 inline Panel &PanelMode()
 {
@@ -37,7 +39,7 @@ inline Panel &PanelMode()
 }
 // A panel that is not square is offered upright and lying, as the driver of
 // a display that can be turned does.
-constexpr U FixedModes = 14, PanelModes = 8;
+constexpr U FixedModes = 14, PanelModes = 16;
 inline const Mode *Table(U &count)
 {
     static Mode modes[FixedModes + PanelModes] = {
@@ -66,14 +68,26 @@ inline const Mode *Table(U &count)
     for (U i = 0; i < FixedModes; ++i)
         if (modes[i].width == panel.height && modes[i].height == panel.width) turned = false;
     for (U i = 0; turned && i < 4; ++i) modes[count++] = {panel.height, panel.width, depths[i]};
+    // One and a half and two points per pixel, three and four device pixels
+    // on a Retina screen. Even sizes keep one and a half points whole;
+    // a desktop below 800x600 is too small for many windows.
+    for (U halves = 3; panel.scaled && halves <= 4; ++halves)
+    {
+        const unsigned short width = (unsigned short)(panel.width * 2 / halves & ~1u);
+        const unsigned short height = (unsigned short)(panel.height * 2 / halves & ~1u);
+        bool offered = width >= 800 && height >= 600;
+        for (U i = 0; i < count; ++i)
+            if (modes[i].width == width && modes[i].height == height) offered = false;
+        for (U i = 0; offered && i < 4; ++i) modes[count++] = {width, height, depths[i]};
+    }
     return modes;
 }
-inline bool SetPanel(int width, int height)
+inline bool SetPanel(int width, int height, bool scaled = false)
 {
     if (width < 0 || height < 0 || width > 16384 || height > 16384) return false;
     if ((width == 0) != (height == 0)) return false;
     if (width && (width < 640 || height < 480)) return false;
-    PanelMode() = {(unsigned short)width, (unsigned short)height};
+    PanelMode() = {(unsigned short)width, (unsigned short)height, scaled};
     return true;
 }
 

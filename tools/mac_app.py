@@ -21,12 +21,12 @@ Mac without this checkout, without Homebrew and without Python:
     Contents/Resources/setup/tools/ the Python files of the setup assistant
                                        (tools/setup_win98.py and what it imports;
                                        standard library only, run by the toolkit's Python)
-    Contents/Resources/toolkit/ QEMU, mtools, cabextract, tesseract and Python for setup
+    Contents/Resources/toolkit/ QEMU, mtools, cabextract and Python for setup
                                        (tools/setup_toolkit.py)
     Contents/Resources/Neo98.icns the icon, drawn by this file
     Contents/Resources/release.json only in the packages of the release workflow: this app updates itself
                                        (write_release, docs/UPDATES.md)
-    Contents/Info.plist names the app as opener of.exe,.com,.bat,.pif,.lnk,.scr and viewer of.iso and.cue,
+    Contents/Info.plist names the app as opener of.exe,.com,.bat,.pif,.lnk,.scr and viewer of.iso,.nrg and.cue,
                                        and the service "Open as game machine" for.exe and.com in the Finder
 
 The signature is ad hoc; nothing is notarised.
@@ -352,9 +352,7 @@ def app_minimum(folder):
     """The oldest macOS an app may name, such as '15.0': the major version of
     the newest its files name. The libraries are those of the machine that
     builds the app, so its macOS decides, and the app said 13 while they were
-    made for 15. The version behind the point does not count: tesseract is
-    stamped with that of the build machine (15.8.2). macOS starts such a file
-    all the same; it compares only what the app names."""
+    made for 15. macOS compares the major version named by the app."""
     versions = [version for path in Path(folder).rglob('*') if path.is_file() and not path.is_symlink()
                 and (version := minimum_macos(path))]
     if not versions:
@@ -422,8 +420,8 @@ def info_plist(version, revision, minimum):
                           ('com.microsoft.batch-file', 'at.andreas-horvath.neo98.bat')),
             document_type('Windows shortcut', ('lnk', 'pif'), 'Shell',
                           ('at.andreas-horvath.neo98.lnk', 'at.andreas-horvath.neo98.pif'), 'Default'),
-            document_type('CD image', ('iso', 'cue'), 'Viewer',
-                          ('public.iso-image', 'at.andreas-horvath.neo98.cue')),
+            document_type('CD image', ('iso', 'cue', 'nrg'), 'Viewer',
+                          ('public.iso-image', 'at.andreas-horvath.neo98.cue', 'at.andreas-horvath.neo98.nrg')),
         ],
         'UTImportedTypeDeclarations': [
             imported_type('com.microsoft.windows-executable', 'Windows program', ('exe',),
@@ -433,6 +431,7 @@ def info_plist(version, revision, minimum):
             imported_type('at.andreas-horvath.neo98.bat', 'Windows batch file', ('bat',), ('public.text',)),
             imported_type('at.andreas-horvath.neo98.lnk', 'Windows shortcut', ('lnk',)),
             imported_type('at.andreas-horvath.neo98.pif', 'DOS program shortcut', ('pif',)),
+            imported_type('at.andreas-horvath.neo98.nrg', 'Nero disc image', ('nrg',), ('public.data',)),
             imported_type('at.andreas-horvath.neo98.cue', 'CUE sheet', ('cue',), ('public.text',)),
         ],
     }
@@ -490,6 +489,7 @@ def seal(app):
 def build_app(build=True, target=APP):
     from native_app import build_host, with_host_media
     from build_dosbox_pure import core_dylib
+    import build_setup_helper
     binary = build_host() if build else BUILD / 'native-app/neo98-host'
     if not binary.is_file():
         raise RuntimeError(f'{binary} is missing; run python3 neo98.py build first')
@@ -531,6 +531,7 @@ def build_app(build=True, target=APP):
         shutil.copyfile(ROOT / 'tools' / name, resources / 'setup/tools' / name)
     for name in SETUP_DIRECTORIES:
         shutil.copytree(ROOT / 'tools' / name, resources / 'setup/tools' / name)
+    build_setup_helper.build(resources / 'setup/tools/WIZARD.EXE')
     # The setup toolkit (tools/setup_toolkit.py): what installing Windows from
     # the user's ISO needs, so the app needs no Homebrew and no Xcode tools.
     toolkit = ROOT / 'build/setup-toolkit'

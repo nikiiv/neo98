@@ -2229,6 +2229,17 @@ RESUME_COMPAT_EXTRA = {
     'neo98_resume.inc': '1d937175a7dc852c09284831129a8627e09f5361e34abad27ca623170f5bd6c9',
 }
 
+# Reviewed changes that leave every state as readable as before: the key made
+# of these sources, and the one the states carry since. A change of anything
+# makes another key, which is not here, so it stays strict until somebody
+# looked at it. Per platform, as the flags are part of the key.
+# - 0.2.40: LfnFail sets dos.errorcode, which every state holds; the DPMI host
+#   takes over the descriptors of an older state (DpmiOldTable).
+COMPATIBLE_KEYS = {
+    'e52aa02f2b6d': 'fbe7d185adee', # Linux, 0.2.38
+    'c7445d6a1617': '7730e2d0f87a', # macOS, 0.2.38
+}
+
 
 def archive_identity_sources():
     patched = patched_sources()
@@ -2267,7 +2278,7 @@ def archive_identity_sources():
     return patched, extra
 
 
-def state_identity():
+def archive_identity():
     """What a saved state of the DOS machine depends on:
     the patched sources, the interface and the files
     built into it, the flags and the import. Not the compiler's version, and
@@ -2286,6 +2297,12 @@ def state_identity():
     digest.update(json.dumps(sources()).encode())
     digest.update((SOURCE / 'neo98-import.json').read_bytes())
     return digest.hexdigest()[:12]
+
+
+def state_identity():
+    """The key the states carry."""
+    key = archive_identity()
+    return COMPATIBLE_KEYS.get(key, key)
 
 
 def clone_tree(target):

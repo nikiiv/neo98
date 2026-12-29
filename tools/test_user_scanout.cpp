@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "gdi.h"
 #include "user.h"
+#ifdef NEO98_RUNTIME_CONTENT
+#include "runner_windows_fonts.h"
+#endif
 #include "win98_display_modes.h"
 #include "gdi_truetype.h"
 #include <cstdlib>
@@ -8,10 +11,12 @@
 #include <cstdio>
 #include <cstring>
 #include <vector>
+#ifndef NEO98_RUNTIME_CONTENT
 // This pixel fixture never measures an outline font.
 namespace GdiTrueType {
 bool AbcWidths(const Font &, unsigned, unsigned, int *) { std::abort(); }
 }
+#endif
 struct Scanout
 {
     unsigned reads = 0;
@@ -29,6 +34,9 @@ struct Scanout
 };
 int main()
 {
+#ifdef NEO98_RUNTIME_CONTENT
+    if (!RunnerWindowsData::LoadWithFonts()) return 1;
+#endif
     assert(User::Initialize());
     assert(User::SetScreenMode(640, 480, 16));
     User::ShowPointer(false); User::SetPointerShape(0);
@@ -142,6 +150,61 @@ int main()
     User::ScreenChanged();
     frame = reinterpret_cast<const unsigned *>(User::Pixels());
     assert((frame[0] & 0xffffff) == 0x102129);
+#if defined(__APPLE__) && defined(__aarch64__)
+    // Several GDI notifications can precede one 32-bit flip. Pixels takes
+    // one snapshot of the latest scanout and leaves it stable until the
+    // next notification, even while the guest reuses its back buffer.
+    User::SetHostFrameFollowsMode(true);
+    assert(User::SetScreenMode(640,480,32));
+    std::vector<unsigned> front(640*480,0xff111111), next(640*480,0xff222222);
+    User::SetScanout(reinterpret_cast<const unsigned char *>(front.data()),640*4);
+    User::ScreenChanged(); User::ScreenChanged();
+    User::SetScanout(reinterpret_cast<const unsigned char *>(next.data()),640*4);
+    User::ScreenChanged();
+    next[0]=0xff334455;
+    assert(User::PresentationPixels()==reinterpret_cast<const unsigned char *>(next.data()));
+    frame=reinterpret_cast<const unsigned *>(User::Pixels());
+    assert(frame[0]==next[0] && frame[639]==next[639]);
+    next[0]=0xffabcdef;
+    assert(frame[0]==0xff334455);
+    User::SetOverlay(overlay,2,2); User::ScreenChanged();
+    assert(User::PresentationPixels()!=User::ScanoutBits());
+    User::ClearOverlay();
+    User::SetPointerShape(1); User::ScreenChanged();
+    assert(User::PresentationPixels()!=User::ScanoutBits());
+    User::SetPointerShape(0);
+    User::ScreenChanged();
+    assert(User::PresentationPixels()==User::ScanoutBits());
+    // A view supplies finished GPU pixels directly. Taking a screenshot
+    // must still synchronize the guest and take a stable CPU snapshot.
+    static std::vector<unsigned> resident(640*480,0xff445566);
+    unsigned downloads=0;
+    User::SetHostScanoutProvider(&downloads,
+        [](void *p,const unsigned char *bits,bool read) {
+            if (read) {
+                ++*static_cast<unsigned *>(p);
+                memcpy(const_cast<unsigned char *>(bits),resident.data(),resident.size()*4);
+            }
+            return true;
+        }, [](const unsigned char *,int w,int h) {
+            assert(w==640 && h==480);
+            return reinterpret_cast<const unsigned char *>(resident.data());
+        });
+    User::ScreenChanged();
+    assert(User::PresentationPixels()==reinterpret_cast<const unsigned char *>(resident.data()));
+    assert(downloads==0 && next[0]==0xffabcdef);
+    frame=reinterpret_cast<const unsigned *>(User::Pixels());
+    assert(downloads==1 && frame[0]==resident[0] && next[0]==resident[0]);
+    resident[0]=0xff112233;
+    assert(frame[0]==0xff445566);
+    User::ScreenChanged();
+    User::SetHostScanoutProvider(nullptr,nullptr);
+    assert(downloads==2 && next[0]==resident[0]);
+    User::ScreenChanged(); User::SettleScanout();
+    frame=reinterpret_cast<const unsigned *>(User::Pixels());
+    assert(frame[0]==next[0] && User::ScanoutBits()==User::ScreenBits());
+    User::SetHostFrameFollowsMode(false);
+#endif
     // GDI supplies the access notification before reading or changing bytes.
     static unsigned char pixels[16]{};
     static unsigned reads = 0, writes = 0;

@@ -11,9 +11,7 @@ into drive C: (tools/setup_win98.py):
     bin/qemu-system-i386   QEMU, only the i386 target, no optional features
     bin/mtools + mformat, mcopy, mdel, mmd, mdir (links to mtools)
     bin/cabextract
-    bin/tesseract          from the build machine (Homebrew or the distribution)
     share/qemu/            the BIOS images Setup boots with
-    share/tessdata/        the English model of tesseract
     python/                a relocatable CPython for the assistant
     lib/ (Linux) or Frameworks/ (macOS)  every library the tools need
                            beyond the system, found through relative paths
@@ -22,13 +20,13 @@ into drive C: (tools/setup_win98.py):
 QEMU, mtools and cabextract are built from the sources pinned in
 tools/setup_toolkit.json; make_release_assets.py attaches those archives to a
 release. Build dependencies: a C compiler, make, ninja, pkg-config, glib and
-pixman headers and tesseract (Linux: the -dev packages and tesseract-ocr;
-macOS: brew install ninja pkg-config glib pixman tesseract).
+pixman headers.
 """
 from __future__ import annotations
 
 import argparse
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path
@@ -36,6 +34,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import time
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -43,6 +42,9 @@ PINS = json.loads((ROOT / 'tools/setup_toolkit.json').read_text())
 DOWNLOADS = ROOT / 'build/toolkit-downloads'
 WORK = ROOT / 'build/toolkit-work'
 OUT = ROOT / 'build/setup-toolkit'
+# Where the same archives are when their own server does not answer; the pinned
+# SHA-256 decides whether what a mirror sends is the right file.
+MIRRORS = {'https://ftp.gnu.org/gnu/': ('https://mirrors.kernel.org/gnu/', 'https://ftpmirror.gnu.org/gnu/')}
 MTOOLS_COMMANDS = ('mformat', 'mcopy', 'mdel', 'mmd', 'mdir')
 # What Setup boots: SeaBIOS, Cirrus and standard VGA BIOS images, and the
 # option ROMs QEMU's pc machine loads by default.
@@ -62,6 +64,30 @@ def run(*command, cwd=None, env=None):
     subprocess.run(list(map(str, command)), cwd=cwd, env=env, check=True)
 
 
+def sources(url):
+    """The address of an archive and those of its mirrors."""
+    return [url] + [mirror + url[len(own):] for own, mirrors in MIRRORS.items() if url.startswith(own)
+                    for mirror in mirrors]
+
+
+def download(url, path, rounds=3, pause=10):
+    """One archive from its own server or a mirror; a server that is down for a moment gets another try."""
+    for attempt in range(rounds):
+        for source in sources(url):
+            try:
+                with urllib.request.urlopen(source, timeout=60) as response, path.open('wb') as out:
+                    shutil.copyfileobj(response, out)
+                    size = response.headers.get('Content-Length')
+                    if size and out.tell() != int(size):
+                        raise OSError(f'{out.tell()} of {size} bytes')
+                return source
+            except (OSError, http.client.HTTPException) as error:
+                print(f'{source}: {error}', flush=True)
+        if attempt + 1 < rounds:
+            time.sleep(pause)
+    raise RuntimeError(f'{url} cannot be downloaded, nor from a mirror')
+
+
 def fetch(name):
     """The pinned archive, downloaded once and checked every time."""
     pin = PINS[name]
@@ -70,8 +96,7 @@ def fetch(name):
     if not path.exists():
         print(f'Downloading {name} {pin["version"]}', flush=True)
         partial = path.with_name(path.name + '.part')
-        with urllib.request.urlopen(pin['url'], timeout=120) as response, partial.open('wb') as out:
-            shutil.copyfileobj(response, out)
+        download(pin['url'], partial)
         partial.rename(path)
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
     if digest != pin['sha256']:
@@ -137,19 +162,6 @@ def build_qemu():
             *([f'--extra-ldflags={" ".join(HEADERPAD)}'] if HEADERPAD else []), cwd=build)
         run('ninja', '-C', build, 'qemu-system-i386')
     return program, source
-
-
-def tesseract_data():
-    candidates = [os.environ.get('TESSDATA_PREFIX', '')]
-    if MACOS:
-        brew = subprocess.run(['brew', '--prefix'], capture_output=True, text=True).stdout.strip() or '/opt/homebrew'
-        candidates += [f'{brew}/share/tessdata', f'{brew}/opt/tesseract/share/tessdata']
-    candidates += ['/usr/share/tesseract-ocr/5/tessdata', '/usr/share/tesseract-ocr/4.00/tessdata',
-                   '/usr/share/tessdata']
-    for candidate in candidates:
-        if candidate and (Path(candidate) / 'eng.traineddata').is_file():
-            return Path(candidate) / 'eng.traineddata'
-    raise RuntimeError('eng.traineddata not found; install tesseract (and tesseract-ocr-eng)')
 
 
 # --- Linux: copy what ldd names and point the RUNPATH at it -----------------
@@ -226,7 +238,7 @@ def macos_bundle(out):
 def build(out=OUT):
     staging = out.with_name(out.name + '.new')
     shutil.rmtree(staging, ignore_errors=True)
-    for folder in ('bin', 'share/qemu', 'share/tessdata', 'licenses'):
+    for folder in ('bin', 'share/qemu', 'licenses'):
         (staging / folder).mkdir(parents=True)
     qemu, qemu_source = build_qemu()
     shutil.copy2(qemu, staging / 'bin/qemu-system-i386')
@@ -241,18 +253,9 @@ def build(out=OUT):
     cabextract = build_autotools('cabextract', 'cabextract')
     shutil.copy2(cabextract, staging / 'bin/cabextract')
     shutil.copy2(cabextract.parent / 'COPYING', staging / 'licenses/cabextract-COPYING')
-    tesseract = shutil.which('tesseract')
-    if not tesseract:
-        raise RuntimeError('tesseract is missing on the build machine')
-    shutil.copy2(Path(tesseract).resolve(), staging / 'bin/tesseract')
-    shutil.copy2(tesseract_data(), staging / 'share/tessdata/eng.traineddata')
-    (staging / 'licenses/tesseract.txt').write_text(
-        'tesseract and leptonica: Apache-2.0 (https://github.com/tesseract-ocr/tesseract, '
-        'https://github.com/DanBloomberg/leptonica); the libraries in lib/ or Frameworks/ '
-        'keep the licences of their projects.\n')
     for program in (staging / 'bin').iterdir():
         if not program.is_symlink():
-            program.chmod(0o755)  # Homebrew installs its programs read-only
+            program.chmod(0o755)
             subprocess.run(['strip', *(['-S', '-x'] if MACOS else ['--strip-unneeded']), str(program)], check=True)
     if MACOS:
         macos_bundle(staging)
@@ -268,9 +271,6 @@ def build(out=OUT):
     trim_python(staging / 'python')
     manifest = {name: {k: v for k, v in pin.items() if k in ('version', 'url', 'sha256', 'license')}
                 for name, pin in PINS.items() if name in ('qemu', 'mtools', 'cabextract', python_pin())}
-    manifest['tesseract'] = {'version': subprocess.run([str(staging / 'bin/tesseract'), '--version'],
-                                                       capture_output=True, text=True, env=clean_env(staging)
-                                                       ).stdout.splitlines()[0]}
     (staging / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
     check(staging)
     shutil.rmtree(out, ignore_errors=True)
@@ -305,7 +305,7 @@ def trim_python(python):
 def clean_env(toolkit):
     """What the packaged app gives the tools: no developer paths at all."""
     return {'PATH': f'{toolkit}/bin:{toolkit}/python/bin:/usr/bin:/bin', 'HOME': os.environ.get('HOME', '/tmp'),
-            'TESSDATA_PREFIX': str(toolkit / 'share/tessdata'), 'LC_ALL': 'C', 'PYTHONDONTWRITEBYTECODE': '1'}
+            'LC_ALL': 'C', 'PYTHONDONTWRITEBYTECODE': '1'}
 
 
 def check(toolkit):
@@ -316,13 +316,13 @@ def check(toolkit):
     env = clean_env(toolkit)
     commands = [[toolkit / 'bin/qemu-system-i386', '-L', toolkit / 'share/qemu', '--version'],
                 [toolkit / 'bin/mcopy', '--version'], [toolkit / 'bin/cabextract', '--version'],
-                [toolkit / 'bin/tesseract', '--list-langs'], [toolkit / 'python/bin/python3', '-c',
-                                                             'import ssl, zlib, json, hashlib, zipfile, tarfile, socket, concurrent.futures, '
-                                                             'ctypes, fcntl, plistlib, urllib.request; print("python ok")']]
+                [toolkit / 'python/bin/python3', '-c',
+                  'import ssl, zlib, json, hashlib, zipfile, tarfile, socket, concurrent.futures, '
+                  'ctypes, fcntl, plistlib, urllib.request; print("python ok")']]
     for command in commands:
         result = subprocess.run(list(map(str, command)), capture_output=True, text=True, env=env)
         text = (result.stdout + result.stderr).strip().splitlines()
-        if result.returncode != 0 or (command[1] == '--list-langs' and 'eng' not in result.stdout):
+        if result.returncode != 0:
             raise RuntimeError(f'{Path(command[0]).name} does not run from the toolkit: {" ".join(text[-3:])}')
         print(f'  ok  {Path(command[0]).name}: {text[0] if text else ""}')
     if not MACOS:

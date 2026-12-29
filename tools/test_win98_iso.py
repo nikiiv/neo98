@@ -241,6 +241,43 @@ class IsoValidationTests(unittest.TestCase):
         self.iso.write_bytes(iso_bytes([('INSTALAR.EXE', b'setup'), ('SMARTDRV.EXE', b'smartdrv')]))
         self.assertIn('INSTALAR.EXE', w.setup_files(self.iso))
 
+    def test_norwegian_setup_reports_unsupported_language(self):
+        self.iso.write_bytes(iso_bytes([
+            ('INSTALL.EXE', b'setup'), ('SMARTDRV.EXE', b'smartdrv'),
+            ('PRECOPY1.CAB', cabinet([('SETUPPP.INF', metadata(language='NO', product='9'))])),
+        ]))
+        with self.assertRaisesRegex(w.CompatibilityError, 'Norwegian Windows 98.*not supported.*language NO'):
+            self.validate()
+
+    def test_mixed_installer_names_do_not_choose_the_language(self):
+        self.make(inf=metadata(language='NO'), extra=[('INSTALL.EXE', b'setup')])
+        with self.assertRaisesRegex(w.CompatibilityError, 'Norwegian Windows 98.*not supported'):
+            self.validate()
+
+    def test_install_exe_is_not_a_substitute_for_setup(self):
+        self.iso.write_bytes(iso_bytes([
+            ('INSTALL.EXE', b'setup'), ('SMARTDRV.EXE', b'smartdrv'),
+            ('PRECOPY1.CAB', cabinet([('SETUPPP.INF', metadata())])),
+            ('WIN98_21.CAB', cabinet(self.payloads)),
+        ]))
+        with self.assertRaisesRegex(w.CompatibilityError, 'normal file SETUP.EXE'):
+            self.validate()
+
+    def test_localized_setup_still_needs_metadata(self):
+        self.iso.write_bytes(iso_bytes([('INSTALL.EXE', b'setup'), ('SMARTDRV.EXE', b'smartdrv')]))
+        with self.assertRaisesRegex(w.CompatibilityError, 'Missing required setup file SETUPPP.INF'):
+            self.validate()
+
+    def test_empty_localized_installer_is_not_a_setup_file(self):
+        self.iso.write_bytes(iso_bytes([('INSTALL.EXE', b''), ('SMARTDRV.EXE', b'smartdrv')]))
+        with self.assertRaisesRegex(w.CompatibilityError, 'normal file INSTALL.EXE'):
+            w.setup_files(self.iso)
+
+    def test_unrelated_empty_executable_does_not_hide_localized_setup(self):
+        self.iso.write_bytes(iso_bytes([('SETUP.EXE', b''), ('INSTALAR.EXE', b'setup'),
+                                        ('SMARTDRV.EXE', b'smartdrv')]))
+        self.assertIn('INSTALAR.EXE', w.setup_files(self.iso))
+
     def test_setup_name_of_another_language(self):
         self.make()
         self.iso.write_bytes(self.iso.read_bytes().replace(b'SETUP.EXE;1', b'OTHER.EXE;1'))

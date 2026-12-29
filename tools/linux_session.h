@@ -169,7 +169,7 @@ inline void Help(bool window)
            "  --load-state ID        Load a game-machine state (graphical host)\n"
            "  --setup-linux          Open Linux setup (graphical host)\n"
            "  --drive D=FOLDER       Additional drives\n"
-           "  --cdrom IMAGE         Mount an ISO, CUE or folder as CD-ROM\n"
+           "  --cdrom IMAGE         Mount an ISO, CUE, NRG or folder as CD-ROM\n"
            "  --command LINE        Guest command line\n"
            "  --directory PATH      Guest directory the program starts in\n"
            "  --time-limit SECONDS  Stop after this interval; otherwise wait for guest exit\n"

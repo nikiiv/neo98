@@ -20,8 +20,20 @@ skipping two unavailable loads and Confirm defaults to Cancel.
 Debug, timed Profile, unsigned Release and the private build passed
 installer checks. Private layout matched exp43/B byte for byte, with
 965 variables and zero missing rules. See the [handoff](../handoffs/CURRENT.md).
-Hosted CI, a physical controller and a guest session were outside the
-local synthetic run.
+Hosted CI and physical button input were outside the synthetic run.
+
+S9 follow-up · PASSED for injected navigation on 5148f25. Updated the
+idle SM-X910, verified installed APK and layout, launched the 1280 × 1024
+desktop and opened the panel with Back. Injected Android keyboard events
+including DPAD directions and BUTTON_R1/L1. Inspected s9-*.png under
+build/android/perf/state25/nav-review. Drives → Gaming → Machine
+restored Choose folder on Drives. Editing the left dead zone showed
+13% and Esc restored 12%. Selected Load 2 without activating it. Left
+Machine → Operations with only Restart focused. Windows stayed on the
+desktop. The shared journal, hives, game INI and both saved Explorer
+snapshot checks matched before and after. The Xbox Wireless Controller
+was connected in Flight Stick mode. Physical button feel remains for
+user review.
 
 ## Synthetic Android menus · PASSED locally
 

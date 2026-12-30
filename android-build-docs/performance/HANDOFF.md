@@ -1,18 +1,18 @@
 # S9 performance handoff
 
-## Current state · android-perf-system-settings
+## Current state · android-perf-intro
 
 PERF-039 PASSED locally. Use [synthetic tests](experiments/EXP-042.md)
 for recurring verification. CI needs no private replay or device.
 
 PERF-038 PASSED. Step 7 is on origin/android-perf-intro at 234b344.
-System settings and Machine power controls are on the local topic
-branch for review. [EXP-041](experiments/EXP-041.md) records all
+System settings and Machine power controls reached origin/android-perf-intro
+at f7d94c2. [EXP-041](experiments/EXP-041.md) records all
 18 settings, restart, safe mode and shutdown. The S9 now runs the [pressed tabs](../execution/TRACKER.md#pressed-menu-tabs--passed-locally) build after
 [controller navigation verification](../execution/TRACKER.md#controller-navigation--passed-locally).
 See the [current handoff](../handoffs/CURRENT.md) for the installed private build. Rebuild FEX with patch 0020 when switching
 revisions. Preserve the private snapshots and shared installation.
-Wait for review before merging or starting another optimization.
+Wait for review before starting another optimization.
 
 ## Previous state · android-perf-vulkan-batching
 

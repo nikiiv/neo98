@@ -13,7 +13,7 @@ Commit only procedures, analysis and aggregate data.
 ## Optimization roadmap
 
 Steps 4 and 7 reached origin/android-perf-intro at 234b344.
-[System settings](experiments/EXP-041.md) on android-perf-system-settings
+[System settings](experiments/EXP-041.md) on android-perf-intro
 expose the retained optimizations for independent testing.
 Steps 1–6 keep the earlier branch numbers. Potential is a hypothesis
 unless measured.

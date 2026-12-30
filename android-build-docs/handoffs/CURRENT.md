@@ -1,5 +1,11 @@
 # Android handoff
 
+## 2026-12-30 · Settings merged
+
+Continue on android-perf-intro. All eight settings commits through
+f7d94c2 reached origin. Verified the remote tip and removed
+android-perf-system-settings locally and on origin.
+
 ## Android settings documentation
 
 Maintain the [user guide](../settings/USER.md) and [technical reference](../settings/TECHNICAL.md)
@@ -13,11 +19,11 @@ The installed APK matches build/android/perf/state25/nav-pressed/B/cache.apk
 (SHA-256 ebf7f6665e3121fb27b6ca38744a0a48ee0204830962ffc075b3303aa52e7bcf).
 Verified the existing runtime layout against cache.layout, identical to
 exp43/B. Left the Windows desktop session in Machine → Operations for
-physical controller review. No push or merge.
+physical controller review.
 
 ## 2026-12-29 · Machine and Gaming pages
 
-The local android-perf-system-settings branch contains the [synthetic
+Commit ae273c6 added the [synthetic
 menu suite](../execution/SMOKE.md#synthetic-menu-test) on top of 4190a4d. S9 updated with
 build/android/perf/state25/exp43/B/cache.apk and matching cache.layout,
 app closed. Machine opens on Operations. Use Drives for D: and E:,

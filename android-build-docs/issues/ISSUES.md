@@ -773,3 +773,40 @@ showed empty checkboxes for enabled choices during the initial drawable
 animation. The test now compares checkbox state to launch choices and
 finishes drawable transitions before capture. The repeated test passed
 and System.png showed the saved states. Production animations unchanged.
+
+### A68 · Ambiguous controller focus and page direction · Medium · PASSED
+
+On ae273c6, open Machine → Operations on the S9. Use D-pad up/down
+until Drives receives focus. Operations stays visible, both headings
+turn navy and left/right changes the main tab. This obscures which
+command A will select. Expected a single highlighted control, horizontal
+page changes and vertical command selection. MachinePanel added the
+page strip to the command list and used the same fill for selection
+and focus. Local evidence in build/android/perf/state25/nav-review/
+includes current.png and focus.xml. MachinePanel now keeps both strips
+outside the row list and gives the active page a navy underline. The
+[synthetic tests](../execution/SMOKE.md#synthetic-menu-test) passed
+three consecutive runs with one navy focus, immediate page changes,
+focus restoration and disabled controls skipped.
+
+### A69 · Initial menu focus on the close icon · Medium · PASSED
+
+Open the new panel and check focus after the first layout without
+tapping Operations. Android automatically focused × instead of the
+first command. A could require a second press. The original screenshots
+had reselected Operations before capture. The title and footer close
+buttons now accept clicks outside the focus list and the newly attached
+dialog requests the first row if necessary. See nav-review/initial-focus.log
+under build/android/perf/state25 and the first-open assertion and
+Operations.png in the three passing runs.
+
+### A70 · Synthetic HAT repeat interrupted by focus transfer · Low · PASSED
+
+Inject HAT down immediately after showing the dialog and waiting for
+the main queue to idle. The first step worked but the hold stopped
+before the expected second step. The activity releases gamepad input
+when it loses window focus, which can occur after queue idle. See
+build/android/perf/state25/nav-review/early-hat.log. The fixture waits
+for the dialog to gain window focus before injecting and checks both
+repeat and stopping on neutral. Three consecutive runs passed with
+the production release behavior intact.

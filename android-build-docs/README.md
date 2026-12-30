@@ -21,7 +21,7 @@ A **desktop launch** opens the guest desktop so the user can choose a program.
 ## Gamepad
 
 [Pair, select and test an Xbox controller](../platform/android/README.md#gamepad-menu)
-covers the layouts and menu shortcut. See [ADR 14](research/ADAPTERS.md#adr-14--one-windows-controller-per-android-machine)
+covers the layouts and menu shortcut. See [controller and keyboard navigation](../platform/android/README.md#machine-menu), [ADR 14](research/ADAPTERS.md#adr-14--one-windows-controller-per-android-machine)
 and [device evidence](execution/TRACKER.md#xbox-controller).
 
 ## Network

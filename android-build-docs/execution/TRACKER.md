@@ -1,5 +1,28 @@
 # Execution tracker
 
+## Controller navigation · PASSED locally
+
+2026-12-30 on android-perf-system-settings, starting from ae273c6.
+A68–A70 in the [issue tracker](../issues/ISSUES.md) cover the old
+double highlight, initial focus and the test window transition.
+MachinePanel now separates selected pages from command focus. Gamepad
+repeats vertical movement for buttons and HAT axes after 400 ms at
+100 ms intervals. No guest-side changes.
+
+The [isolated menu test](SMOKE.md#synthetic-menu-test) passed three
+consecutive runs on the API 36 ARM64 emulator. Each returned PANEL PASS
+and result -1. Logs in build/android/synthetic/nav-{1,2,3}.log.
+Reviewed nine renders under build/android/panel-test/results. Operations
+has a single navy Restart control, Scrolled shows the last Video option,
+Adjust shows pending 13% with arrows, Slots highlights Load 4 after
+skipping two unavailable loads and Confirm defaults to Cancel.
+
+Debug, timed Profile, unsigned Release and the private build passed
+installer checks. Private layout matched exp43/B byte for byte, with
+965 variables and zero missing rules. See the [handoff](../handoffs/CURRENT.md).
+Hosted CI, a physical controller and a guest session were outside the
+local synthetic run.
+
 ## Synthetic Android menus · PASSED locally
 
 From 4190a4d, android-perf-system-settings. MachinePanel groups

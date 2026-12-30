@@ -141,9 +141,25 @@ use on the setup screen. Storage permission may need to be granted again.
 Touch Windows with **three fingers**. The menu opens when the third
 finger touches the screen. Lift at your own pace. Android Back and **Ctrl+Alt+M** also open
 the menu. Clear the shortcut checkbox to give that combination to Windows.
-Use the arrow keys to switch tabs or move between rows, Enter to activate,
-and Esc, Back or Close to dismiss. The second row selects a page within
-the current tab. The menu opens on Machine → Operations.
+The menu opens on Machine → Operations. Tap any tab or page to open it.
+Bold labels show the active tab and page. The navy row with the dotted
+border shows which control A or Enter will activate.
+
+| Action | Controller | Keyboard |
+|---|---|---|
+| Previous or next main tab | LB or RB | Ctrl+Shift+Tab or Ctrl+Tab |
+| Previous or next page | D-pad left or right | Left or right |
+| Move between controls | D-pad up or down | Up or down |
+| Select, toggle or apply | A | Enter or Space |
+| Cancel an edit, go back or close | B | Esc |
+
+Tabs and pages wrap. Returning to a page restores the focused control
+while the menu stays open. Hold up or down to scroll through enabled
+controls. Movement stops at either end. Restart and overwrite prompts
+start on Cancel and keep navigation inside the prompt.
+
+On Save states, left/right switches between Save and Load for the same
+slot. Up/down stays in that column and skips unavailable loads.
 
 | Tab | Pages and controls |
 |---|---|
@@ -343,10 +359,11 @@ points lower. The sliders adjust these values. The analog axes remain
 available with trigger buttons enabled.
 
 Hold **View + Menu** together for half a second to open the panel, even
-with the Windows device disabled. LB/RB change tabs. Use the D-pad to
-move between rows and left/right to adjust a focused slider. A activates
-the selected row. B goes back or closes the panel. You can also use touch
-or the keyboard. Android reserves the Xbox and Share buttons.
+with the Windows device disabled. See [menu navigation](#machine-menu).
+To edit a slider, press A. Arrows appear around the percentage. Adjust
+with left/right, then press A to apply or B to cancel. Dragging a slider
+with touch or the mouse changes the setting immediately. Android reserves
+the Xbox and Share buttons.
 
 ## Network menu
 

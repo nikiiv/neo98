@@ -8,9 +8,9 @@ for recurring verification. CI needs no private replay or device.
 PERF-038 PASSED. Step 7 is on origin/android-perf-intro at 234b344.
 System settings and Machine power controls are on the local topic
 branch for review. [EXP-041](experiments/EXP-041.md) records all
-18 settings, restart, safe mode and shutdown. After the [menu update](../execution/TRACKER.md#synthetic-android-menus--passed-locally)
-the S9 is idle with build/android/perf/state25/exp43/B/cache.apk and its
-matching B/cache.layout. Rebuild FEX with patch 0020 when switching
+18 settings, restart, safe mode and shutdown. The S9 was running the exp43/B build during
+[controller navigation verification](../execution/TRACKER.md#controller-navigation--passed-locally).
+See the [current handoff](../handoffs/CURRENT.md) for the pending private build. Rebuild FEX with patch 0020 when switching
 revisions. Preserve the private snapshots and shared installation.
 Wait for review before merging or starting another optimization.
 

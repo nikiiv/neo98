@@ -289,6 +289,20 @@ final class Gamepad implements InputManager.InputDeviceListener {
         hatY = Math.round(event.getAxisValue(AXIS_HAT_Y));
     }
 
+    // HAT axes have no Android key repeat. Use the same cadence for buttons
+    // and axes, and never repeat activation, page changes or a held shoulder.
+    private final Runnable repeat = new Runnable() {
+        @Override public void run() {
+            if (!host.panel.isShowing() || !host.panel.getWindow().getDecorView().hasWindowFocus()) return;
+            host.panel.navigate(navigation);
+            timer.postDelayed(this, 100);
+        }
+    };
+
+    void stopRepeat() {
+        timer.removeCallbacks(repeat);
+    }
+
     boolean handle(InputEvent event) {
         InputDevice device = event.getDevice();
         if (!event.isFromSource(InputDevice.SOURCE_JOYSTICK) &&
@@ -342,6 +356,9 @@ final class Gamepad implements InputManager.InputDeviceListener {
             if ((pressed & 32) != 0) action = KEYCODE_BUTTON_R1;
             if ((pressed & 1) != 0) action = KEYCODE_ENTER;
             if ((pressed & 2) != 0) action = KEYCODE_ESCAPE;
+            if (action != 0 || nav == 0) stopRepeat();
+            if (action == KEYCODE_DPAD_UP || action == KEYCODE_DPAD_DOWN)
+                timer.postDelayed(repeat, 400);
             if (action != 0) host.panel.navigate(action);
         }
         return true;

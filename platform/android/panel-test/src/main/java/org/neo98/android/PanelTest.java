@@ -7,11 +7,16 @@ import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.os.Bundle;
+import android.view.InputDevice;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.widget.SeekBar;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.CheckBox;
 import android.widget.TextView;
+
+import static android.view.KeyEvent.*;
 
 // Standalone instrumentation. No guest or storage access.
 public final class PanelTest extends Instrumentation {
@@ -28,21 +33,73 @@ public final class PanelTest extends Instrumentation {
             MachineActivity host = (MachineActivity) startActivitySync(
                     new Intent(getTargetContext(), MachineActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             panel = host.panel;
-            runOnMainSync(this::verify);
+            ui(this::verify);
+            ui(this::open);
+            waitForIdleSync();
+            ui(this::navigation);
+            verifyRepeat();
             // Capture only the test dialog, never other apps or the device display.
-            runOnMainSync(this::open);
-            for (String page : new String[]{"Operations", "Input", "Drives", "Gaming", "System"}) {
-                runOnMainSync(() -> click(page));
+            ui(this::open);
+            waitForIdleSync();
+            ui(() -> {
+                focused("Restart…");
+                capture("Operations");
+            });
+            for (String page : new String[]{"Input", "Drives", "Gaming", "System"}) {
+                ui(() -> click(page));
                 waitForIdleSync();
-                runOnMainSync(() -> capture(page));
+                ui(() -> capture(page));
             }
-            runOnMainSync(panel::close);
+            snapshot("Scrolled", () -> {
+                for (int i = 0; i < 20; ++i) press(KEYCODE_DPAD_DOWN);
+                focused(SystemOption.POLLS.label);
+            });
+            snapshot("Adjust", () -> {
+                click("Gaming");
+                for (int i = 0; i < 5; ++i) press(KEYCODE_DPAD_DOWN);
+                press(KEYCODE_BUTTON_A, KEYCODE_DPAD_RIGHT);
+                require("Left dead zone   ← 13% →");
+            });
+            snapshot("Slots", () -> {
+                press(KEYCODE_BUTTON_B);
+                click("Save states");
+                press(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_DOWN);
+                focused("Load 4");
+            });
+            snapshot("Confirm", () -> {
+                press(KEYCODE_DPAD_LEFT, KEYCODE_BUTTON_A);
+                focused("Cancel");
+            });
+            ui(panel::close);
             result.putString("result", "PANEL PASS");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable failure) {
             result.putString("failure", android.util.Log.getStackTraceString(failure));
             finish(Activity.RESULT_CANCELED, result);
         }
+    }
+
+    // Report failed assertions through the instrumentation result, including
+    // assertions on the UI thread, instead of killing the activity process.
+    private void ui(Runnable action) {
+        Throwable[] error = new Throwable[1];
+        runOnMainSync(() -> {
+            try { action.run(); }
+            catch (Throwable failure) { error[0] = failure; }
+        });
+        if (error[0] != null) throw new AssertionError(error[0]);
+    }
+
+    private void snapshot(String name, Runnable setup) {
+        ui(setup);
+        waitForIdleSync();
+        ui(() -> {
+            View focus = panel.getWindow().getCurrentFocus();
+            android.graphics.Rect visible = new android.graphics.Rect();
+            if (focus == null || !focus.getLocalVisibleRect(visible) || visible.height() < focus.getHeight())
+                throw new AssertionError("Offscreen focus in " + name);
+            capture(name);
+        });
     }
 
     private void capture(String page) {
@@ -92,6 +149,131 @@ public final class PanelTest extends Instrumentation {
         if (!received(action, flag)) throw new AssertionError("Missing command " + action + " " + flag);
     }
     private void open() { panel.update("open", "", false); }
+
+    // Inject through the real dialog and Gamepad, including button releases.
+    private void press(int... keys) {
+        for (int key : keys) {
+            for (int action : new int[]{ACTION_DOWN, ACTION_UP})
+                panel.dispatchKeyEvent(new KeyEvent(0, 0, action, key, 0, 0, -1, 0, 0, InputDevice.SOURCE_GAMEPAD));
+        }
+    }
+
+    private void focused(String name) {
+        View focus = panel.getWindow().getCurrentFocus();
+        if (focus != require(name) || focus.getForeground() == null ||
+                ((TextView)focus).getCurrentTextColor() != android.graphics.Color.WHITE)
+            throw new AssertionError("Expected focus on " + name + ", got " +
+                    (focus instanceof TextView ? ((TextView)focus).getText() : focus));
+    }
+
+    private void navigation() {
+        focused("Restart…");
+        if (!require("Operations").isSelected() || require("Drives").isSelected() ||
+                require("Drives").isFocusable() || require("Operations").isFocusable() ||
+                require("Operations").getCurrentTextColor() == android.graphics.Color.WHITE)
+            throw new AssertionError("Ambiguous page focus");
+        press(KEYCODE_DPAD_UP, KEYCODE_BUTTON_A, KEYCODE_BUTTON_R1, KEYCODE_DPAD_RIGHT);
+        focused("Cancel");
+        absent("Machine");
+        press(KEYCODE_DPAD_DOWN);
+        focused("Restart");
+        press(KEYCODE_BUTTON_B);
+        focused("Restart…");
+        press(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_DOWN);
+        focused("Send Ctrl+Alt+Delete");
+        press(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_LEFT);
+        focused("Send Ctrl+Alt+Delete");
+        press(KEYCODE_BUTTON_R1, KEYCODE_BUTTON_L1);
+        focused("Send Ctrl+Alt+Delete");
+        press(KEYCODE_DPAD_LEFT, KEYCODE_DPAD_LEFT);
+        require("Coming soon");
+        press(KEYCODE_DPAD_RIGHT);
+        focused("Restart…");
+        panel.dispatchKeyEvent(new KeyEvent(0, 0, ACTION_DOWN, KEYCODE_TAB, 0, META_CTRL_ON));
+        focused("Select controller…");
+        press(KEYCODE_BUTTON_A, KEYCODE_BUTTON_L1);
+        focused("Back");
+        press(KEYCODE_BUTTON_B);
+        for (int i = 0; i < 5; ++i) press(KEYCODE_DPAD_DOWN);
+        int initial = panel.host.pad.state.leftZone;
+        press(KEYCODE_DPAD_RIGHT);
+        require("Coming soon");
+        press(KEYCODE_DPAD_LEFT, KEYCODE_BUTTON_A, KEYCODE_DPAD_RIGHT, KEYCODE_BUTTON_R1, KEYCODE_DPAD_DOWN);
+        SeekBar slider = (SeekBar)panel.getWindow().getCurrentFocus();
+        if (slider.getProgress() != initial + 1 || panel.host.pad.state.leftZone != initial)
+            throw new AssertionError("Slider changed before apply");
+        press(KEYCODE_BUTTON_B);
+        if (slider.getProgress() != initial) throw new AssertionError("Slider cancel");
+        press(KEYCODE_BUTTON_A, KEYCODE_DPAD_RIGHT, KEYCODE_BUTTON_A);
+        if (panel.host.pad.state.leftZone != initial + 1) throw new AssertionError("Slider apply");
+        press(KEYCODE_BUTTON_A, KEYCODE_DPAD_LEFT, KEYCODE_BUTTON_A);
+        panel.dispatchKeyEvent(new KeyEvent(0, 0, ACTION_DOWN, KEYCODE_TAB, 0, META_CTRL_ON | META_SHIFT_ON));
+        focused("Restart…");
+        panel.update("stateLab", "1,0,-1,4,0,0,0,0,0,0", false);
+        press(KEYCODE_BUTTON_L1, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_DOWN);
+        focused("Load 4");
+        press(KEYCODE_DPAD_DOWN);
+        focused("Load 4");
+        press(KEYCODE_DPAD_LEFT, KEYCODE_BUTTON_A, KEYCODE_BUTTON_L1, KEYCODE_DPAD_RIGHT);
+        focused("Cancel");
+        press(KEYCODE_BUTTON_B);
+        focused("Save 4");
+        press(KEYCODE_DPAD_UP, KEYCODE_DPAD_RIGHT);
+        focused("Save 3");
+        press(KEYCODE_BUTTON_L1, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN);
+        focused(SystemOption.BATCH.label);
+        press(KEYCODE_BUTTON_A, KEYCODE_DPAD_DOWN);
+        focused(SystemOption.BINDINGS.label);
+        press(KEYCODE_DPAD_UP, KEYCODE_BUTTON_A, KEYCODE_DPAD_RIGHT);
+        focused(SystemOption.EXITS.label);
+        press(KEYCODE_DPAD_LEFT);
+        focused(SystemOption.BATCH.label);
+        press(KEYCODE_BUTTON_B);
+        if (panel.isShowing()) throw new AssertionError("B did not close the panel");
+    }
+
+    private void hat(int y) {
+        MotionEvent.PointerProperties pointer = new MotionEvent.PointerProperties();
+        pointer.id = 0;
+        MotionEvent.PointerCoords axes = new MotionEvent.PointerCoords();
+        axes.setAxisValue(MotionEvent.AXIS_HAT_Y, y);
+        MotionEvent event = MotionEvent.obtain(0, 0, MotionEvent.ACTION_MOVE, 1,
+                new MotionEvent.PointerProperties[]{pointer}, new MotionEvent.PointerCoords[]{axes},
+                0, 0, 1, 1, -1, 0, InputDevice.SOURCE_JOYSTICK, 0);
+        panel.dispatchGenericMotionEvent(event);
+        event.recycle();
+    }
+
+    private void verifyRepeat() {
+        ui(this::open);
+        waitForIdleSync();
+        // The activity releases gamepad state as focus moves to the dialog.
+        boolean[] ready = new boolean[1];
+        for (int i = 0; i < 100 && !ready[0]; ++i) {
+            ui(() -> ready[0] = panel.getWindow().getDecorView().hasWindowFocus());
+            if (!ready[0]) android.os.SystemClock.sleep(30);
+        }
+        ui(() -> {
+            if (!ready[0]) throw new AssertionError("Dialog did not gain window focus");
+            hat(1);
+            focused("Restart in safe mode…");
+        });
+        View[] released = new View[1];
+        for (int i = 0; i < 100 && released[0] == null; ++i) {
+            android.os.SystemClock.sleep(30);
+            ui(() -> {
+                if (!require("Restart in safe mode…").isFocused()) {
+                    hat(0);
+                    released[0] = panel.getWindow().getCurrentFocus();
+                }
+            });
+        }
+        if (released[0] == null) throw new AssertionError("No HAT repeat");
+        android.os.SystemClock.sleep(250);
+        ui(() -> {
+            if (!released[0].isFocused()) throw new AssertionError("HAT repeat after release");
+        });
+    }
 
     private void verify() {
         open();
@@ -150,7 +332,7 @@ public final class PanelTest extends Instrumentation {
             panel.update("drive", "", false);
             click("View");
             require("Coming soon");
-            panel.navigate(KeyEvent.KEYCODE_DPAD_RIGHT);
+            panel.navigate(KeyEvent.KEYCODE_BUTTON_R1);
             require("Select controller…");
             click("DOS");
             require("Coming soon");
@@ -162,7 +344,7 @@ public final class PanelTest extends Instrumentation {
             require("Internet connected");
         }
         click("Machine");
-        panel.navigate(KeyEvent.KEYCODE_DPAD_LEFT);
+        panel.navigate(KeyEvent.KEYCODE_BUTTON_L1);
         for (int i = 1; i <= 10; ++i) {
             require("Save " + i);
             if (require("Load " + i).isEnabled() != (i == 1)) throw new AssertionError("Slot " + i);

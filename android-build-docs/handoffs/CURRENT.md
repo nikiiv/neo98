@@ -1,5 +1,17 @@
 # Android handoff
 
+## 2026-12-30 · Controller navigation
+
+On android-perf-system-settings after ae273c6, see the [controls](../../platform/android/README.md#machine-menu)
+and [verification](../execution/TRACKER.md#controller-navigation--passed-locally).
+The S9 still had Neo98 open at the last check. Kept the exp43 build
+installed. Wait for a normal shutdown before installing the candidate.
+Use build/android/perf/state25/nav-review/B/cache.apk (SHA-256
+854f56c357fe1269741c20c97d723093730d046416b830cdc442e978bf31fac9)
+with the matching cache.layout. The layout is identical to exp43/B.
+Preserve existing app data and verify the installed APK and runtime layout.
+No deployment, push or merge in this change.
+
 ## 2026-12-29 · Machine and Gaming pages
 
 The local android-perf-system-settings branch contains the [synthetic

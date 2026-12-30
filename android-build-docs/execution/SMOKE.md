@@ -69,7 +69,7 @@ guest PID and whether the events were physical or injected.
 1. With **Show controller in Windows** off, launch Windows and run
    `control.exe joy.cpl`. Verify zero attached controllers on a clean
    profile. Test input must still work. Hold View+Menu 500 ms. Check that
-   the panel opens with the guest paused. LB selects Gamepad from Machine.
+   the panel opens with the guest paused. RB opens Gaming → Gamepad from Machine.
    Test the preview and release every control. B returns to settings.
 2. Enable exposure and check Gamepad in slot 1 with status OK. Select
    Flight Stick and click Refresh in Gaming Options. One new name should
@@ -95,7 +95,7 @@ guest PID and whether the events were physical or injected.
 
 ### Flight Stick D-pad buttons
 
-Open the Gamepad tab. Flight Stick starts with the eight-way hat. Check
+Open Gaming → Gamepad. Flight Stick starts with the eight-way hat. Check
 **Use D-pad as buttons** and verify Up, Right, Down, Left report 13–16 in
 Test input. Hold up-left and both triggers. Expect 11, 12, 13 and 16
 simultaneously. Return with B. Clear the LT/RT button option and check the
@@ -124,8 +124,18 @@ bash platform/android/panel-test/run.sh
 ```
 
 The runner requires PANEL PASS and Android instrumentation result -1
-(RESULT_OK). It saves panel.log and five dialog renders in
-build/android/panel-test/results. CI provisions the emulator separately
+(RESULT_OK). It saves panel.log and nine dialog renders in
+build/android/panel-test/results. Inspect Operations, Input, Drives,
+Gaming, System, Scrolled, Adjust, Slots and Confirm. The synthetic events
+cover controller buttons, a held joystick HAT axis and release, and
+keyboard tab shortcuts. The fixture checks focus on first open, page
+memory, wrap and list limits, disabled rows, slider staging, slot columns,
+modal cancellation and visibility of the last Video option. It waits
+for dialog window focus before holding the axis because the activity
+releases held inputs during window handoff. No controller pairing is
+required. See the [control table](../../platform/android/README.md#machine-menu).
+
+CI provisions the emulator separately
 in the android-panel job. The app uses the production Java sources,
 native Controls::Bind and JNI command queue. It replaces the Windows
 worker, so the results prove menu wiring through command delivery only.

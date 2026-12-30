@@ -3,11 +3,17 @@ package org.neo98.android;
 
 import android.app.Dialog;
 import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
+import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowManager;
@@ -71,19 +77,39 @@ final class MachinePanel extends Dialog {
         return view;
     }
 
-    private void bevel(View view, boolean pressed) {
+    private void bevel(TextView view, boolean pressed) {
         GradientDrawable edge = new GradientDrawable();
         edge.setColor(pressed ? BLUE : SILVER);
         edge.setStroke(dp(1), pressed ? BLUE : 0xff787878);
         view.setBackground(edge);
-        if (view instanceof TextView)
-            ((TextView) view).setTextColor(pressed ? Color.WHITE : Color.BLACK);
+        int ink = pressed ? Color.WHITE : Color.BLACK;
+        view.setTextColor(new ColorStateList(new int[][]{{-android.R.attr.state_enabled}, {}},
+                new int[]{0xff626262, ink}));
+        if (view instanceof CheckBox) ((CheckBox)view).setButtonTintList(ColorStateList.valueOf(ink));
+        if (pressed) {
+            GradientDrawable ring = new GradientDrawable();
+            ring.setStroke(dp(1), Color.WHITE, dp(1), dp(2));
+            view.setForeground(new InsetDrawable(ring, dp(3)));
+        } else view.setForeground(null);
     }
 
-    private void action(View view, Runnable run) {
+    private void focusChanged(View view, TextView label, boolean focused) {
+        bevel(label, focused);
+        if (!focused) return;
+        if (!subpage && !building) lastRow[tab][page[tab]] = rows.indexOf(view);
+        hints();
+        // Request after layout as well, including the caption of a focused slider.
+        view.post(() -> {
+            if (view.isFocused() && view.isAttachedToWindow())
+                view.requestRectangleOnScreen(new Rect(0, label.getTop() - view.getTop(),
+                        view.getWidth(), view.getHeight()), true);
+        });
+    }
+
+    private void action(TextView view, Runnable run) {
         view.setFocusable(true);
         view.setOnClickListener(v -> { if (!busy) run.run(); });
-        view.setOnFocusChangeListener((v, focused) -> bevel(v, focused));
+        view.setOnFocusChangeListener((v, focused) -> focusChanged(v, view, focused));
         view.setMinimumHeight(dp(43));
         bevel(view, false);
         rows.add(view);
@@ -94,10 +120,12 @@ final class MachinePanel extends Dialog {
         action(view, run);
         view.setPadding(dp(14), 0, dp(14), 0);
         view.setOnHoverListener((v, event) -> {
-            if (v.isHovered() && v.isEnabled()) v.requestFocus();
+            if (editing == null && v.isHovered() && v.isEnabled()) v.requestFocus();
             return false;
         });
         body.addView(view, -1, -2);
+        // Confirmations, the picker and controller submenus put a safe action first.
+        if (subpage && rows.size() == 1) view.requestFocusFromTouch();
         return view;
     }
 
@@ -106,7 +134,6 @@ final class MachinePanel extends Dialog {
         view.setText(name);
         view.setTextSize(15);
         view.setChecked(value);
-        view.setButtonTintList(android.content.res.ColorStateList.valueOf(Color.BLACK));
         action(view, () -> {});
         body.addView(view, -1, -2);
         return view;
@@ -122,7 +149,14 @@ final class MachinePanel extends Dialog {
     private static final String[] MACHINE_PAGES = {"Operations", "Input", "Drives", "View"};
     private static final String[] GAMING_PAGES = {"Gamepad", "DOS"};
     private static final String[] SYSTEM_PAGES = {"Video", "CPU"};
-    private int machinePage, gamingPage, systemPage;
+    private static final String[][] PAGES = {MACHINE_PAGES, GAMING_PAGES, null, SYSTEM_PAGES, null};
+    private final int[] page = new int[TABS.length];
+    private final int[][] lastRow = new int[TABS.length][];
+    private boolean building, slotGrid;
+    private LinearLayout tabs, pages;
+    private TextView hint;
+    private SeekBar editing;
+    private java.util.function.Consumer<Boolean> finishAdjustment;
     private final java.util.EnumMap<SystemOption, CheckBox> switches = new java.util.EnumMap<>(SystemOption.class);
     private TextView restart;
 
@@ -153,7 +187,7 @@ final class MachinePanel extends Dialog {
     }
 
     private void systemSettings() {
-        if (systemPage == 1) {
+        if (page[SYSTEM] == 1) {
             heading("FEX translation");
             bootOptions(SystemOption.EXITS);
             note("Keep time-slice checks small by sharing exit code across blocks.");
@@ -193,7 +227,20 @@ final class MachinePanel extends Dialog {
         body.addView(view);
     }
 
-    private void fixed(LinearLayout line, String text, Runnable click, boolean selected) {
+    private void strip(String[] labels, int count, boolean main) {
+        LinearLayout line = box(LinearLayout.HORIZONTAL);
+        line.setBaselineAligned(false);
+        if (main) tabs = line;
+        else pages = line;
+        for (int i = 0; i < count; ++i) {
+            int index = i;
+            fixed(line, labels[i], () -> select(main ? index : tab, main ? page[index] : index),
+                    i == (main ? tab : page[tab]), main);
+        }
+        frame.addView(line);
+    }
+
+    private void fixed(LinearLayout line, String text, Runnable click, boolean selected, boolean main) {
         TextView view = label(text, selected);
         view.setGravity(Gravity.CENTER);
         view.setSingleLine();
@@ -201,8 +248,20 @@ final class MachinePanel extends Dialog {
         view.setAutoSizeTextTypeUniformWithConfiguration(9, 15, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
         view.setMinimumHeight(dp(40));
         view.setPadding(dp(4), 0, dp(4), 0);
-        view.setOnClickListener(v -> { if (!busy) click.run(); });
-        bevel(view, selected);
+        view.setOnClickListener(v -> { if (!busy && !subpage) click.run(); });
+        view.setFocusable(false);
+        view.setSelected(selected);
+        // Keep the open page distinct from the single keyboard/controller focus.
+        int light = 0xffffffff, dark = 0xff707070;
+        LayerDrawable edge = new LayerDrawable(new Drawable[]{
+                new ColorDrawable(selected ? dark : light),
+                new ColorDrawable(selected ? light : dark),
+                new ColorDrawable(selected && !main ? BLUE : selected ? SILVER : 0xffafafaf),
+                new ColorDrawable(selected ? SILVER : 0xffafafaf)});
+        edge.setLayerInset(1, 0, 0, dp(2), dp(2));
+        edge.setLayerInset(2, dp(2), dp(2), dp(2), dp(2));
+        edge.setLayerInset(3, dp(2), dp(2), dp(2), dp(5));
+        view.setBackground(edge);
         line.addView(view, new LinearLayout.LayoutParams(0, -2, 1));
     }
 
@@ -242,25 +301,18 @@ final class MachinePanel extends Dialog {
             frame.addView(resume);
         } else {
             tab = MACHINE;
-            machinePage = 0;
+            java.util.Arrays.fill(page, 0);
+            for (int i = 0; i < TABS.length; i++)
+                lastRow[i] = new int[PAGES[i] == null ? 1 : PAGES[i].length];
             render();
         }
     }
 
-    private void pages(String[] labels, int selected, java.util.function.IntConsumer choose) {
-        LinearLayout pages = box(LinearLayout.HORIZONTAL);
-        for (int i = 0; i < labels.length; ++i) {
-            int index = i;
-            fixed(pages, labels[i], () -> { choose.accept(index); message = ""; render(); }, i == selected);
-            View page = pages.getChildAt(i);
-            page.setFocusable(true);
-            page.setOnFocusChangeListener((v, focused) -> bevel(v, focused || index == selected));
-            rows.add(page);
-        }
-        frame.addView(pages);
-    }
-
     private void render() {
+        host.pad.stopRepeat();
+        endAdjustment(false);
+        building = true;
+        slotGrid = false;
         if (testing) host.pad.test(false);
         testing = false;
         monitor = null;
@@ -277,42 +329,43 @@ final class MachinePanel extends Dialog {
         close.setGravity(Gravity.CENTER);
         bevel(close, false);
         close.setOnClickListener(v -> back());
+        close.setFocusable(false);
         title.addView(close, dp(42), dp(36));
         frame.addView(title);
-        LinearLayout tabs = box(LinearLayout.HORIZONTAL);
-        tabs.setBaselineAligned(false);
-        for (int i = 0; i < tabCount(); i++) {
-            int index = i;
-            fixed(tabs, TABS[i], () -> select(index), tab == index);
-        }
-        frame.addView(tabs);
+        strip(TABS, tabCount(), true);
         rows.clear();
         switches.clear();
-        if (tab == MACHINE) pages(MACHINE_PAGES, machinePage, page -> machinePage = page);
-        if (tab == GAMING) pages(GAMING_PAGES, gamingPage, page -> gamingPage = page);
-        if (tab == SYSTEM) pages(SYSTEM_PAGES, systemPage, page -> systemPage = page);
+        pages = null;
+        if (PAGES[tab] != null) strip(PAGES[tab], PAGES[tab].length, false);
         ScrollView scroll = new ScrollView(host);
+        scroll.setFocusable(false);
         body = box(LinearLayout.VERTICAL);
         body.setPadding(dp(5), dp(5), dp(5), dp(5));
         scroll.addView(body);
         frame.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         if (tab == MACHINE) {
             if (!message.isEmpty()) note(message);
-            if (machinePage == 0) operations();
-            else if (machinePage == 1) input();
-            else if (machinePage == 2) drives();
+            if (page[MACHINE] == 0) operations();
+            else if (page[MACHINE] == 1) input();
+            else if (page[MACHINE] == 2) drives();
             else heading("Coming soon");
         } else if (tab == NETWORK) {
             network();
         } else if (tab == SYSTEM) {
             systemSettings();
-        } else if (tab == GAMING && gamingPage == 0) {
+        } else if (tab == GAMING && page[GAMING] == 0) {
             gamepad();
         } else if (tab == STATES) {
             saveStates();
         } else {
             heading("Coming soon");
         }
+        hint = label("", false);
+        hint.setGravity(Gravity.CENTER);
+        hint.setSingleLine();
+        hint.setHorizontallyScrolling(false);
+        hint.setAutoSizeTextTypeUniformWithConfiguration(8, 14, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        frame.addView(hint, -1, dp(30));
         LinearLayout footer = box(LinearLayout.HORIZONTAL);
         footer.setGravity(Gravity.END);
         if (tab == SYSTEM) {
@@ -327,8 +380,32 @@ final class MachinePanel extends Dialog {
         done.setMinHeight(dp(42));
         bevel(done, false);
         done.setOnClickListener(v -> back());
+        done.setFocusable(false);
         footer.addView(done, dp(108), -2);
         frame.addView(footer);
+        building = false;
+        int previous = lastRow[tab][page[tab]];
+        if (previous < 0 || previous >= rows.size() || !rows.get(previous).isEnabled()) previous = 0;
+        move(previous, 1);
+        // A newly shown dialog may still be in touch mode until attached.
+        if (!frame.isAttachedToWindow()) frame.post(() -> {
+            if (isShowing() && body != null && getWindow().getCurrentFocus() == null) move(0, 1);
+        });
+        hints();
+    }
+
+    private void hints() {
+        if (building || hint == null) return;
+        if (testing) hint.setText("B  Back to settings");
+        else if (editing != null) hint.setText("← →  Adjust      A  Apply      B  Cancel");
+        else if (subpage) hint.setText("↑ ↓  Navigate      A  Select      B  Back");
+        else if (slotGrid) hint.setText("LB/RB  Tabs     ← →  Save/Load     ↑ ↓  Slot     A  Select     B  Back");
+        else {
+            String pagesHint = PAGES[tab] == null ? "" : "← →  Pages     ";
+            String action = getWindow().getCurrentFocus() instanceof SeekBar ? "Adjust" : "Select";
+            String controls = rows.isEmpty() ? "" : "↑ ↓  Navigate     A  " + action + "     ";
+            hint.setText("LB/RB  Tabs     " + pagesHint + controls + "B  Back");
+        }
     }
 
     private boolean testing, subpage;
@@ -336,7 +413,7 @@ final class MachinePanel extends Dialog {
 
     void deviceChanged() {
         if (testing) readout();
-        else if (isShowing() && body != null && tab == GAMING && gamingPage == 0) render();
+        else if (isShowing() && body != null && tab == GAMING && page[GAMING] == 0) render();
     }
 
     private void slider(String name, int min, int max, int value, java.util.function.IntConsumer update) {
@@ -350,18 +427,40 @@ final class MachinePanel extends Dialog {
         slider.setContentDescription(name);
         slider.setFocusable(true);
         slider.setMinimumHeight(dp(40));
-        slider.setOnFocusChangeListener((v, focused) -> bevel(title, focused));
+        slider.setOnFocusChangeListener((v, focused) -> focusChanged(v, title, focused));
+        Runnable apply = () -> {
+            update.accept(slider.getProgress());
+            host.pad.tune();
+        };
+        slider.setOnClickListener(v -> {
+            int original = slider.getProgress();
+            editing = slider;
+            finishAdjustment = accept -> {
+                if (accept) apply.run();
+                else slider.setProgress(original);
+                title.setText(name + "   " + slider.getProgress() + "%");
+            };
+            title.setText(name + "   ← " + original + "% →");
+            hints();
+        });
         slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar bar, int level, boolean user) {
-                title.setText(name + "   " + level + "%");
-                update.accept(level);
-                host.pad.tune();
+                title.setText(name + (editing == bar ? "   ← " + level + "% →" : "   " + level + "%"));
+                if (editing != bar) apply.run();
             }
             @Override public void onStartTrackingTouch(SeekBar bar) {}
             @Override public void onStopTrackingTouch(SeekBar bar) {}
         });
         body.addView(slider, -1, -2);
         rows.add(slider);
+    }
+
+    private void endAdjustment(boolean accept) {
+        if (editing == null) return;
+        finishAdjustment.accept(accept);
+        editing = null;
+        finishAdjustment = null;
+        hints();
     }
 
     private String hatLabel(GamepadState state) {
@@ -403,6 +502,7 @@ final class MachinePanel extends Dialog {
             clearBody();
             pad.test(true);
             testing = true;
+            hints();
             button("Back to settings  (B)", this::render);
             monitor = label("", false);
             monitor.setTypeface(Typeface.MONOSPACE);
@@ -412,7 +512,7 @@ final class MachinePanel extends Dialog {
         slider("Left dead zone", 0, 40, s.leftZone, value -> s.leftZone = value);
         slider("Right dead zone", 0, 40, s.rightZone, value -> s.rightZone = value);
         slider("Trigger threshold", 10, 100, s.threshold, value -> s.threshold = value);
-        note("Hold View + Menu for ½ second to open. LB/RB change tabs. D-pad moves or adjusts. A selects. B goes back.");
+        note("Hold View + Menu for ½ second to open. LB/RB change tabs. Left/right change pages. A edits a slider. B cancels.");
         note("A/B/X/Y = 1–4, LB/RB = 5–6, View/Menu = 7–8, stick clicks = 9–10.");
         note(s.flight ? "Button order: Up, Right, Down, Left. Diagonals press two buttons together."
                 : "The D-pad controls the eight-way POV hat.");
@@ -478,6 +578,7 @@ final class MachinePanel extends Dialog {
             view.setMinimumHeight(dp(43));
             view.setEnabled(false);
             view.setTextColor(0xff626262);
+            rows.add(view); // Keep the two columns aligned even for unavailable loads.
         }
         line.addView(view, new LinearLayout.LayoutParams(0, -2, weight));
     }
@@ -496,7 +597,7 @@ final class MachinePanel extends Dialog {
         clearBody();
         heading("Replace " + slot + "?");
         note("The state from " + stamp + " will be replaced by the current session.");
-        button("Cancel", this::render).requestFocusFromTouch();
+        button("Cancel", this::render);
         button("Replace", () -> slotAction("saveState", slot, true));
     }
 
@@ -509,6 +610,7 @@ final class MachinePanel extends Dialog {
             if (!message.isEmpty()) note(message);
             return;
         }
+        slotGrid = true;
         LinearLayout header = box(LinearLayout.HORIZONTAL);
         cell(header, "Save", null, 1, true);
         cell(header, "Load", null, 1, true);
@@ -544,7 +646,6 @@ final class MachinePanel extends Dialog {
     private void input() {
         option("Open menu with Ctrl+Alt+M", "shortcut", "shortcut", true);
         button("Release mouse", () -> finish("release")).setEnabled(exclusive);
-        if (!exclusive) rows.remove(rows.size() - 1);
         button("Send Ctrl+Alt+Delete", () -> finish("delete"));
         button("Send Alt+F4", () -> finish("closeApp"));
     }
@@ -566,8 +667,9 @@ final class MachinePanel extends Dialog {
         if (!drive.isEmpty()) button("Return to Internal D:", () -> request("drive", "", false));
     }
 
-    private void select(int index) {
+    private void select(int index, int section) {
         tab = index;
+        page[tab] = section;
         message = "";
         render();
     }
@@ -576,7 +678,12 @@ final class MachinePanel extends Dialog {
     LinearLayout content() { return body; }
 
     private void clearBody() {
+        host.pad.stopRepeat();
         subpage = true;
+        slotGrid = false;
+        tabs.setVisibility(View.GONE);
+        if (pages != null) pages.setVisibility(View.GONE);
+        hints();
         if (tab == SYSTEM) restart.setVisibility(View.GONE);
         ScrollView scroll = (ScrollView)body.getParent();
         scroll.removeAllViews();
@@ -590,7 +697,7 @@ final class MachinePanel extends Dialog {
         clearBody();
         heading(safe ? "Restart in safe mode?" : "Restart Windows?");
         note("Unsaved work will be lost. Windows will start at the desktop.");
-        button("Cancel", this::render).requestFocusFromTouch();
+        button("Cancel", this::render);
         button("Restart", () -> request("boot", "", safe));
     }
 
@@ -613,7 +720,7 @@ final class MachinePanel extends Dialog {
             String[] times = text.split(",");
             slotTimes = new long[times.length];
             for (int i = 0; i < times.length; ++i) slotTimes[i] = Long.parseLong(times[i]);
-            if (isShowing() && body != null) render();
+            if (isShowing() && body != null && !subpage && editing == null) render();
             return;
         }
         if (event.equals("adapter")) {
@@ -657,6 +764,7 @@ final class MachinePanel extends Dialog {
     }
 
     void close() {
+        endAdjustment(false);
         if (isShowing()) dismiss();
         host.pad.test(false);
         testing = false;
@@ -674,9 +782,23 @@ final class MachinePanel extends Dialog {
 
     private void back() {
         if (busy) return;
+        if (editing != null) { endAdjustment(false); return; }
         if (subpage) { render(); return; }
         if (paused && body == null) host.send("open");
         else finish("close");
+    }
+
+    @Override public boolean dispatchTouchEvent(MotionEvent event) {
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            host.pad.stopRepeat();
+            endAdjustment(false);
+        }
+        return super.dispatchTouchEvent(event);
+    }
+
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (!focused) host.pad.stopRepeat();
     }
 
     @Override public boolean dispatchGenericMotionEvent(android.view.MotionEvent event) {
@@ -692,41 +814,54 @@ final class MachinePanel extends Dialog {
                 key != KeyEvent.KEYCODE_DPAD_UP) return true;
         if (body == null && key == KeyEvent.KEYCODE_M && event.isCtrlPressed() && event.isAltPressed()
                 && settings.getBoolean("shortcut", true)) host.send("open");
+        if (key == KeyEvent.KEYCODE_TAB && event.isCtrlPressed())
+            key = event.isShiftPressed() ? KeyEvent.KEYCODE_BUTTON_L1 : KeyEvent.KEYCODE_BUTTON_R1;
         return navigate(key);
+    }
+
+    private void move(int next, int stride) {
+        while (next >= 0 && next < rows.size()) {
+            View row = rows.get(next);
+            if (row.isEnabled()) {
+                row.requestFocusFromTouch();
+                return;
+            }
+            next += stride;
+        }
     }
 
     boolean navigate(int key) {
         if (busy) return true;
-        if (testing && (key == KeyEvent.KEYCODE_ESCAPE || key == KeyEvent.KEYCODE_ENTER)) {
-            render();
-            return true;
-        }
-        if (key == KeyEvent.KEYCODE_BUTTON_L1 || key == KeyEvent.KEYCODE_BUTTON_R1) {
-            if (body != null)
-                select(Math.floorMod(tab + (key == KeyEvent.KEYCODE_BUTTON_L1 ? -1 : 1), tabCount()));
-            return true;
-        }
+        boolean activate = key == KeyEvent.KEYCODE_ENTER || key == KeyEvent.KEYCODE_DPAD_CENTER ||
+                key == KeyEvent.KEYCODE_SPACE;
+        boolean horizontal = key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_DPAD_RIGHT;
+        int step = key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_DPAD_UP ? -1 : 1;
         if (key == KeyEvent.KEYCODE_ESCAPE) back();
         else if (body == null) {
-            if (key == KeyEvent.KEYCODE_ENTER) finish("resume");
-        } else if (key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_DPAD_RIGHT) {
-            if (getWindow().getCurrentFocus() instanceof SeekBar) {
-                SeekBar slider = (SeekBar)getWindow().getCurrentFocus();
-                slider.incrementProgressBy(key == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1);
-                return true;
+            if (activate) finish("resume");
+        } else if (testing) {
+            if (activate) render();
+        } else if (editing != null) {
+            if (horizontal) editing.incrementProgressBy(step);
+            if (activate) endAdjustment(true);
+        } else if (key == KeyEvent.KEYCODE_BUTTON_L1 || key == KeyEvent.KEYCODE_BUTTON_R1) {
+            if (!subpage) {
+                int next = Math.floorMod(tab + (key == KeyEvent.KEYCODE_BUTTON_L1 ? -1 : 1), tabCount());
+                select(next, page[next]);
             }
-            select(Math.floorMod(tab + (key == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1), tabCount()));
-        } else if (!rows.isEmpty()) {
+        } else if (horizontal && !subpage && PAGES[tab] != null) {
+            select(tab, Math.floorMod(page[tab] + step, PAGES[tab].length));
+        } else if (!rows.isEmpty() && (activate || (horizontal && slotGrid) ||
+                key == KeyEvent.KEYCODE_DPAD_UP || key == KeyEvent.KEYCODE_DPAD_DOWN)) {
             int current = rows.indexOf(getWindow().getCurrentFocus());
-            if (key == KeyEvent.KEYCODE_DPAD_UP || key == KeyEvent.KEYCODE_DPAD_DOWN) {
-                int next = current < 0 ? 0 : current + (key == KeyEvent.KEYCODE_DPAD_UP ? -1 : 1);
-                while (tab == SYSTEM && !rows.get(Math.floorMod(next, rows.size())).isEnabled())
-                    next += key == KeyEvent.KEYCODE_DPAD_UP ? -1 : 1;
-                rows.get(Math.floorMod(next, rows.size())).requestFocusFromTouch();
-            } else if (key == KeyEvent.KEYCODE_ENTER || key == KeyEvent.KEYCODE_DPAD_CENTER ||
-                    key == KeyEvent.KEYCODE_SPACE) {
-                if (current < 0) rows.get(0).requestFocusFromTouch();
-                else rows.get(current).performClick();
+            if (current < 0) move(0, 1);
+            else if (horizontal && slotGrid) {
+                int other = current ^ 1;
+                if (rows.get(other).isEnabled()) rows.get(other).requestFocusFromTouch();
+            } else if (activate) rows.get(current).performClick();
+            else {
+                int stride = slotGrid ? 2 * step : step;
+                move(current + stride, stride);
             }
         }
         return true;

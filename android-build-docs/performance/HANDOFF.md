@@ -1,6 +1,9 @@
 # S9 performance handoff
 
-## Current state · android-perf-intro
+## Current state · neo98-android
+
+The [Android handoff](../handoffs/CURRENT.md) records the fast-forward
+of neo98-android to android-perf-intro at ba861b9. Continue from neo98-android.
 
 PERF-039 PASSED locally. Use [synthetic tests](experiments/EXP-042.md)
 for recurring verification. CI needs no private replay or device.

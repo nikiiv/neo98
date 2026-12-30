@@ -1,10 +1,13 @@
 # Android handoff
 
-## 2026-12-30 · Settings merged
+## 2026-12-30 · Performance and settings merged
 
-Continue on android-perf-intro. All eight settings commits through
-f7d94c2 reached origin. Verified the remote tip and removed
-android-perf-system-settings locally and on origin.
+Continue on neo98-android. The fast-forward to android-perf-intro at
+ba861b9 includes both the local Android history through 0c4cc7a and
+the published installer through 3448341. The trees matched at the
+merge and the release check passed for all 4,325 tracked files.
+The eight settings commits through f7d94c2 are included.
+The settings branch was removed locally and on origin.
 
 ## Android settings documentation
 

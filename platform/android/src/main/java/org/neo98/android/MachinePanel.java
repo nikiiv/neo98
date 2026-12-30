@@ -8,10 +8,8 @@ import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
-import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.InsetDrawable;
-import android.graphics.drawable.LayerDrawable;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.KeyEvent;
@@ -251,17 +249,10 @@ final class MachinePanel extends Dialog {
         view.setOnClickListener(v -> { if (!busy && !subpage) click.run(); });
         view.setFocusable(false);
         view.setSelected(selected);
-        // Keep the open page distinct from the single keyboard/controller focus.
-        int light = 0xffffffff, dark = 0xff707070;
-        LayerDrawable edge = new LayerDrawable(new Drawable[]{
-                new ColorDrawable(selected ? dark : light),
-                new ColorDrawable(selected ? light : dark),
-                new ColorDrawable(selected && !main ? BLUE : selected ? SILVER : 0xffafafaf),
-                new ColorDrawable(selected ? SILVER : 0xffafafaf)});
-        edge.setLayerInset(1, 0, 0, dp(2), dp(2));
-        edge.setLayerInset(2, dp(2), dp(2), dp(2), dp(2));
-        edge.setLayerInset(3, dp(2), dp(2), dp(2), dp(5));
-        view.setBackground(edge);
+        if (selected) {
+            view.setBackgroundColor(main ? 0xff142875 : 0xff3559a6);
+            view.setTextColor(Color.WHITE);
+        } else bevel(view, false);
         line.addView(view, new LinearLayout.LayoutParams(0, -2, 1));
     }
 

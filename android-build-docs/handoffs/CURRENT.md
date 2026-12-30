@@ -2,10 +2,10 @@
 
 ## 2026-12-30 · Controller navigation
 
-Installed 5148f25 on the idle S9 using adb install -r. See the [controls](../../platform/android/README.md#machine-menu)
+Installed the [flat blue tabs](../execution/TRACKER.md#flat-menu-tabs--passed-locally) on the S9 after 876c8a1. See the [controls](../../platform/android/README.md#machine-menu)
 and [verification](../execution/TRACKER.md#controller-navigation--passed-locally).
-The installed APK matches build/android/perf/state25/nav-review/B/cache.apk
-(SHA-256 854f56c357fe1269741c20c97d723093730d046416b830cdc442e978bf31fac9).
+The installed APK matches build/android/perf/state25/nav-blue/B/cache.apk
+(SHA-256 a2ad00a03255dd1d6a791f9ac26dc567000cfd850fad9d4a1aa8d6a63856a648).
 Verified the existing runtime layout against cache.layout, identical to
 exp43/B. Left the Windows desktop session in Machine → Operations for
 physical controller review. No push or merge.

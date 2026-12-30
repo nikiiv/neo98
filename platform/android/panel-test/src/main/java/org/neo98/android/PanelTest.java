@@ -6,6 +6,8 @@ import android.app.Instrumentation;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
 import android.view.InputDevice;
 import android.view.KeyEvent;
@@ -166,12 +168,29 @@ public final class PanelTest extends Instrumentation {
                     (focus instanceof TextView ? ((TextView)focus).getText() : focus));
     }
 
+    private int selectedBlue(String name) {
+        TextView tab = require(name);
+        if (!tab.isSelected() || tab.isFocusable() || tab.getForeground() != null ||
+                tab.getCurrentTextColor() != Color.WHITE || !(tab.getBackground() instanceof ColorDrawable))
+            throw new AssertionError("Expected flat selected tab: " + name);
+        int color = ((ColorDrawable)tab.getBackground()).getColor();
+        if (Color.blue(color) <= Math.max(Color.red(color), Color.green(color)))
+            throw new AssertionError("Expected blue tab: " + name);
+        return color;
+    }
+
+    private void checkNavigation(String tab, String page, String inactive) {
+        int mainColor = selectedBlue(tab);
+        int pageColor = selectedBlue(page);
+        TextView other = require(inactive);
+        if (Color.luminance(pageColor) <= Color.luminance(mainColor) ||
+                other.isSelected() || other.isFocusable() || other.getCurrentTextColor() == Color.WHITE)
+            throw new AssertionError("Ambiguous page selection: " + page);
+    }
+
     private void navigation() {
         focused("Restart…");
-        if (!require("Operations").isSelected() || require("Drives").isSelected() ||
-                require("Drives").isFocusable() || require("Operations").isFocusable() ||
-                require("Operations").getCurrentTextColor() == android.graphics.Color.WHITE)
-            throw new AssertionError("Ambiguous page focus");
+        checkNavigation("Machine", "Operations", "Drives");
         press(KEYCODE_DPAD_UP, KEYCODE_BUTTON_A, KEYCODE_BUTTON_R1, KEYCODE_DPAD_RIGHT);
         focused("Cancel");
         absent("Machine");
@@ -180,6 +199,7 @@ public final class PanelTest extends Instrumentation {
         press(KEYCODE_BUTTON_B);
         focused("Restart…");
         press(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_DOWN);
+        checkNavigation("Machine", "Input", "Operations");
         focused("Send Ctrl+Alt+Delete");
         press(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_LEFT);
         focused("Send Ctrl+Alt+Delete");
@@ -225,6 +245,7 @@ public final class PanelTest extends Instrumentation {
         press(KEYCODE_BUTTON_A, KEYCODE_DPAD_DOWN);
         focused(SystemOption.BINDINGS.label);
         press(KEYCODE_DPAD_UP, KEYCODE_BUTTON_A, KEYCODE_DPAD_RIGHT);
+        checkNavigation("System", "CPU", "Video");
         focused(SystemOption.EXITS.label);
         press(KEYCODE_DPAD_LEFT);
         focused(SystemOption.BATCH.label);

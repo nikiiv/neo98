@@ -1,5 +1,19 @@
 # Execution tracker
 
+## Flat menu tabs · PASSED locally
+
+2026-12-30 from 876c8a1. Replaced the raised selection with dark blue
+main tabs and lighter blue pages. The dotted white ring remains exclusive
+to the focused control. The API 36 emulator panel suite passed with
+new checks for flat fills, relative luminance and selection when changing
+pages. The private APK passed installer checks and the runtime layout
+matched the S9. After normal Windows shutdown, installed with adb install
+-r and verified the package digest. On the S9, injected right twice
+then left twice. Checked s9-operations.png, s9-drives.png and
+s9-restored.png in build/android/perf/state25/nav-blue. The Machine
+tab stayed dark while the lighter selection followed the open page.
+Shared journal, hives, game INI and both saved snapshot checks passed.
+
 ## Controller navigation · PASSED locally
 
 2026-12-30 on android-perf-system-settings, starting from ae273c6.

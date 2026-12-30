@@ -142,8 +142,8 @@ Touch Windows with **three fingers**. The menu opens when the third
 finger touches the screen. Lift at your own pace. Android Back and **Ctrl+Alt+M** also open
 the menu. Clear the shortcut checkbox to give that combination to Windows.
 The menu opens on Machine → Operations. Tap any tab or page to open it.
-Bold labels show the active tab and page. The navy row with the dotted
-border shows which control A or Enter will activate.
+Dark blue marks the active main tab. A lighter blue marks its active
+page. The dotted white border shows which control A or Enter will activate.
 
 | Action | Controller | Keyboard |
 |---|---|---|

@@ -1,8 +1,13 @@
 # Android handoff
 
+## Android settings documentation
+
+Maintain the [user guide](../settings/USER.md) and [technical reference](../settings/TECHNICAL.md)
+together for every settings change. See the [maintenance rule](../README.md#settings).
+
 ## 2026-12-30 · Controller navigation
 
-Installed the [pressed tabs](../execution/TRACKER.md#pressed-menu-tabs--passed-locally) on the S9 after 9bb996e. See the [controls](../../platform/android/README.md#machine-menu)
+Installed the [pressed tabs](../execution/TRACKER.md#pressed-menu-tabs--passed-locally) from f49ba4c on the S9. See the [controls](../settings/USER.md#navigation)
 and [verification](../execution/TRACKER.md#controller-navigation--passed-locally).
 The installed APK matches build/android/perf/state25/nav-pressed/B/cache.apk
 (SHA-256 ebf7f6665e3121fb27b6ca38744a0a48ee0204830962ffc075b3303aa52e7bcf).

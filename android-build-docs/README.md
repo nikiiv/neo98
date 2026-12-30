@@ -1,5 +1,16 @@
 # Neo98 on Android
 
+## Settings
+
+- [User guide](settings/USER.md) covers every tab, control, shortcut and default.
+- [Technical reference](settings/TECHNICAL.md) links each page to its implementation.
+
+**Keep both guides current.** Every change to settings must update both
+guides in the same change. Check names, order, navigation, defaults,
+availability, dependencies, persistence and when changes take effect.
+Verify source links after moving code and run the [synthetic menu
+test](execution/SMOKE.md#synthetic-menu-test) for UI changes.
+
 ## Automated verification
 
 [Host CI tests](performance/experiments/EXP-042.md) and the

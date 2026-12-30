@@ -1,5 +1,13 @@
 # Execution tracker
 
+## Settings guides · PASSED locally
+
+2026-12-30 against f49ba4c. Checked both [settings guides](../README.md#settings)
+against MachinePanel and SystemOption for five tab names, eight page names
+and 18 System controls. Verified local link targets, heading anchors and
+source line references. The project index, Android build README and handoff
+require both guides to be maintained together.
+
 ## Pressed menu tabs · PASSED locally
 
 2026-12-30 from 9bb996e. Replaced blue selection on both navigation

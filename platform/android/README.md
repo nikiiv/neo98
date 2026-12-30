@@ -1,5 +1,10 @@
 # Native Android build
 
+For Android settings, see the [user guide](../../android-build-docs/settings/USER.md)
+and [technical reference](../../android-build-docs/settings/TECHNICAL.md).
+Changes to settings must update both guides in the same change.
+See the [maintenance rule](../../android-build-docs/README.md#settings).
+
 Run `python3 -Bu platform/android/synthetic.py` for the
 [synthetic CI suite](../../android-build-docs/performance/experiments/EXP-042.md).
 It uses generated data and runs without a Windows installation, a game,
@@ -138,113 +143,14 @@ use on the setup screen. Storage permission may need to be granted again.
 
 ### Machine menu
 
-Touch Windows with **three fingers**. The menu opens when the third
-finger touches the screen. Lift at your own pace. Android Back and **Ctrl+Alt+M** also open
-the menu. Clear the shortcut checkbox to give that combination to Windows.
-The menu opens on Machine → Operations. Tap any tab or page to open it.
-The active tab and page look pressed in. Other tabs and pages look raised.
-The dotted white border shows which control A or Enter will activate.
+Open the menu with three fingers, Android Back, Ctrl+Alt+M or by
+holding View + Menu for half a second. Start with the [control table](../../android-build-docs/settings/USER.md#navigation).
 
-| Action | Controller | Keyboard |
-|---|---|---|
-| Previous or next main tab | LB or RB | Ctrl+Shift+Tab or Ctrl+Tab |
-| Previous or next page | D-pad left or right | Left or right |
-| Move between controls | D-pad up or down | Up or down |
-| Select, toggle or apply | A | Enter or Space |
-| Cancel an edit, go back or close | B | Esc |
-
-Tabs and pages wrap. Returning to a page restores the focused control
-while the menu stays open. Hold up or down to scroll through enabled
-controls. Movement stops at either end. Restart and overwrite prompts
-start on Cancel and keep navigation inside the prompt.
-
-On Save states, left/right switches between Save and Load for the same
-slot. Up/down stays in that column and skips unavailable loads.
-
-| Tab | Pages and controls |
-|---|---|
-| Machine | **Operations** has restart, safe mode, crash reports, pause, pause on focus loss and shutdown. **Input** has the shortcut, mouse release and guest key commands. **Drives** has CD-ROM E: and folder D:. **View** shows Coming soon. |
-| Gaming | **Gamepad** opens the controller settings. **DOS** shows Coming soon. |
-| Network | Internet, LAN and Wi-Fi |
-| System | **Video** and **CPU** |
-| Save states | Ten slots in the private save-state build only |
-
-Choose **System → Video → Use 1280 × 1024** for a larger Windows desktop. Close
-the menu to keep working and restart later, or select **Restart Windows to apply…**
-and confirm after saving your work. Clear the checkbox and restart to
-return to the resolution saved in Windows. See [desktop resolution](#desktop-resolution).
-
-Open **System → Video → Show FPS counter** to turn the frame-rate display on or
-off. Close the menu to resume Windows. The app remembers your choice.
-See [how FPS and DX are measured](#on-screen-fps-counter).
-
-**System → Video → Persistent Vulkan pipeline cache** is on by default. It reuses
-driver data between launches to reduce stutter when a scene first appears.
-Changing this option takes effect on the next Windows start or save-state
-load. When off, Neo98 skips both reading and writing the cache file. The
-existing file stays in Android's private app cache and can be reused when
-you turn the option back on. Android may reclaim that space. The setting
-leaves the Windows drives and in-session graphics behavior unchanged.
-
-**System** has two pages. Select **Video** for display and rendering
-or **CPU** for FEX and idle scheduling. Scroll for additional choices.
-Except for the live FPS counter, changes apply at the next Windows
-start or state load. The restart button appears when either page has
-pending changes. Save your work before confirming. Save states restore
-their own guest display mode. Restart at the desktop to test a change
-to the Windows resolution.
-
-The performance options below start enabled except for shorter FEX
-blocks. The app preserves your previous FPS, resolution and pipeline
-cache choices. To compare behavior, change one option at a time.
-
-| System → Video | What the option does |
-|---|---|
-| Batch compatible draws | Combines compatible fixed-function draws. Turning it off disables strip joining and fan grouping while retaining their saved choices. |
-| Join triangle strips | Joins compatible solid quads. |
-| Group non-overlapping triangle fans | Groups passes only when their projected regions are safely separated. Requires batching. |
-| Keep fan groups across texture changes | Changes textures inside an existing group. Requires fan grouping. |
-| Skip redundant Vulkan bindings | Reuses unchanged graphics state. |
-| Reuse descriptor lookup storage | Reuses the memory for looking up textures and shader inputs. |
-| Copy only referenced vertices | Reduces the vertex data copied from Windows per draw. |
-| Skip surface uploads before full clears | Avoids copying color data that the next clear will overwrite. |
-| Accelerate 16-bit color conversion | Uses ARM64 vector instructions for eligible RGB555 surfaces. |
-| Retain full color during conversion | Saves both color representations in the conversion pass. Turning it off uses separate copies with the same precision. |
-| Accelerate game scaling | Uses ARM64 vector instructions for eligible fullscreen enlargement. |
-| Align display updates with DirectDraw | Adjusts polling around exclusive frame updates. |
-
-| System → CPU | What the option does |
-|---|---|
-| Share FEX block exits | Shares code for returning to Neo98 at the end of a time slice. Both modes check the same execution budget. |
-| Use shorter FEX blocks | Experimental, off by default. Limits translations to 64 guest instructions per block instead of 300. Can reduce compilation cost and slow some programs. |
-| Limit idle sleep to guest deadlines | Wakes a quiet guest for upcoming work instead of always waiting 2 ms. |
-
-Windows and audio pause while the panel is visible. Pause leaves a small
-**Paused · Tap to resume** button. Reopen Machine to see Resume. The focus
-checkbox controls pausing when a visible guest loses focus. Home and lock
-pause the guest. The app remembers both checkboxes.
-
-* **Restart** and **Restart in safe mode** require confirmation. Save your
-  work first. Each starts a new desktop session. Safe mode applies once.
-  **Shut down Windows** opens the guest dialog. Confirm the choice inside
-  Windows.
-* Use **Send Alt+F4** to close the active Windows program and **Send
-  Ctrl+Alt+Delete** for Close Program. **Release mouse** is available while
-  a game owns the pointer. The first click inside the game recaptures it.
-* **Write crash report** saves the current guest screenshot, JSON and
-  Markdown locally in Documents/Neo98/Reports. The panel displays the path.
-
-**D:** defaults to Documents/Neo98/D. Choose a folder on internal storage
-or an accessible removable volume. Windows can write to it unless you
-check **Read-only** in the browser. **Return to Internal D:** brings back
-the original folder. Changes to a writable volume affect the selected
-files directly. Close files and DOS programs before switching drives.
-
-**E:** is the read-only CD-ROM. Select a folder, ISO or CUE sheet with
-its accompanying data files. **Eject** leaves the drive empty. Restart
-restores the selected paths. When media is missing the app uses Internal D:
-or leaves E: empty, shows the missing location and lets you locate it or
-clear the selection.
+- [Machine](../../android-build-docs/settings/USER.md#machine) covers Operations, Input, Drives and View.
+- [Gaming](../../android-build-docs/settings/USER.md#gaming) covers Gamepad and DOS. See the [Windows button map](#gamepad-menu).
+- [Network](../../android-build-docs/settings/USER.md#network) covers Internet, LAN and Wi-Fi. See [Wi-Fi troubleshooting](#network-menu).
+- [System](../../android-build-docs/settings/USER.md#system) lists every Video and CPU switch. See [desktop resolution](#desktop-resolution) and [FPS and DX readings](#on-screen-fps-counter).
+- [Save states](../../android-build-docs/settings/USER.md#save-states) covers the ten slots in private builds.
 
 ### Check a ZIP before publishing
 

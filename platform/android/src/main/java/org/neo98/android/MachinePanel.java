@@ -8,8 +8,10 @@ import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.InsetDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.KeyEvent;
@@ -233,26 +235,41 @@ final class MachinePanel extends Dialog {
         for (int i = 0; i < count; ++i) {
             int index = i;
             fixed(line, labels[i], () -> select(main ? index : tab, main ? page[index] : index),
-                    i == (main ? tab : page[tab]), main);
+                    i == (main ? tab : page[tab]));
         }
         frame.addView(line);
     }
 
-    private void fixed(LinearLayout line, String text, Runnable click, boolean selected, boolean main) {
+    private Drawable tabFace(boolean selected) {
+        // Light falls from the top left. Reverse both edges for the latched button.
+        int dark = 0xff404040, shadow = 0xff808080, light = 0xffdfdfdf;
+        LayerDrawable face = new LayerDrawable(new Drawable[]{
+                new ColorDrawable(selected ? Color.WHITE : dark),
+                new ColorDrawable(selected ? dark : Color.WHITE),
+                new ColorDrawable(selected ? light : shadow),
+                new ColorDrawable(selected ? shadow : light),
+                new ColorDrawable(selected ? light : SILVER)});
+        int edge = dp(1);
+        face.setLayerInset(1, 0, 0, edge, edge);
+        face.setLayerInset(2, edge, edge, edge, edge);
+        face.setLayerInset(3, edge, edge, 2 * edge, 2 * edge);
+        face.setLayerInset(4, 2 * edge, 2 * edge, 2 * edge, 2 * edge);
+        return face;
+    }
+
+    private void fixed(LinearLayout line, String text, Runnable click, boolean selected) {
         TextView view = label(text, selected);
         view.setGravity(Gravity.CENTER);
         view.setSingleLine();
         view.setHorizontallyScrolling(false);
         view.setAutoSizeTextTypeUniformWithConfiguration(9, 15, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
         view.setMinimumHeight(dp(40));
-        view.setPadding(dp(4), 0, dp(4), 0);
+        int offset = selected ? dp(1) : 0;
+        view.setPadding(dp(4) + offset, 2 * offset, dp(4) - offset, 0);
         view.setOnClickListener(v -> { if (!busy && !subpage) click.run(); });
         view.setFocusable(false);
         view.setSelected(selected);
-        if (selected) {
-            view.setBackgroundColor(main ? 0xff142875 : 0xff3559a6);
-            view.setTextColor(Color.WHITE);
-        } else bevel(view, false);
+        view.setBackground(tabFace(selected));
         line.addView(view, new LinearLayout.LayoutParams(0, -2, 1));
     }
 

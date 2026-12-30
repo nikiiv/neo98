@@ -1,5 +1,18 @@
 # Execution tracker
 
+## Pressed menu tabs · PASSED locally
+
+2026-12-30 from 9bb996e. Replaced blue selection on both navigation
+rows with raised inactive buttons and pressed active buttons. The
+[API 36 synthetic test](SMOKE.md#synthetic-menu-test) passed. It samples
+opposing horizontal and vertical edges, checks bold selection and
+checks the separate focus ring. Reviewed Operations, Drives and System.
+The private APK passed installer checks and matched the S9 runtime layout.
+Shut down Windows normally, updated the APK, verified the package digest
+and reopened the menu on the desktop. Shared journal, hives, game INI
+and both saved snapshot checks matched before and after installation.
+See build/android/perf/state25/nav-pressed/s9-operations.png.
+
 ## Flat menu tabs · PASSED locally
 
 2026-12-30 from 876c8a1. Replaced the raised selection with dark blue

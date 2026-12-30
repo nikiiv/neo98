@@ -7,7 +7,7 @@ import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.view.InputDevice;
 import android.view.KeyEvent;
@@ -168,24 +168,28 @@ public final class PanelTest extends Instrumentation {
                     (focus instanceof TextView ? ((TextView)focus).getText() : focus));
     }
 
-    private int selectedBlue(String name) {
+    private void checkTab(String name, boolean selected) {
         TextView tab = require(name);
-        if (!tab.isSelected() || tab.isFocusable() || tab.getForeground() != null ||
-                tab.getCurrentTextColor() != Color.WHITE || !(tab.getBackground() instanceof ColorDrawable))
-            throw new AssertionError("Expected flat selected tab: " + name);
-        int color = ((ColorDrawable)tab.getBackground()).getColor();
-        if (Color.blue(color) <= Math.max(Color.red(color), Color.green(color)))
-            throw new AssertionError("Expected blue tab: " + name);
-        return color;
+        if (tab.isSelected() != selected || tab.isFocusable() || tab.getForeground() != null ||
+                tab.getCurrentTextColor() != Color.BLACK || tab.getTypeface().isBold() != selected)
+            throw new AssertionError("Ambiguous tab selection: " + name);
+        // Inspect the rendered edges even when the new page has not been laid out yet.
+        Drawable face = tab.getBackground().getConstantState().newDrawable();
+        Bitmap image = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888);
+        face.setBounds(0, 0, 64, 64);
+        face.draw(new Canvas(image));
+        float vertical = Color.luminance(image.getPixel(32, 0)) - Color.luminance(image.getPixel(32, 63));
+        float horizontal = Color.luminance(image.getPixel(0, 32)) - Color.luminance(image.getPixel(63, 32));
+        image.recycle();
+        if (selected ? vertical >= 0 || horizontal >= 0 : vertical <= 0 || horizontal <= 0)
+            throw new AssertionError("Expected " + (selected ? "pressed " : "raised ") + name);
     }
 
     private void checkNavigation(String tab, String page, String inactive) {
-        int mainColor = selectedBlue(tab);
-        int pageColor = selectedBlue(page);
-        TextView other = require(inactive);
-        if (Color.luminance(pageColor) <= Color.luminance(mainColor) ||
-                other.isSelected() || other.isFocusable() || other.getCurrentTextColor() == Color.WHITE)
-            throw new AssertionError("Ambiguous page selection: " + page);
+        checkTab(tab, true);
+        checkTab("Gaming", false);
+        checkTab(page, true);
+        checkTab(inactive, false);
     }
 
     private void navigation() {

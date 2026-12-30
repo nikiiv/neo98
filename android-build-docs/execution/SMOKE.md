@@ -128,8 +128,9 @@ The runner requires PANEL PASS and Android instrumentation result -1
 build/android/panel-test/results. Inspect Operations, Input, Drives,
 Gaming, System, Scrolled, Adjust, Slots and Confirm. The synthetic events
 cover controller buttons, a held joystick HAT axis and release, and
-keyboard tab shortcuts. The fixture checks flat blue selection with a
-lighter page than main tab, a separate focus ring on first open, page
+keyboard tab shortcuts. The fixture checks that selected tabs and pages
+have recessed edges and other buttons have raised edges. It also checks
+the separate focus ring on first open, page
 memory, wrap and list limits, disabled rows, slider staging, slot columns,
 modal cancellation and visibility of the last Video option. It waits
 for dialog window focus before holding the axis because the activity

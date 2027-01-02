@@ -25,6 +25,7 @@
 #include "legacy_data.h"
 #include "../src/volume.h"
 #include "../src/system_tree.h"
+#include "host_cd_disc.h"
 #include "host_cd_image.h"
 #include "../src/win98_short_alias.h"
 #include <algorithm>
@@ -56,6 +57,16 @@
 
 namespace HostVolume
 {
+// NEO98_VOLUME_KB=n: every drive answers as a volume of n KB, three quarters of it free where the host has that much.
+// The setup without QEMU (tools/direct_setup) installs on a disk of the size the one of a QEMU machine had: programs
+// derive settings from the size (Internet Explorer the limits of its cache).
+inline void Sized(unsigned long long &total, unsigned long long &available)
+{
+    static const unsigned long long size = getenv("NEO98_VOLUME_KB") ? strtoull(getenv("NEO98_VOLUME_KB"), nullptr, 10) * 1024 : 0;
+    if (!size) return;
+    total = size; available = std::min(available, size / 4 * 3);
+}
+
 using U = unsigned;
 inline U Fold(U c) { return c >= 'a' && c <= 'z' ? c - 32 : c; }
 inline std::string Upper(const std::string &text)
@@ -109,60 +120,55 @@ class AliasTails
     }
 };
 // A guest file name is a string of single bytes in the ANSI code page; a macOS
-// directory wants UTF-8 and refuses a name that is not. Every byte above 127
-// therefore travels as the two-byte UTF-8 form of the code point with the same
-// number, which is reversible for all 256 byte values.
+// directory wants UTF-8 and refuses a name that is not. On a machine of code
+// page 1252 every byte above 127 travels as the two-byte UTF-8 form of the
+// code point with the same number, which is reversible for all 256 byte
+// values. On a machine of another page (Win98CodePages::session, from
+// UseCodePages) it is the letter itself, so a Russian name is a Russian name
+// in Finder as well.
 // A name this runtime did not write may be spelled otherwise. macOS keeps an
 // umlaut as the letter and a combining mark in what its own programs and many
 // archives write, and a copy of a FAT disk has the quotes, dashes and the
-// euro sign of the code page (1252) as their real code points. Both become
-// the byte Windows knows; what has none becomes a filler byte. Drive::Folder
-// remembers the spelling on the disk (`spelled`), so the entry opens.
+// euro sign of code page 1252 as their real code points. Both become the byte
+// Windows knows, and so does a code point below 100h that the page has no
+// letter for: the name of a machine that was made before its page was known.
+// What has none becomes a filler byte. Drive::Folder remembers the spelling
+// on the disk (`spelled`), so the entry opens.
 inline std::string ToHost(const std::string &guest)
 {
     std::string out;
+    const auto &page = *Win98CodePages::session.ansi;
     for (unsigned char c : guest)
     {
-        if (c < 0x80)
-            out += char(c);
+        const U code = page.number == 1252 ? c : Win98CodePages::Wide(page, c);
+        if (code < 0x80)
+            out += char(code);
+        else if (code < 0x800)
+        {
+            out += char(0xc0 | (code >> 6));
+            out += char(0x80 | (code & 0x3f));
+        }
         else
         {
-            out += char(0xc0 | (c >> 6));
-            out += char(0x80 | (c & 0x3f));
+            out += char(0xe0 | (code >> 12));
+            out += char(0x80 | ((code >> 6) & 0x3f));
+            out += char(0x80 | (code & 0x3f));
         }
     }
     return out;
 }
-// The byte of a code point above 7Fh in code page 1252, or 0.
+// The byte of a code point above 7Fh in the ANSI code page, or 0.
 inline U AnsiByte(U code)
 {
-    static const unsigned short high[32] = {
-        0x20ac, 0, 0x201a, 0x0192, 0x201e, 0x2026, 0x2020, 0x2021, 0x02c6, 0x2030, 0x0160, 0x2039, 0x0152, 0, 0x017d, 0,
-        0, 0x2018, 0x2019, 0x201c, 0x201d, 0x2022, 0x2013, 0x2014, 0x02dc, 0x2122, 0x0161, 0x203a, 0x0153, 0, 0x017e, 0x0178};
-    if (code < 0x100)
-        return code;
-    for (U i = 0; i < 32; ++i)
-        if (high[i] == code)
-            return 0x80 + i;
-    return 0;
+    const U byte = Win98CodePages::Narrow(*Win98CodePages::session.ansi, code);
+    return byte ? byte : code < 0x100 ? code : 0;
 }
 // The byte of a letter with a combining mark, or 0.
 inline U ComposedByte(char letter, U mark)
 {
-    static const struct { U mark; const char *letters; const char *bytes; } marks[] = {
-        {0x300, "AEIOUaeiou", "\xc0\xc8\xcc\xd2\xd9\xe0\xe8\xec\xf2\xf9"},
-        {0x301, "AEIOUYaeiouy", "\xc1\xc9\xcd\xd3\xda\xdd\xe1\xe9\xed\xf3\xfa\xfd"},
-        {0x302, "AEIOUaeiou", "\xc2\xca\xce\xd4\xdb\xe2\xea\xee\xf4\xfb"},
-        {0x303, "ANOano", "\xc3\xd1\xd5\xe3\xf1\xf5"},
-        {0x308, "AEIOUYaeiouy", "\xc4\xcb\xcf\xd6\xdc\x9f\xe4\xeb\xef\xf6\xfc\xff"},
-        {0x30a, "Aa", "\xc5\xe5"},
-        {0x30c, "SZsz", "\x8a\x8e\x9a\x9e"},
-        {0x327, "Cc", "\xc7\xe7"}};
-    for (const auto &known : marks)
-        if (known.mark == mark)
-            if (const char *at = letter ? strchr(known.letters, letter) : nullptr)
-                return (unsigned char)known.bytes[at - known.letters];
-    return 0;
+    const auto &page = *Win98CodePages::session.ansi;
+    const U whole = Win98CodePages::Compose(Win98CodePages::Wide(page, (unsigned char)letter), mark);
+    return whole ? Win98CodePages::Narrow(page, whole) : 0;
 }
 inline std::string ToGuest(const std::string &host)
 {
@@ -198,6 +204,28 @@ inline std::string ToGuest(const std::string &host)
         out += byte ? char(byte) : '_';
     }
     return out;
+}
+// The code pages of a machine whose ANSI page is not 1252: one line with the
+// ANSI and the OEM page ("1251 866") in .neo98-codepage at the root of its
+// drive C:. The names of its files need them before its registry can be read.
+// Setup and the import of a PC write the line, and so does every start whose
+// registry says something else (HostRegistry::NoteCodePages). `below` is the
+// drive under a write layer.
+inline void UseCodePages(const std::string &root, const std::string &below = {})
+{
+    unsigned ansi = 1252, oem = 850;
+    for (const std::string &folder : {root, below})
+    {
+        FILE *file = folder.empty() ? nullptr : fopen((folder + "/.neo98-codepage").c_str(), "r");
+        if (!file)
+            continue;
+        if (fscanf(file, "%u %u", &ansi, &oem) != 2)
+            ansi = 1252, oem = 850;
+        fclose(file);
+        break;
+    }
+    if (!Win98CodePages::Choose(ansi, oem))
+        Win98CodePages::Choose(1252, 850);
 }
 // FAT date and time words out of a host timestamp and back.
 inline void Encode(time_t when, U &date, U &time)
@@ -304,6 +332,7 @@ class Drive final : public Volume::Backend
     bool Volatile() override { return true; }
     U Stamp(const char *directory) override
     {
+        Guard guard(gate);
         Place place;
         if (!Locate(directory, place, true) || !EnterFresh(place.relative, place.host))
             return ~0u;
@@ -311,6 +340,7 @@ class Drive final : public Volume::Backend
     }
     bool Find(const char *absolute, Volume::Entry &out) override
     {
+        Guard guard(gate);
         Place place;
         if (!Locate(absolute, place, true) || !place.record)
             return false;
@@ -319,6 +349,7 @@ class Drive final : public Volume::Backend
     // The host file behind a guest path; empty when there is none.
     std::string HostFile(const char *absolute)
     {
+        Guard guard(gate);
         Place place;
         if (!Locate(absolute, place, true) || (place.record ? place.record->tombstone : !place.relative.empty()))
             return std::string();
@@ -326,6 +357,7 @@ class Drive final : public Volume::Backend
     }
     bool Child(const char *directory, U index, Volume::Entry &out) override
     {
+        Guard guard(gate);
         Place place;
         if (!Locate(directory, place, !index))
             return false;
@@ -338,6 +370,7 @@ class Drive final : public Volume::Backend
     }
     U Read(const char *absolute, U offset, void *buffer, U size, U &done) override
     {
+        Guard guard(gate);
         done = 0;
         Place place;
         if (!Locate(absolute, place) || !place.record || place.record->tombstone)
@@ -353,6 +386,7 @@ class Drive final : public Volume::Backend
     }
     U Write(const char *absolute, U offset, const void *buffer, U size, U &done) override
     {
+        Guard guard(gate);
         done = 0;
         if (!writable)
             return 19;
@@ -370,6 +404,7 @@ class Drive final : public Volume::Backend
     }
     U Resize(const char *absolute, U size) override
     {
+        Guard guard(gate);
         if (!writable)
             return 19;
         Place place;
@@ -382,6 +417,7 @@ class Drive final : public Volume::Backend
     }
     U Create(const char *absolute, U attributes, bool directory, Volume::Entry &out) override
     {
+        Guard guard(gate);
         if (!writable)
             return 19;
         Provision(absolute);
@@ -445,6 +481,7 @@ class Drive final : public Volume::Backend
     }
     U Remove(const char *absolute, bool directory, bool tombstone) override
     {
+        Guard guard(gate);
         if (!writable)
             return 19;
         // A tombstone for an entry of the read-only tree may be the first
@@ -501,6 +538,7 @@ class Drive final : public Volume::Backend
     }
     U Rename(const char *source, const char *destination) override
     {
+        Guard guard(gate);
         if (!writable)
             return 19;
         // The directory the entry moves into may so far exist only in the
@@ -509,13 +547,22 @@ class Drive final : public Volume::Backend
         Place from, to;
         if (!Locate(source, from) || !from.record || !Locate(destination, to))
             return 2;
-        if (to.record && !to.record->tombstone)
+        // A new spelling of its own name (bubbles.bmp to Bubbles.bmp, what GRPCONV does with a line of
+        // RenameFiles) is no other entry in the way.
+        // Its own 8.3 alias as the new name is another name, not a spelling: that one stays in the way.
+        const bool respelled = to.record == from.record && Upper(Leaf(destination)) == Upper(from.record->name);
+        if (to.record && !to.record->tombstone && !respelled)
             return 183;
         if (to.record)
         {
             to.name = Leaf(destination);
             to.host = to.parent_host + "/" + ToHost(to.name);
         }
+        // On a host that tells capitals apart, another file can stand under the new spelling, unseen by Windows.
+        struct stat old_file{}, new_file{};
+        if (respelled && !lstat(from.host.c_str(), &old_file) && !lstat(to.host.c_str(), &new_file) &&
+            (old_file.st_ino != new_file.st_ino || old_file.st_dev != new_file.st_dev))
+            return 183;
         Release(from.host);
         Release(to.host);
         // A directory takes its sidecar and those of everything below it
@@ -541,11 +588,28 @@ class Drive final : public Volume::Backend
         Folder *target_folder = Enter(to.parent, to.parent_host);
         if (!source_folder || !target_folder)
             return 3;
+        // A new spelling changes the entry where it stands: its place in the folder, its alias and what it hides
+        // stay (the layer above keeps the place too, Layered::Rename).
+        if (respelled)
+            for (auto &record : source_folder->records)
+                if (&record == from.record)
+                {
+                    source_folder->spelled.erase(Upper(record.name));
+                    record.name = to.name;
+                    folders.erase(Upper(from.relative));
+                    source_folder->dirty = true;
+                    Save(*source_folder);
+                    return 0;
+                }
         Record moved = *from.record;
         // A directory moved onto the name of a removed tree directory hides
         // the tree there, as one created in its place does.
-        moved.replaced = to.record != nullptr;
-        moved.opaque = to.record && (moved.attributes & 16);
+        // A new spelling keeps what the entry was.
+        if (!respelled)
+        {
+            moved.replaced = to.record != nullptr;
+            moved.opaque = to.record && (moved.attributes & 16);
+        }
         const std::string source_name = moved.name;
         moved.name = to.name;
         moved.alias.clear();
@@ -584,6 +648,7 @@ class Drive final : public Volume::Backend
     void Below(Drive *lower) { below = lower; }
     bool Import(const char *absolute) override
     {
+        Guard guard(gate);
         if (!writable || !below)
             return false;
         Place place, source;
@@ -608,6 +673,7 @@ class Drive final : public Volume::Backend
     }
     U SetAttributes(const char *absolute, U attributes) override
     {
+        Guard guard(gate);
         if (!writable)
             return 19;
         Place place;
@@ -631,6 +697,7 @@ class Drive final : public Volume::Backend
     }
     U SetTimes(const char *absolute, const Files::TimeStamp *times) override
     {
+        Guard guard(gate);
         if (!writable)
             return 19;
         Place place;
@@ -649,16 +716,19 @@ class Drive final : public Volume::Backend
     }
     void Space(unsigned long long &total, unsigned long long &available) override
     {
+        Guard guard(gate);
         total = available = 0;
         struct statvfs info;
         if (statvfs(root.c_str(), &info))
             return;
         total = (unsigned long long)info.f_blocks * info.f_frsize;
         available = (unsigned long long)info.f_bavail * info.f_frsize;
+        Sized(total, available);
     }
     const char *Label() override { return label.c_str(); }
     bool SetLabel(const char *text) override
     {
+        Guard guard(gate);
         if (!writable)
             return false;
         label = text ? text : "";
@@ -670,14 +740,54 @@ class Drive final : public Volume::Backend
     U Serial() override { return serial; }
     void Flush() override
     {
+        Guard guard(gate);
         for (auto &entry : folders)
             if (entry.second.dirty)
                 Save(entry.second);
         Release("");
     }
     const char *Description() const override { return description.c_str(); }
+    // The same drive for the DOS machines, whose calls come from threads of
+    // their own: what they change, the store has not done itself and has to
+    // notice (Stamp).
+    Volume::Backend *Foreign()
+    {
+        foreign.owner = this;
+        return &foreign;
+    }
 
   private:
+    using Guard = std::lock_guard<std::recursive_mutex>;
+    struct Outside final : Volume::Backend
+    {
+        Drive *owner = nullptr;
+        U Noted(U error)
+        {
+            Guard guard(owner->gate);
+            if (!error)
+                ++owner->outside_changes;
+            return error;
+        }
+        bool Volatile() override { return true; }
+        bool Find(const char *a, Volume::Entry &o) override { return owner->Find(a, o); }
+        bool Child(const char *d, U i, Volume::Entry &o) override { return owner->Child(d, i, o); }
+        U Stamp(const char *d) override { return owner->Stamp(d); }
+        U Read(const char *a, U o, void *b, U s, U &d) override { return owner->Read(a, o, b, s, d); }
+        U Write(const char *a, U o, const void *b, U s, U &d) override { return Noted(owner->Write(a, o, b, s, d)); }
+        U Resize(const char *a, U s) override { return Noted(owner->Resize(a, s)); }
+        U Create(const char *a, U t, bool d, Volume::Entry &o) override { return Noted(owner->Create(a, t, d, o)); }
+        U Remove(const char *a, bool d, bool t) override { return Noted(owner->Remove(a, d, t)); }
+        U Rename(const char *s, const char *d) override { return Noted(owner->Rename(s, d)); }
+        U SetAttributes(const char *a, U t) override { return Noted(owner->SetAttributes(a, t)); }
+        U SetTimes(const char *a, const Files::TimeStamp *t) override { return Noted(owner->SetTimes(a, t)); }
+        void Space(unsigned long long &t, unsigned long long &a) override { owner->Space(t, a); }
+        const char *Label() override { return owner->Label(); }
+        bool SetLabel(const char *t) override { return owner->SetLabel(t); }
+        U Serial() override { return owner->Serial(); }
+        void Flush() override { owner->Flush(); }
+        const char *Description() const override { return owner->Description(); }
+    } foreign;
+    std::recursive_mutex gate;
     struct Record
     {
         std::string name, alias;
@@ -690,6 +800,17 @@ class Drive final : public Volume::Backend
         // read and stands in no sidecar (a read-only drive writes none).
         bool pin = false, replaced = false, generated = false;
     };
+    // Which .neo98-index was read or written: all zero when there is none.
+    struct IndexMark
+    {
+        ino_t inode = 0;
+        off_t size = 0;
+        struct timespec changed = {};
+        bool operator==(const IndexMark &other) const
+        {
+            return inode == other.inode && size == other.size && SameTime(changed, other.changed);
+        }
+    };
     struct Folder
     {
         std::string host, relative;
@@ -701,6 +822,15 @@ class Drive final : public Volume::Backend
         // The host directory as it was when it was read.
         struct timespec changed = {};
         ino_t inode = 0;
+        // Whether every later change of the directory gives it another time
+        // (Settled). Until then a look compares what is there (AsRead).
+        bool settled = false;
+        // The sidecar the records come from, and a number that is new each
+        // time the directory is read or its sidecar written.
+        IndexMark index;
+        U edition = 0;
+        // The names on the disk the records were read from (Sum).
+        unsigned long long names = 0;
     };
     // Where one guest path lands: its parent folder, its own name, its host
     // path and, when it exists, its record.
@@ -788,7 +918,7 @@ class Drive final : public Volume::Backend
     }
     U serial = 0;
     std::unordered_map<std::string, Folder> folders;
-    U outside_changes = 0;
+    U outside_changes = 0, editions = 0;
     // One open descriptor at a time: a guest reads and writes one file in long
     // runs, and this keeps every other path free of descriptor bookkeeping.
     int open_file = -1;
@@ -816,6 +946,39 @@ class Drive final : public Volume::Backend
 #else
         return info.st_mtim;
 #endif
+    }
+    static bool SameTime(const struct timespec &a, const struct timespec &b)
+    {
+        return a.tv_sec == b.tv_sec && a.tv_nsec == b.tv_nsec;
+    }
+    static struct timespec Now()
+    {
+        struct timespec now = {};
+        clock_gettime(CLOCK_REALTIME, &now);
+        return now;
+    }
+    // Whether a directory that last changed at `changed` gets another time by
+    // any change after `now`. Linux stamps files with the clock of its timer
+    // tick, 1 to 10 ms apart, so two changes within a tick leave one time;
+    // HFS+ and ext3 keep whole seconds, FAT every other one. A time further
+    // ahead than that is the clock of another machine or one that was set
+    // back, and waiting for it would read the directory at every look.
+    static bool Settled(const struct timespec &changed, const struct timespec &now)
+    {
+        const long long tick = 20000000, step = changed.tv_nsec ? tick : 2000000000 + tick;
+        const long long seconds = (long long)now.tv_sec - (long long)changed.tv_sec;
+        if (seconds > 3 || seconds < -3)
+            return true;
+        const long long age = seconds * 1000000000 + now.tv_nsec - changed.tv_nsec;
+        return age > step || age < -step;
+    }
+    static IndexMark Mark(const struct stat &info)
+    {
+        IndexMark mark;
+        mark.inode = info.st_ino;
+        mark.size = info.st_size;
+        mark.changed = Changed(info);
+        return mark;
     }
     // The last component of a guest path, as the caller spelled it.
     static std::string Leaf(const char *absolute)
@@ -1050,19 +1213,52 @@ class Drive final : public Volume::Backend
     Folder *EnterFresh(const std::string &relative, const std::string &host)
     {
         const auto known = folders.find(Upper(relative));
-        if (known != folders.end())
+        if (known != folders.end() && !Current(known->second))
         {
-            struct stat info;
-            const bool there = !stat(host.c_str(), &info);
-            const auto changed = there ? Changed(info) : timespec{};
-            if (!there || info.st_ino != known->second.inode ||
-                changed.tv_sec != known->second.changed.tv_sec || changed.tv_nsec != known->second.changed.tv_nsec)
-            {
-                Forget(relative);
-                ++outside_changes;
-            }
+            Forget(relative);
+            ++outside_changes;
         }
         return Enter(relative, host);
+    }
+    // Whether the records still are what the host directory holds: by its
+    // time alone once that is settled, before that by its entries as well.
+    // The clock is read first, so a change after the look is one after `now`.
+    static bool Current(Folder &folder)
+    {
+        const struct timespec now = folder.settled ? timespec{} : Now();
+        struct stat info;
+        if (stat(folder.host.c_str(), &info) || info.st_ino != folder.inode || !SameTime(Changed(info), folder.changed))
+            return false;
+        if (folder.settled)
+            return true;
+        if (!AsRead(folder))
+            return false;
+        folder.settled = Settled(folder.changed, now);
+        return true;
+    }
+    // Takes the time the host directory has now as the one of the records,
+    // when it holds just what they know; otherwise the next look reads it
+    // again.
+    static void Adopt(Folder &folder)
+    {
+        const struct timespec now = Now();
+        struct stat info;
+        folder.inode = 0;
+        if (stat(folder.host.c_str(), &info) || !Holds(folder))
+            return;
+        folder.changed = Changed(info);
+        folder.inode = info.st_ino;
+        folder.settled = Settled(folder.changed, now);
+    }
+    // The same question for a view of the layer, made from the records when
+    // they had the number `edition`.
+    bool Unchanged(const std::string &relative, U edition, bool &settled)
+    {
+        const auto known = folders.find(Upper(relative));
+        if (known == folders.end() || known->second.edition != edition || !Current(known->second))
+            return false;
+        settled = known->second.settled;
+        return true;
     }
     Folder *Enter(const std::string &relative, const std::string &host)
     {
@@ -1070,6 +1266,7 @@ class Drive final : public Volume::Backend
         auto found = folders.find(key);
         if (found != folders.end())
             return &found->second;
+        const struct timespec now = Now();
         struct stat info;
         if (stat(host.c_str(), &info) || !S_ISDIR(info.st_mode))
             return nullptr;
@@ -1078,6 +1275,8 @@ class Drive final : public Volume::Backend
         folder.relative = relative;
         folder.changed = Changed(info);
         folder.inode = info.st_ino;
+        folder.settled = Settled(folder.changed, now);
+        folder.edition = ++editions;
         FILE *file = fopen(LegacyData::ReadPath(host + "/.neo98-index").c_str(), "r");
         // Ended between taking the old index away and renaming the new one
         // (Save): the new one is complete.
@@ -1085,6 +1284,9 @@ class Drive final : public Volume::Backend
             file = fopen((host + "/.neo98-index.new").c_str(), "r");
         if (file)
         {
+            struct stat sidecar;
+            if (!fstat(fileno(file), &sidecar))
+                folder.index = Mark(sidecar);
             char line[2048];
             while (fgets(line, sizeof line, file))
             {
@@ -1134,8 +1336,9 @@ class Drive final : public Volume::Backend
             while (auto *entry = readdir(directory))
             {
                 const std::string name = entry->d_name;
-                if (name == "." || name == ".." || LegacyData::IsMetadata(name))
+                if (!Listed(name))
                     continue;
+                folder.names += Sum(entry->d_name);
                 present.emplace_back(ToGuest(name), name);
             }
             closedir(directory);
@@ -1272,30 +1475,75 @@ class Drive final : public Volume::Backend
         unlink(path.c_str());
         rename(temporary.c_str(), path.c_str());
         folder.dirty = false;
+        folder.edition = ++editions;
+        folder.index = IndexMark{};
+        struct stat sidecar;
+        if (!stat(path.c_str(), &sidecar))
+            folder.index = Mark(sidecar);
         // The folder's change time now counts the writes of this provider;
         // it is taken as the time of what the records know only when the
         // folder holds just the entries they know. Another writer (the DOS
         // machine writes drive C: through its own host directory) may have
         // made, renamed or removed a file since the records were read: then
-        // the old time stays, and the next look reads the folder again.
+        // the next look reads the folder again (Adopt).
         // Taking the new time there hid a file a DOS program had renamed
         // while the provider wrote, for good.
-        struct stat info;
-        if (!stat(folder.host.c_str(), &info) && Holds(folder))
-        {
-            folder.changed = Changed(info);
-            folder.inode = info.st_ino;
-        }
+        Adopt(folder);
     }
-    // Whether the host folder holds exactly the entries the records know,
-    // by name: every file a live record, every live record a file.
-    static bool Holds(const Folder &folder)
+    // One name's part in Folder::names, a sum because the order in which a
+    // host lists a directory is no change.
+    static unsigned long long Sum(const char *name)
     {
-        std::unordered_set<std::string> known;
+        unsigned long long hash = 14695981039346656037ull;
+        for (; *name; ++name)
+            hash = (hash ^ (unsigned char)*name) * 1099511628211ull;
+        return hash ^ (hash >> 32);
+    }
+    // Whether the sidecar is the one the records come from; looked for where
+    // Enter reads it.
+    static bool SameIndex(const Folder &folder)
+    {
+        IndexMark mark;
+        struct stat sidecar;
+        if (!stat(LegacyData::ReadPath(folder.host + "/.neo98-index").c_str(), &sidecar) ||
+            !stat((folder.host + "/.neo98-index.new").c_str(), &sidecar))
+            mark = Mark(sidecar);
+        return mark == folder.index;
+    }
+    // Whether the sidecar and the names in the host folder are those the
+    // records were read from.
+    static bool AsRead(const Folder &folder)
+    {
+        if (!SameIndex(folder))
+            return false;
+        DIR *directory = opendir(folder.host.c_str());
+        if (!directory)
+            return false;
+        unsigned long long names = 0;
+        while (auto *entry = readdir(directory))
+            if (entry->d_name[0] != '.' || Listed(entry->d_name))
+                names += Sum(entry->d_name);
+        closedir(directory);
+        return names == folder.names;
+    }
+    static bool Listed(const std::string &name)
+    {
+        return name != "." && name != ".." && !LegacyData::IsMetadata(name);
+    }
+    // Whether the host folder holds exactly the entries the records know, by
+    // name: every file a live record, every live record a file, spelled on
+    // the disk as they have it. Keeps the names it found.
+    static bool Holds(Folder &folder)
+    {
+        if (!SameIndex(folder))
+            return false;
+        unsigned long long names = 0;
+        std::unordered_map<std::string, std::string> known;
         for (const auto &record : folder.records)
             if (!record.tombstone && !record.pin)
-                known.insert(Upper(record.name));
-        // Names that differ in case only are one entry, as Enter takes them.
+                known.emplace(Upper(record.name), OnDisk(folder, record.name));
+        // Names that differ in case only are one entry, as Enter takes them;
+        // the file of the entry itself has to be among them.
         std::unordered_set<std::string> present;
         DIR *directory = opendir(folder.host.c_str());
         if (!directory)
@@ -1304,18 +1552,24 @@ class Drive final : public Volume::Backend
         while (auto *entry = readdir(directory))
         {
             const std::string name = entry->d_name;
-            if (name == "." || name == ".." || LegacyData::IsMetadata(name))
+            if (!Listed(name))
                 continue;
+            names += Sum(entry->d_name);
             const std::string upper = Upper(ToGuest(name));
-            if (!known.count(upper))
+            const auto entry_known = known.find(upper);
+            if (entry_known == known.end())
             {
                 holds = false;
                 break;
             }
-            present.insert(upper);
+            if (entry_known->second == name)
+                present.insert(upper);
         }
         closedir(directory);
-        return holds && present.size() == known.size();
+        if (!holds || present.size() != known.size())
+            return false;
+        folder.names = names;
+        return true;
     }
     // Gives one record its 8.3 alias. A preferred alias is kept when the
     // directory still has it free, so a file promoted out of the read-only
@@ -1706,7 +1960,10 @@ class Layered final : public Volume::Backend
         Spot from, to;
         if (!Resolve(source, from) || from.root || from.index < 0 || !Resolve(destination, to) || to.root)
             return 2;
-        if (to.index >= 0)
+        // A new spelling of its own name, as in Drive::Rename: the entry stays where it is, under the layer's name.
+        const bool respelled = to.index >= 0 && to.parent == from.parent && to.index == from.index &&
+                               Upper(Drive::Leaf(destination)) == Upper(views[from.parent].items[size_t(from.index)].name);
+        if (to.index >= 0 && !respelled)
             return 183;
         const Item item = views[from.parent].items[size_t(from.index)];
         const bool directory = (item.attributes & 16) != 0;
@@ -1717,8 +1974,10 @@ class Layered final : public Volume::Backend
         // The entry has to lie in the layer before it can move there.
         if (const U error = !item.lower ? 0u : directory ? RaiseTree(from.relative) : item.upper ? 0u : Raise(from.relative))
             return error;
-        const U error = upper.Rename(Absolute(from.relative).c_str(), Absolute(to.relative).c_str());
-        if (!error && item.lower)
+        // Resolve names an entry that exists as it is spelled now; the new spelling is the caller's.
+        const std::string target = respelled ? Join(to.parent_relative, Drive::Leaf(destination)) : to.relative;
+        const U error = upper.Rename(Absolute(from.relative).c_str(), Absolute(target).c_str());
+        if (!error && item.lower && !respelled)
             upper.Remove(Absolute(from.relative).c_str(), directory, true);
         Touched(from.parent_relative, directory);
         Touched(to.parent_relative, directory);
@@ -1764,6 +2023,7 @@ class Layered final : public Volume::Backend
         }
         total = (unsigned long long)info.f_blocks * info.f_frsize;
         available = (unsigned long long)info.f_bavail * info.f_frsize;
+        Sized(total, available);
     }
     const char *Label() override
     {
@@ -1912,12 +2172,17 @@ class Layered final : public Volume::Backend
         bool below = false;
         struct timespec changed = {};
         ino_t inode = 0;
+        // Drive::Folder::settled and edition of what it was made from.
+        bool settled = false;
+        U edition = 0;
         // The folder of the directory in the layer, likewise: whether it was
         // there, its inode and when its entries last changed. A program of
         // the host may put files into the layer's folder as well.
         bool above = false;
         struct timespec above_changed = {};
         ino_t above_inode = 0;
+        bool above_settled = false;
+        U above_edition = 0;
     };
     // Where a guest path lands: the key of the view of its directory, its
     // entry there (or -1), and its path below the root in long names.
@@ -2063,6 +2328,8 @@ class Layered final : public Volume::Backend
             view.below = true;
             view.changed = below->changed;
             view.inode = below->inode;
+            view.settled = below->settled;
+            view.edition = below->edition;
         }
         std::unordered_map<std::string, const Drive::Record *> mine, theirs;
         if (above)
@@ -2160,12 +2427,28 @@ class Layered final : public Volume::Backend
             for (const size_t i : pins)
                 upper.Pin(relative, view.items[i].name, view.items[i].alias);
         // After the pins, which write the layer's sidecar themselves.
+        const struct timespec now = Drive::Now();
         struct stat info;
         if (!stat(AbovePath(relative).c_str(), &info) && S_ISDIR(info.st_mode))
         {
             view.above = true;
             view.above_changed = Drive::Changed(info);
             view.above_inode = info.st_ino;
+            view.above_settled = Drive::Settled(view.above_changed, now);
+            const auto read = upper.folders.find(key);
+            if (read != upper.folders.end())
+            {
+                // The time of what the layer read, not of what is there now:
+                // a file put in since then has to be noticed. A file copied
+                // up (Raise) changes the folder but none of its entries.
+                Drive::Folder &folder = read->second;
+                if (folder.inode != view.above_inode || !Drive::SameTime(folder.changed, view.above_changed))
+                    Drive::Adopt(folder);
+                view.above_changed = folder.changed;
+                view.above_inode = folder.inode;
+                view.above_settled = folder.settled;
+                view.above_edition = folder.edition;
+            }
         }
         return &views.emplace(key, std::move(view)).first->second;
     }
@@ -2262,15 +2545,15 @@ class Layered final : public Volume::Backend
         const auto known = views.find(key);
         if (known == views.end())
             return false;
-        const View &view = known->second;
+        View &view = known->second;
         struct stat info;
         bool below_changed = false;
         if (view.below)
         {
             const bool there = !stat(lower->HostPath(view.relative).c_str(), &info);
             const struct timespec changed = there ? Drive::Changed(info) : timespec{};
-            below_changed = !there || info.st_ino != view.inode || changed.tv_sec != view.changed.tv_sec ||
-                            changed.tv_nsec != view.changed.tv_nsec;
+            below_changed = !there || info.st_ino != view.inode || !Drive::SameTime(changed, view.changed) ||
+                            (!view.settled && !lower->Unchanged(view.relative, view.edition, view.settled));
         }
         // The layer's own folder changes only through this provider, unless
         // a program of the host writes into it: then what the layer read of
@@ -2279,8 +2562,9 @@ class Layered final : public Volume::Backend
         const struct timespec changed = there ? Drive::Changed(info) : timespec{};
         const bool above_changed = there != view.above ||
                                    (there && (info.st_ino != view.above_inode ||
-                                              changed.tv_sec != view.above_changed.tv_sec ||
-                                              changed.tv_nsec != view.above_changed.tv_nsec));
+                                              !Drive::SameTime(changed, view.above_changed) ||
+                                              (!view.above_settled &&
+                                               !upper.Unchanged(view.relative, view.above_edition, view.above_settled))));
         if (!below_changed && !above_changed)
             return false;
         if (above_changed)
@@ -2442,6 +2726,18 @@ inline Layered *&Layer(char letter)
 {
     static Layered *layers[26] = {};
     return layers[(Fold((unsigned char)letter) - 'A') % 26];
+}
+
+// The drive as the DOS machines of a Windows of another code page have to see
+// it: through the provider, which knows the letters of the names. DOSBox
+// reads a folder of this computer itself, and takes the bytes of a name as
+// they are; so far every machine of page 1252 works that way. Null for one.
+inline Volume::Backend *DosNames(char letter)
+{
+    if (Win98CodePages::session.ansi->number == 1252 || Volume::Type(letter) == Volume::Cdrom)
+        return nullptr;
+    auto *drive = dynamic_cast<Drive *>(Volume::Mounted(letter));
+    return drive ? drive->Foreign() : nullptr;
 }
 
 // What a runner accepts on the command line. The host and the probe default to
@@ -2608,6 +2904,7 @@ inline bool Mount(const Options &options, const char *default_root = nullptr)
     if (!options.ram)
     {
         const char *root = options.drive_c ? options.drive_c : default_root ? default_root : DefaultDriveC();
+        UseCodePages(root, SystemTree::Mounted() && TreeDrive() ? TreeRoot() : std::string());
         // Drive C: is the Win98 folder itself: everything the tree below
         // would lend is already here, and a write must not copy a file of the
         // folder onto itself. The tree layer goes.
@@ -2681,12 +2978,15 @@ inline bool Mount(const Options &options, const char *default_root = nullptr)
             return false;
         Volume::Mount(extra.letter, &drives[next++], extra.cdrom ? Volume::Cdrom : Volume::Fixed,
                       writable);
+        // The music of a CD in a real drive (tools/host_cd_disc.h).
+        if (extra.cdrom)
+            HostCdDisc::Insert(extra.letter, path);
     }
     return true;
 }
-// Whether a DOS session can open this CD-ROM itself: a folder or an ISO
-// image. The tracks of a CUE sheet or an NRG image are only for the Windows
-// side.
+// Whether a DOS session can have this CD-ROM: a folder or an image. The core
+// opens a folder and an ISO image itself; of a CUE sheet or an NRG image the
+// host reads the tracks for it (DosTracks, HostDosVm::Drive::tracks).
 inline bool DosCdrom(const std::string &source, CdFormat format = CdFormat::Detect)
 {
     struct stat info;
@@ -2696,6 +2996,13 @@ inline bool DosCdrom(const std::string &source, CdFormat format = CdFormat::Dete
     if (format == CdFormat::Detect)
         format = S_ISDIR(info.st_mode) ? CdFormat::Folder : DiscFormat(source);
     if (format == CdFormat::Folder) return S_ISDIR(info.st_mode);
-    return format == CdFormat::Iso && S_ISREG(info.st_mode);
+    return S_ISREG(info.st_mode);
+}
+inline bool DosTracks(CdFormat format) { return format == CdFormat::Cue || format == CdFormat::Nrg; }
+// The same for a selected path; a folder is one whatever its name ends with.
+inline bool DosTracks(const std::string &source)
+{
+    struct stat info;
+    return !stat(source.c_str(), &info) && S_ISREG(info.st_mode) && DosTracks(DiscFormat(source));
 }
 } // namespace HostVolume

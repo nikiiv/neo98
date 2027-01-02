@@ -17,6 +17,7 @@
 #include "system_tree_host.h"
 #include "host_comm.h"
 #include "host_net.h"
+#include "host_network/service.h"
 #include "printer_port_host.h"
 #include "host_refresh.h"
 #include "host_single.h"
@@ -32,6 +33,17 @@
 #include <string>
 #include <sys/resource.h>
 #include <vector>
+
+// What this host calls itself: in its title, its help and its crash reports.
+#if defined(__x86_64__)
+#define NEO98_LINUX_SHORT "Linux x64"
+#define NEO98_LINUX_NAME "Linux x64, native x86 execution"
+#define NEO98_LINUX_ENGINE "linux-x64-native"
+#else
+#define NEO98_LINUX_SHORT "Linux ARM64"
+#define NEO98_LINUX_NAME "Linux ARM64, x86 code translated by FEX and Unicorn"
+#define NEO98_LINUX_ENGINE "linux-arm64-fex"
+#endif
 
 namespace LinuxHost
 {
@@ -51,6 +63,9 @@ struct Options
     // drive (X86::Application::AddNativeModule), as on macOS.
     std::vector<std::string> native_modules;
     unsigned seconds = 0, scale = 1, desktop_width = 0, desktop_height = 0;
+    // --soundfont FILE, tools/host_soundfont.h; empty for the built-in tones.
+    std::string soundfont;
+    std::string extra_soundfont; // --soundfont-extra FILE, for User Bank 1
     // --refresh-rate N|monitor, tools/host_refresh.h.
     unsigned refresh = HostRefresh::Usual;
     bool quiet = true, offline = false, fullscreen = false, help = false, wifi = false, microphone = true;
@@ -101,7 +116,7 @@ inline bool Parse(int argc, char **argv, Options &out)
         else if (option == "--no-pause-unfocused") out.pause_unfocused = false;
         else if (option == "--wheel-focus") out.wheel_focus = true;
         else if (option == "--wheel-pointer") out.wheel_focus = false;
-        else if (option == "--ram-drive" || option == "--no-registry-file" || option == "--setup-linux" || option == "--host-clock") {}
+        else if (option == "--ram-drive" || option == "--no-registry-file" || option == "--setup-linux" || option == "--setup-qemu" || option == "--host-clock") {}
         else if (option == "--exe" || option == "--open-host" || option == "--activate-program" || option == "--quit-program" || option == "--command" || option == "--font" || option == "--time-limit" || option == "--game-machine" || option == "--load-state" ||
                  option == "--scale" || option == "--screenshot" || option == "--crash-report-dir" || option == "--printer-output" ||
                  option == "--state-save" || option == "--state-load" || option == "--native-module" || option == "--directory")
@@ -130,6 +145,10 @@ inline bool Parse(int argc, char **argv, Options &out)
                 else out.seconds = number;
             }
         }
+        else if (option == "--soundfont")
+        { const char *value = next(); if (!value) return false; out.soundfont = value; }
+        else if (option == "--soundfont-extra")
+        { const char *value = next(); if (!value) return false; out.extra_soundfont = value; }
         else if (option == "--refresh-rate")
         {
             const char *value = next();
@@ -159,12 +178,13 @@ inline bool Parse(int argc, char **argv, Options &out)
 }
 inline void Help(bool window)
 {
-    printf("Neo98 on Linux x64, native x86 execution\n"
+    printf("Neo98 on " NEO98_LINUX_NAME "\n"
            "Usage: %s --exe 'C:\\WINDOWS\\NOTEPAD.EXE' [options]\n"
            "  --drive-c FOLDER       Drive C:; defaults to NEO98_WIN98_ROOT or build/win98-c\n"
            "  --game-machine FOLDER  Start a game machine\n"
            "  --load-state ID        Load a game-machine state (graphical host)\n"
            "  --setup-linux          Open Linux setup (graphical host)\n"
+           "  --setup-qemu           Open Linux setup and install from an ISO in a QEMU machine\n"
            "  --drive D=FOLDER       Additional drives\n"
            "  --cdrom IMAGE         Mount an ISO, CUE, NRG or folder as CD-ROM\n"
            "  --command LINE        Guest command line\n"
@@ -174,6 +194,8 @@ inline void Help(bool window)
            "  --offline             Disconnect guest networking\n"
            "  --wifi                Expose host Wi-Fi in Windows\n"
            "  --no-microphone       Disable the Windows microphone\n"
+           "  --soundfont FILE      SoundFont (SF2) that MIDI music plays with\n"
+           "  --soundfont-extra FILE  SoundFont with extra sounds for a song (User Bank 1)\n"
            "  --net-listen ADDRESS   127.0.0.1, any or an IPv4 address for game servers\n"
            "  --desktop WIDTHxHEIGHT  Guest desktop size\n"
            "  --refresh-rate N      Refresh rate of Windows, 60 (the default) to 240, or monitor\n"
@@ -212,6 +234,7 @@ class Session
   public:
     Options options;
     HostNet::PosixSockets network;
+    HostNetwork::Service shares;
     HostComm::Ports serial;
     std::unique_ptr<PrinterPortHost::Directory> printer;
     std::unique_ptr<X86::Application> app;
@@ -227,11 +250,11 @@ class Session
         if (auto *layer = HostVolume::Layer('C'); layer && Volume::Mounted('C') == layer)
             dos.push_back({'C', layer->BelowRoot().c_str(), false, layer->Root().c_str(), layer->Foreign()});
         else if (SystemTree::Mounted()) dos.push_back({'C', SystemTreeHost::MountedRoot(), true, mounted.ram ? nullptr : root});
-        else dos.push_back({'C', root, false});
+        else dos.push_back({'C', root, false, nullptr, HostVolume::DosNames('C')});
         auto add = [&](char letter, const char *path, bool readonly) {
             if (auto *layer = HostVolume::Layer(letter); layer && Volume::Mounted(letter) == layer)
                 dos.push_back({letter, layer->BelowRoot().c_str(), false, layer->Root().c_str(), layer->Foreign()});
-            else dos.push_back({letter, path, readonly});
+            else dos.push_back({letter, path, readonly, nullptr, HostVolume::DosNames(letter)});
         };
         if (roots)
         {
@@ -244,7 +267,7 @@ class Session
                 add(mounted.extra[i].letter, mounted.extra[i].directory, mounted.extra[i].readonly);
         for (const auto &disc : discs)
             if (Volume::Mounted(disc.first) && Volume::Type(disc.first) == Volume::Cdrom && HostVolume::DosCdrom(disc.second))
-                dos.push_back({disc.first, disc.second.c_str(), false, nullptr, nullptr, true});
+                dos.push_back({disc.first, disc.second.c_str(), false, nullptr, nullptr, true, HostVolume::DosTracks(disc.second)});
         HostDosVm::Install(Log, dos.data(), unsigned(dos.size()));
     }
 #endif
@@ -271,7 +294,13 @@ class Session
     void Stop()
     {
         CdAudio::ResetAll();
-        if (app) { X86::Application::TerminateChildren(0); app.reset(); }
+        if (app)
+        {
+            X86::Application::TerminateChildren(0); app.reset();
+            // What the drives still hold back goes to the disk while they are
+            // there: the host leaves without their destructors (main).
+            Files::System().Flush();
+        }
 #ifdef NEO98_WITH_DOSBOX
         HostDosVm::Uninstall();
 #endif
@@ -351,6 +380,7 @@ class Session
         FILE *status_stream = allow_forward ? stdout : stderr;
         if (HostRegistry::FinishImportedSetup(Registry::System(), drives.ram ? nullptr : drives.drive_c ? drives.drive_c : root))
             fprintf(status_stream, "NEO98 HOST imported Windows setup completed\n");
+        HostRegistry::NoteCodePages(Registry::System(), drives.ram ? nullptr : drives.drive_c ? drives.drive_c : root);
         Win98Wininit::Run(Files::System(), Log);
         if (HostRegistry::SyncDirectXVersion())
             fprintf(status_stream, "NEO98 HOST DirectX version repaired from installed 9.0c runtime files\n");
@@ -372,6 +402,7 @@ class Session
         // The safe mode starts without the drivers of the network.
         NetHost::Install(options.safe_mode ? nullptr : &network);
         if (options.safe_mode) User::SetSafeMode();
+        else shares.Install([this] { return network.Online(); });
         serial.Install();
         printer = std::make_unique<PrinterPortHost::Directory>(options.printer); PrinterPort::Install(printer.get());
         // With its milliseconds: a clock set in Windows is kept as its
@@ -393,7 +424,8 @@ class Session
         // host calls it right after making the application).
         // The map follows the keyboard of the host (tools/host_keymap_machine.h).
         // The standard output of the command-line host is the program's alone.
-        app->ConfigureKeyboardLayout(HostKeymap::Machine(status_stream).map);
+        HostKeymap::Machine(status_stream);
+        app->ConfigureKeyboardLayout(HostKeymap::Installed().c_str());
         for (const auto &name : options.native_modules)
             if (!app->AddNativeModule(name.c_str())) { fprintf(stderr, "Cannot override %s\n", name.c_str()); return false; }
         if (before_start) { const int result = before_start(*app, fields); if (result) return result > 0; }
@@ -472,7 +504,7 @@ class Session
     void Report(const char *reason, X86::Application &process)
     {
         auto report = std::make_unique<CrashReport::Report>();
-        CrashFiles::Describe(*report, reason, "linux-x64-native", argc, argv);
+        CrashFiles::Describe(*report, reason, NEO98_LINUX_ENGINE, argc, argv);
         process.CollectCrashReport(*report); int width, height; User::PixelsSize(width, height); char path[1024];
         CrashFiles::Write(*report, options.reports.c_str(), User::Pixels(), width, height, path, sizeof path);
     }

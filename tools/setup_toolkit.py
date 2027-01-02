@@ -11,13 +11,14 @@ into drive C: (tools/setup_win98.py):
     bin/qemu-system-i386   QEMU, only the i386 target, no optional features
     bin/mtools + mformat, mcopy, mdel, mmd, mdir (links to mtools)
     bin/cabextract
+    bin/nasm               for the setup without QEMU (tools/direct_setup.py)
     share/qemu/            the BIOS images Setup boots with
     python/                a relocatable CPython for the assistant
     lib/ (Linux) or Frameworks/ (macOS)  every library the tools need
                            beyond the system, found through relative paths
     licenses/, manifest.json
 
-QEMU, mtools and cabextract are built from the sources pinned in
+QEMU, mtools, cabextract and nasm are built from the sources pinned in
 tools/setup_toolkit.json; make_release_assets.py attaches those archives to a
 release. Build dependencies: a C compiler, make, ninja, pkg-config, glib and
 pixman headers.
@@ -30,6 +31,7 @@ import http.client
 import json
 import os
 from pathlib import Path
+import platform
 import shutil
 import subprocess
 import sys
@@ -44,7 +46,10 @@ WORK = ROOT / 'build/toolkit-work'
 OUT = ROOT / 'build/setup-toolkit'
 # Where the same archives are when their own server does not answer; the pinned
 # SHA-256 decides whether what a mirror sends is the right file.
-MIRRORS = {'https://ftp.gnu.org/gnu/': ('https://mirrors.kernel.org/gnu/', 'https://ftpmirror.gnu.org/gnu/')}
+MIRRORS = {'https://ftp.gnu.org/gnu/': ('https://mirrors.kernel.org/gnu/', 'https://ftpmirror.gnu.org/gnu/'),
+           'https://deb.debian.org/debian/pool/main/': (  # tools/included_soundfont.py
+               'https://archive.ubuntu.com/ubuntu/pool/universe/',
+               'https://snapshot.debian.org/archive/debian/20240101T000000Z/pool/main/')}
 MTOOLS_COMMANDS = ('mformat', 'mcopy', 'mdel', 'mmd', 'mdir')
 # What Setup boots: SeaBIOS, Cirrus and standard VGA BIOS images, and the
 # option ROMs QEMU's pc machine loads by default.
@@ -142,7 +147,9 @@ def build_autotools(name, binary, configure=()):
 
 
 def python_pin():
-    return 'python-macos-arm64' if MACOS else 'python-linux-x64'
+    if MACOS:
+        return 'python-macos-x64' if platform.machine() == 'x86_64' else 'python-macos-arm64'
+    return 'python-linux-x64'
 
 
 def build_qemu():
@@ -253,6 +260,9 @@ def build(out=OUT):
     cabextract = build_autotools('cabextract', 'cabextract')
     shutil.copy2(cabextract, staging / 'bin/cabextract')
     shutil.copy2(cabextract.parent / 'COPYING', staging / 'licenses/cabextract-COPYING')
+    nasm = build_autotools('nasm', 'nasm')
+    shutil.copy2(nasm, staging / 'bin/nasm')
+    shutil.copy2(nasm.parent / 'LICENSE', staging / 'licenses/nasm-LICENSE')
     for program in (staging / 'bin').iterdir():
         if not program.is_symlink():
             program.chmod(0o755)
@@ -270,7 +280,7 @@ def build(out=OUT):
         stream.extractall(staging, filter='tar')
     trim_python(staging / 'python')
     manifest = {name: {k: v for k, v in pin.items() if k in ('version', 'url', 'sha256', 'license')}
-                for name, pin in PINS.items() if name in ('qemu', 'mtools', 'cabextract', python_pin())}
+                for name, pin in PINS.items() if name in ('qemu', 'mtools', 'cabextract', 'nasm', python_pin())}
     (staging / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
     check(staging)
     shutil.rmtree(out, ignore_errors=True)
@@ -316,7 +326,7 @@ def check(toolkit):
     env = clean_env(toolkit)
     commands = [[toolkit / 'bin/qemu-system-i386', '-L', toolkit / 'share/qemu', '--version'],
                 [toolkit / 'bin/mcopy', '--version'], [toolkit / 'bin/cabextract', '--version'],
-                [toolkit / 'python/bin/python3', '-c',
+                [toolkit / 'bin/nasm', '--version'], [toolkit / 'python/bin/python3', '-c',
                   'import ssl, zlib, json, hashlib, zipfile, tarfile, socket, concurrent.futures, '
                   'ctypes, fcntl, plistlib, urllib.request; print("python ok")']]
     for command in commands:

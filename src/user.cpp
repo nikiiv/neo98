@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "win98_draw_text_gdi.h"
 #include "user.h"
+#include "user_modal_paint.h"
 #include "win98_mouse_acceleration.h"
 #include <new>
 #include "gdi_truetype.h"
@@ -8,6 +9,7 @@
 #include "win98_menu_tracking.h"
 #include "win98_menu_bar_info.h"
 #include "win98_menu_ownerdraw.h"
+#include <cmath>
 #include <stdio.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -46,8 +48,6 @@
 
 namespace User {
 bool PopupRouteInput(const InputPacket&);void PaintPopupMenus();void ResetPopupMenus();void PopupWindowDestroyed(HWND);
-unsigned ServeControlPaints();
-unsigned ServeDragIcons();
 bool PendingPopupPaint();unsigned ServePopupPaints();
 void FreeWindowHotKeys(HWND);void ResetHotKeys();
 namespace {
@@ -323,6 +323,7 @@ HWND ProcessCaptureOf(unsigned pid)
 HWND foreground = 0;
 struct ProcessContext {
     unsigned pid=0,owner=0,version=0x400;void*context=nullptr;unsigned flags=0;
+    unsigned open_delivery=0; // BeginDelivery
     ProcessContext *next=nullptr;
 };
 ProcessContext *processes=nullptr;
@@ -402,7 +403,16 @@ void *caret_bracket_context=nullptr;CaretBracket caret_bracket=nullptr;
 bool HideCaretFor(HWND h){return caret_bracket&&caret_bracket(CallbackContext(caret_bracket_context,h),h,true);}
 void ShowCaretFor(HWND h){if(caret_bracket)caret_bracket(CallbackContext(caret_bracket_context,h),h,false);}
 bool rendering = false;
-bool serving_controls = false;
+// The threads inside ServeControlPaints that have no dialog of their own open
+// in there, one at most but for the moment such a dialog closes, and the one
+// that came last.
+unsigned control_passes = 0, control_pass_process = 0, control_pass_thread = 0;
+void EnterControlPass(unsigned process, unsigned thread)
+{
+    ++control_passes;
+    control_pass_process = process;
+    control_pass_thread = thread;
+}
 bool serving_drag_icons = false;
 // Display invalidation and content generation. Content changes increment the
 // generation; a window with an older generation needs painting, like
@@ -1574,6 +1584,11 @@ void PaintControlContent(HWND h, Window &w, Gdi::HDC dc)
             owner_draw(CallbackContext(control_context,w.parent),w.parent,h,dc,bounds,(w.pressed?1:0)|(!IsEnabled(h)?4:0)|(focus==h?16:0));
             if(stale()){Gdi::RestoreDC(dc,-1);return;}
 
+        } else if(w.label && (w.style&0x1f)==0xd && owner_draw) {
+            // SS_OWNERDRAW: the parent draws, over nothing of USER's.
+            Gdi::RECT bounds={0,0,client.right,client.bottom};
+            owner_draw(CallbackContext(control_context,w.parent),w.parent,h,dc,bounds,w.enabled?0:4);
+            if(stale()){Gdi::RestoreDC(dc,-1);return;}
         } else {
             // A STATIC greys its text for its own WS_DISABLED only (USER
             // Windows 98 tests the window's style before DrawState with
@@ -1640,7 +1655,11 @@ void PaintControlContent(HWND h, Window &w, Gdi::HDC dc)
                         int ix=0,iy=0;
                         if(w.style&0x200){
                             ix=(client.right-cx)/2;iy=(client.bottom-cy)/2;
-                            if(cx<client.right||cy<client.bottom)Fill(dc,bounds,Gdi::GetPixel(memory,0,0));
+                            if(cx<client.right||cy<client.bottom){
+                                // Fill takes 0xrrggbb, GetPixel answers a COLORREF.
+                                const unsigned c=Gdi::GetPixel(memory,0,0);
+                                Fill(dc,bounds,(c&255)<<16|(c&0xff00)|(c>>16&255));
+                            }
                         }
                         const int image_save=Gdi::SaveDC(dc);
                         Gdi::IntersectClipRect(dc,p.x,p.y,p.x+client.right,p.y+client.bottom);
@@ -2004,6 +2023,32 @@ bool AncestorPaintPending(HWND h)
             !(parent->style & 0x02000000u) && Shows(*parent))
             return true;
         w = parent;
+    }
+    return false;
+}
+// USER paints siblings front to back, and one without WS_CLIPSIBLINGS paints
+// over those in front of it. A STATIC in front that still owes its WM_PAINT
+// comes first, or its background ends up over this control: the page Settings
+// of the German DESK.CPL has a label of the height of the whole lower half in
+// front of its list of colours, its check box and its button.
+static bool LabelInFrontPending(HWND h)
+{
+    const auto *w = Find(h);
+    if (!w || !w->parent || (w->style & 0x04000000u)) return false;
+    const auto *container = Find(w->parent);
+    if (!container) return false;
+    const auto r = WindowScreenRect(*w);
+    unsigned guard = 0;
+    for (HWND s = container->first; s && s != h && guard < MaxWindows; ++guard)
+    {
+        const auto *o = Find(s);
+        if (!o) break;
+        if (o->label && o->update.count && o->redraw && Shows(*o) && o->thread == w->thread && o->process == w->process)
+        {
+            const auto q = WindowScreenRect(*o);
+            if (q.left < r.right && r.left < q.right && q.top < r.bottom && r.top < q.bottom) return true;
+        }
+        s = o->next;
     }
     return false;
 }
@@ -4093,6 +4138,17 @@ bool MoveWindow(HWND h, int x, int y, int width, int height, bool defer_geometry
                                    y - (top ? work ? settings.work[1] : settings.monitor[1] : 0)};
         }
     }
+    // An update region ends at the edges of its window: what a window that
+    // keeps its pixels loses when it gets smaller is not invalid any more. The
+    // program can validate its window only as large as it is, so the rest would
+    // have brought WM_PAINT forever (RollerCoaster Tycoon: a window of the
+    // screen's 800x600 that DirectDraw makes 640x480 with the display mode).
+    if(resized&&keeps&&(w->update.count||w->frame_update.count)){
+        const Gdi::RECT outer{-ClientLeft(*w),-ClientTop(*w),w->width-ClientLeft(*w),w->height-ClientTop(*w)};
+        w->update.Intersect(outer);w->frame_update.Intersect(outer);
+        w->frame_update_pending=w->frame_update.count!=0;
+        if(!w->update.count)w->erase_pending=false;
+    }
     if(resized&&!keeps){
         w->update.Clear();
         // SetWindowPos invalidates exposed geometry with RDW_ALLCHILDREN
@@ -6136,6 +6192,11 @@ void SetControlRedraw(HWND h, bool on)
     w->redraw = on;
     if (on) InvalidateRect(h, nullptr, true);
 }
+bool ControlRedrawEnabled(HWND h)
+{
+    const auto *w = Find(h);
+    return w && w->redraw && RedrawChain(h);
+}
 unsigned DefaultMessage(HWND h, unsigned msg, unsigned wp, unsigned lp)
 {
     // DefWindowProc WM_NCHITTEST: the complete frame result set, including the
@@ -6797,6 +6858,35 @@ bool MouseMovePending()
            (queue[i].message==0x200||queue[i].message==0xa0))return true;
     return false;
 }
+static unsigned &OpenDelivery(unsigned pid)
+{
+    static unsigned standalone = 0; // native USER without processes
+    auto *p = Process(pid);
+    return p ? p->open_delivery : standalone;
+}
+unsigned BeginDelivery(unsigned pid)
+{
+    static unsigned last = 0;
+    if (!++last) ++last;
+    return OpenDelivery(pid) = last;
+}
+bool DeliveryOpen(unsigned pid, unsigned delivery) { return delivery && OpenDelivery(pid) == delivery; }
+void EndDelivery(unsigned pid, unsigned delivery)
+{
+    if (DeliveryOpen(pid, delivery)) OpenDelivery(pid) = 0;
+}
+// Whether this message is the one the packet is delivered for. A move and
+// WM_MOUSELEAVE may come before it. A packet that changes several buttons queues
+// the right one, the middle one and the left one, in this order (RouteMouse),
+// and asks the window again before each: the last one counts.
+static bool CompletesDelivery(const InputPacket &p, unsigned m)
+{
+    if (p.kind != 2) return true;
+    const unsigned client = m >= 0xa1 && m <= 0xa9 ? m + 0x160 : m;
+    if (client < 0x201 || client > 0x209) return false;
+    const unsigned button = client < 0x204 ? 1 : client < 0x207 ? 2 : 4;
+    return button == (p.changed & 1 ? 1u : p.changed & 4 ? 4u : 2u);
+}
 static bool PostInput(const InputPacket &p, HWND h, unsigned m, unsigned wp, unsigned lp)
 {
     unsigned index=queued;
@@ -6812,6 +6902,10 @@ static bool PostInput(const InputPacket &p, HWND h, unsigned m, unsigned wp, uns
         }
     if(index==queued){if(!PostMessage(h,m,wp,lp))return false;}
     else {queue[index].wparam=wp;queue[index].lparam=lp;}
+    if(p.delivery&&CompletesDelivery(p,m)){
+        if(!processes)EndDelivery(0,p.delivery);
+        for(auto*owner=processes;owner;owner=owner->next)EndDelivery(owner->pid,p.delivery);
+    }
     queue[index].time=p.milliseconds;
     queue[index].x = p.x;
     queue[index].y = p.y;
@@ -6946,8 +7040,12 @@ static void RouteMouse(const InputPacket &packet, void *context, InputFocus call
             const auto p = Origin(*w);
             const int cx = x - p.x - ClientLeft(*w), cy = y - p.y - ClientTop(*w);
             const unsigned lp = (unsigned short)cx | (unsigned((unsigned short)cy) << 16);
-            PostInput(packet, held, press, wp, lp);
-            PostInput(packet, held, press + 1, wp, lp);
+            // These come before the packet's own press, which is still on its way
+            // to its window: they do not complete its delivery.
+            InputPacket extra = packet;
+            extra.delivery = 0;
+            PostInput(extra, held, press, wp, lp);
+            PostInput(extra, held, press + 1, wp, lp);
         }
     // The routed window and its hit code; the capture takes every event of
     // its queue as a client message (CaptureFor).
@@ -7634,6 +7732,7 @@ static void RouteWheel(const InputPacket &p)
 }
 // The window the last gesture went to, for the host's log of it.
 HWND WheelTarget() { return Find(wheel_route.target) ? wheel_route.target : 0; }
+static void LayoutKeys(const InputPacket &);
 void RouteInput(const InputPacket &p, void *context, InputFocus callback, InputActivate activate)
 {
     if (p.kind == 3)
@@ -7650,6 +7749,7 @@ void RouteInput(const InputPacket &p, void *context, InputFocus callback, InputA
     }
     else if (p.kind == 1 && (p.message == 0x100 || p.message == 0x104))
         NoteInputPress(focus, p.milliseconds);
+    LayoutKeys(p);
     if(BarRouteInput(p))return;
     if(PopupRouteInput(p))return;
     if(FrameTrackRouteInput(p))return;
@@ -7677,11 +7777,70 @@ void KeyboardModifiers(unsigned mask)
         if (input.Down(vk[i]) != bool(mask & (1u << i)))
             KeyboardRaw(vk[i], 0, mask & (1u << i), scans[i], i == 3 || i == 4 || i == 6 || i == 7);
 }
-// The language of the layout KEYBOARD.DRV has loaded. The runtime installs
-// one layout for all processes (X86::Application::ConfigureKeyboardLayout).
+// The first layout KEYBOARD.DRV has loaded, its handle or its language
+// alone; the runtime installs the same ones for all processes
+// (X86::Application::ConfigureKeyboardLayout, ShareKeyboardLayouts). With
+// several a thread can have changed to another.
 static unsigned keyboard_language = 0x0409;
-void SetKeyboardLanguage(unsigned language) { keyboard_language = language & 65535; }
-unsigned KeyboardLanguage() { return keyboard_language; }
+static bool keyboard_changed = false;
+static KeyboardLayouts keyboard_layouts = nullptr;
+void SetKeyboardLanguage(unsigned layout, bool changed)
+{
+    keyboard_language = layout;
+    keyboard_changed = keyboard_changed || changed;
+}
+void SetKeyboardLayouts(KeyboardLayouts provider) { keyboard_layouts = provider; }
+static unsigned AskKeyboard(unsigned thread, KeyboardQuestion question, unsigned language = 0)
+{
+    return keyboard_layouts && thread ? keyboard_layouts(thread, question, language) : 0;
+}
+static unsigned ThreadLayout(unsigned thread)
+{
+    const unsigned layout = AskKeyboard(thread, KeyboardQuestion::Layout);
+    return layout ? layout : keyboard_language;
+}
+unsigned KeyboardLanguage() { return ThreadLayout(WindowThread(focus ? focus : foreground)); }
+bool OwnKeyboardLayout()
+{
+    return keyboard_changed || AskKeyboard(WindowThread(focus ? focus : foreground), KeyboardQuestion::Layout);
+}
+// WM_INPUTLANGCHANGEREQUEST, 1 for a layout of the machine's own characters;
+// DefWindowProc activates it.
+static void ChangeLayout(unsigned layout)
+{
+    if (const HWND h = focus ? focus : foreground; layout && h) PostMessage(h, 0x50, 1, layout);
+}
+void RequestKeyboardLanguage(unsigned language)
+{
+    ChangeLayout(AskKeyboard(WindowThread(focus ? focus : foreground), KeyboardQuestion::OfLanguage, language));
+}
+// The keys that change the layout: two modifiers that go down and one of
+// which comes up again with no other key between them. Bit 0 is SHIFT, 1 CTRL,
+// 2 the left ALT; bit 3 is anything else.
+static unsigned layout_keys = 0;
+static void LayoutKeys(const InputPacket &p)
+{
+    if (!keyboard_layouts) return;
+    if (p.kind != 1)
+    {
+        if (p.kind == 2 && (p.changed & p.buttons)) layout_keys |= 8;
+        return;
+    }
+    const unsigned key = p.key == 0x10 ? 1 : p.key == 0x11 ? 2 : p.key == 0x12 && !(p.parameter & 0x1000000) ? 4 : 8;
+    if (!(p.message & 1))
+    {
+        bool held = false;
+        for (unsigned vk = 0x10; vk <= 0x12; ++vk) held = held || (vk != p.key && (p.state[vk] & 0x80));
+        layout_keys = (held || (p.parameter & 0x40000000) ? layout_keys : 0) | key;
+        return;
+    }
+    const unsigned pressed = layout_keys;
+    layout_keys &= ~key;
+    if ((pressed & 8) || !(pressed & key) || PopupSession()) return;
+    const unsigned thread = WindowThread(focus ? focus : foreground);
+    const unsigned wanted = AskKeyboard(thread, KeyboardQuestion::Toggle);
+    if (pressed == (wanted == 1 ? 5u : wanted == 2 ? 3u : 0u)) ChangeLayout(AskKeyboard(thread, KeyboardQuestion::Next));
+}
 // USER: the key of the message through KEYBOARD.DRV's ToAscii
 // (ordinal 4, or ToAsciiEx with the thread's layout when several are loaded):
 // wParam as the virtual key, the high word of lParam as the scan code with
@@ -7692,7 +7851,7 @@ unsigned KeyboardLanguage() { return keyboard_language; }
 int TranslateKey(unsigned vk, unsigned lparam, unsigned char out[2], const unsigned char *state)
 {
     out[0] = out[1] = 0;
-    const auto *layout = Win98KeyboardTranslate::FindLayout(keyboard_language);
+    const auto *layout = Win98KeyboardTranslate::FindLayout(ThreadLayout(active_thread));
     if (!layout) return 0;
     const unsigned scan = lparam >> 16;
     const unsigned flags = ((scan & 0x100) >> 7) | (PopupSession() ? 1u : 0u);
@@ -7863,14 +8022,22 @@ void PaintControlSurface(HWND h)
     // Windows 98 draws controls over the existing parent client. Unpainted
     // pixels retain the parent image; group boxes leave their interiors
     // untouched.
+    // Consume the listbox update before WM_DRAWITEM. An owner that moves
+    // the caret during painting can invalidate rows we already painted.
+    const bool listbox = w->common == 4;
+    auto consume_update = [](Window &window)
+    {
+        window.needs_paint = false;
+        window.update.Clear();
+        window.erase_pending = false;
+    };
+    if (listbox) consume_update(*w);
     PaintControlContent(h, *w, dc);
     if (auto *again = Find(h))
     {
         again->drawn = true;
         again->painted_generation = generation;
-        again->needs_paint = false;
-        again->update.Clear();
-        again->erase_pending = false;
+        if (!listbox) consume_update(*again);
         // Mark this overlapping control's state as painted. PaintWindow must
         // not repaint it on the next unrelated frame, which would cover the
         // sibling that painted afterwards.
@@ -7914,17 +8081,11 @@ bool PendingControlPaint()
         // Count a failed attempt as serviced so this surface cannot keep the
         // thread runnable indefinitely.
         if (w.painted_generation == dirty.generation) continue;
-        if (!IsVisible(Handle(i)) || AncestorPaintPending(Handle(i)) || Locked(Handle(i)) || !RedrawChain(Handle(i))) continue;
+        if (!IsVisible(Handle(i)) || AncestorPaintPending(Handle(i)) || LabelInFrontPending(Handle(i)) || Locked(Handle(i)) || !RedrawChain(Handle(i))) continue;
         return true;
     }
     return false;
 }
-// A paint that is still open does not stop this. Win98 keeps the update
-// region per window and hands out QS_PAINT for every window of a thread that
-// waits for messages; a program may run a modal loop inside WM_PAINT, and
-// Dev-C++ shows its "Tip of the day" that way from the paint of its main form.
-// The port counted open paints for the whole system here, so no control of
-// any thread was painted until that paint ended.
 // USER (ECGetBrush). A read-only or disabled EDIT of a 4.0 program
 // asks with WM_CTLCOLORSTATIC, any other with WM_CTLCOLOREDIT; DefWindowProc
 // answers COLOR_3DFACE and COLOR_WINDOW. A disabled one then writes in
@@ -7973,14 +8134,32 @@ void AskEditColors(HWND h)
     w->edit_color_pending = false;
     if (changed) dirty = true;
 }
+// Only the pass of the thread the dialog belongs to: another program may open
+// one while this one paints, and close it when the pass is long over.
+ModalPaintScope::ModalPaintScope()
+    : process(CurrentProcess()), thread(CurrentThread()),
+      was_serving(control_passes && control_pass_process == process && control_pass_thread == thread)
+{
+    if (!was_serving) return;
+    --control_passes;
+    control_pass_process = control_pass_thread = 0;
+}
+ModalPaintScope::~ModalPaintScope() { if (was_serving) EnterControlPass(process, thread); }
+
+// A paint that is still open does not stop this. Win98 keeps the update
+// region per window and hands out QS_PAINT for every window of a thread that
+// waits for messages; a program may run a modal loop inside WM_PAINT, and
+// Dev-C++ shows its "Tip of the day" that way from the paint of its main form.
+// The port counted open paints for the whole system here, so no control of
+// any thread was painted until that paint ended.
 unsigned ServeControlPaints()
 {
-    if (serving_controls || rendering || !screen) return 0;
+    if (control_passes || rendering || !screen) return 0;
     // Leave the request pending for the next pass while another thread holds
     // the primary surface lock.
     if (ScreenLockedElsewhere(CurrentProcess(), CurrentThread())) return 0;
     SettleGeometry();
-    serving_controls = true;
+    EnterControlPass(CurrentProcess(), CurrentThread());
     unsigned painted = 0;
     // Callbacks can create or destroy windows. Resolve every handle again
     // before painting. Every paint below is for a window of the bound task.
@@ -8017,14 +8196,14 @@ unsigned ServeControlPaints()
         if (w->painted_generation == dirty.generation) continue;
         if (!IsVisible(h) || Locked(h) || !RedrawChain(h)) continue;
         // At a message wait a control waits for the paint of a parent that
-        // would erase over it (WM_PAINT order).
-        if (AncestorPaintPending(h)) continue;
+        // would erase over it, or of a label in front (WM_PAINT order).
+        if (AncestorPaintPending(h) || LabelInFrontPending(h)) continue;
         PaintControlSurface(h);
         ++painted;
     }
     painted += ServePopupPaints();
     painted += ServeOwnerBars();
-    serving_controls = false;
+    --control_passes;
     ServeDragIcons();
     return painted;
 }
@@ -8035,7 +8214,7 @@ unsigned ServeControlPaints()
 // window record. The composition itself never calls into a guest.
 unsigned ServeDragIcons()
 {
-    if (!drag_icon || serving_controls || serving_drag_icons || rendering) return 0;
+    if (!drag_icon || control_passes || serving_drag_icons || rendering) return 0;
     serving_drag_icons = true;
     unsigned asked = 0;
     for (unsigned i = 0; i < window_top; ++i)
@@ -8076,7 +8255,7 @@ unsigned ServeDragIcons()
 #include "user_desktop.inc"
 bool Render()
 {
-    if(!screen||rendering||serving_controls)return false;
+    if(!screen||rendering||control_passes)return false;
     // Do not draw while another thread holds a DirectDraw primary surface
     // lock. Leave the request pending.
     if(ScreenLockedElsewhere(CurrentProcess(),CurrentThread()))return false;
@@ -8084,6 +8263,7 @@ bool Render()
     // USER paints in every display mode, clipped to visible regions. An
     // exclusive DirectDraw window covers the screen, leaving no visible area
     // for other windows.
+    if(PopupSlideDue())dirty=true;
     if(!dirty&&!screen_touched)return false;
     USER_PROFILE(UserRender);
     const int render_save=Gdi::SaveDC(screen);
@@ -8153,7 +8333,8 @@ void ReleaseWindowUpdateLock(unsigned process, unsigned thread)
 }
 const unsigned char *Pixels(){MaterializeScreen();return published_frame;}
 void PixelsSize(int &width, int &height){width=published_width;height=published_height;}
-bool Dirty(){return dirty||screen_touched;}
+bool Dirty(){return dirty||screen_touched||PopupSlideDue();}
+bool IsPopupMenu(HWND h) { const auto *w = Find(h); return w && MenuWindow(*w); }
 unsigned FrameSerial(){return frame_serial;}
 // The application has drawn through a DC directly into the screen surface.
 // Render presents those pixels on the next frame.

@@ -353,8 +353,35 @@ unsigned Application::Win16FontCallback(unsigned far_pointer, const unsigned cha
 // the 16-bit form of it. The producers of this port stage the 32-bit form
 // (src/x86_hooks.cpp), so the record is narrowed onto the stack of the task
 // here and copied back afterwards if the procedure changed it.
+// CallNextHookEx (USER.293) and DefHookProc (USER.235) hand lParam to the
+// next hook of the chain, the far pointer of that narrowed record: another
+// 16-bit procedure gets the same far pointer, as in USER, and one of a 32-bit
+// DLL the 32-bit record the first hook was called with. The two doublewords
+// in front of a narrowed record say where that is.
+namespace
+{
+constexpr unsigned HookRecordMark = 0x4b4f4f48; // "HOOK", with the far pointer of the record
+constexpr unsigned HookRecordHead = 8;
+struct NextHook
+{
+    unsigned given = 0, pointer = 0;
+} next_hook;
+}
+unsigned Application::Win16NextHook(unsigned hook, unsigned code, unsigned wparam, unsigned lparam)
+{
+    const unsigned at = (lparam >> 16) && (lparam & 0xffff) >= HookRecordHead ? Win16Linear(lparam >> 16, 0) : 0;
+    const unsigned head = at ? at + (lparam & 0xffff) - HookRecordHead : 0;
+    const unsigned record = head && Read32(head) == (HookRecordMark ^ lparam) ? Read32(head + 4) : lparam;
+    next_hook = {record, lparam};
+    const unsigned a[] = {hook, code, wparam, record};
+    const unsigned result = Api("CallNextHookEx", a);
+    next_hook = {};
+    return result;
+}
 unsigned Application::Win16HookCallback(unsigned procedure, unsigned code, unsigned wparam, unsigned lparam)
 {
+    const unsigned passed = next_hook.pointer && next_hook.given == lparam ? next_hook.pointer : 0;
+    next_hook = {};
     Win16TaskStack task_stack(*this);
     const unsigned far_pointer = Win16MarkPointer(procedure);
     if (!far_pointer || !win16.state || state == Failed || state == Exited)
@@ -374,7 +401,7 @@ unsigned Application::Win16HookCallback(unsigned procedure, unsigned code, unsig
                cbt_activate = type == 5 && code == 5 && lparam, cbt_click = type == 5 && code == 6 && lparam;
     constexpr unsigned CbtCreateBytes = 6, CbtStringBytes = 128;
     const bool msg = (type == -1 || type == 3) && lparam;
-    const unsigned record_bytes = msg ? Win16U::MessageBytes : type == 4 && lparam ? 10u
+    const unsigned record_bytes = passed ? 0u : msg ? Win16U::MessageBytes : type == 4 && lparam ? 10u
                                   : (type == 7 || cbt_click) && lparam ? 12u
                                   : cbt_move ? Win16U::RectBytes
                                   : cbt_activate ? 4u
@@ -384,7 +411,7 @@ unsigned Application::Win16HookCallback(unsigned procedure, unsigned code, unsig
     const unsigned stack = Register(Reg::Ss);
     const unsigned base = Win16Linear(stack, 0);
     unsigned sp = (Register(Reg::Esp) & 0xffff) & ~1u;
-    if (sp < record_bytes + 14)
+    if (sp < record_bytes + HookRecordHead + 14)
     {
         Fail("Win16 hook callback exceeds its stack");
         --depth;
@@ -400,7 +427,7 @@ unsigned Application::Win16HookCallback(unsigned procedure, unsigned code, unsig
     const unsigned old_pending = pending;
     const bool old_waiting = waiting;
     waiting = false;
-    unsigned staged = 0, lparam16 = lparam;
+    unsigned staged = 0, lparam16 = passed ? passed : lparam;
     User::Message message = {};
     unsigned char before[Win16U::MessageBytes] = {};
     unsigned char create_before[Win16U::CreateBytes] = {};
@@ -471,6 +498,9 @@ unsigned Application::Win16HookCallback(unsigned procedure, unsigned code, unsig
             Win16Word(base + staged + 10, r[4] >> 16);
         }
         lparam16 = stack << 16 | staged;
+        sp -= HookRecordHead;
+        Write32(base + sp, HookRecordMark ^ lparam16);
+        Write32(base + sp + 4, lparam);
     }
     sp -= 12;
     Win16Word(base + sp, CallbackReturn & 0xffff);
@@ -504,7 +534,7 @@ unsigned Application::Win16HookCallback(unsigned procedure, unsigned code, unsig
     // CBT: the rectangle of a move, and of a creation the order and the
     // coordinates, style and extended style the procedure may have changed
     // (CbtCreate reads them out of the 32-bit CREATESTRUCT afterwards).
-    if (state != Failed && state != Exited)
+    if (!passed && state != Failed && state != Exited)
     {
         if (cbt_move)
             for (unsigned k = 0; k < 4; ++k)
@@ -534,7 +564,7 @@ unsigned Application::Win16HookCallback(unsigned procedure, unsigned code, unsig
     // A message filter may change the message; the caller reads the 32-bit
     // record back out of its buffer. Only a changed record is translated, so a
     // message whose 16-bit form has no way back does not stop the process.
-    if (msg && state != Failed && state != Exited)
+    if (msg && !passed && state != Failed && state != Exited)
     {
         unsigned char after[Win16U::MessageBytes] = {};
         Read(base + staged, after, sizeof after);
@@ -2753,16 +2783,14 @@ bool Application::Win16UserCall(unsigned ordinal, const Win16Frame &frame, unsig
         const unsigned next = at ? Win16Procedure(Win16Word(at) | Win16Word(at + 2) << 16) : 0u;
         // lParam sits at the positions two and three, behind the code and the
         // wParam and in front of the far pointer to the next hook.
-        const unsigned a[] = {next, signed_word(0), arg(1), frame.Long(2)};
-        result = Api("CallNextHookEx", a);
+        result = Win16NextHook(next, signed_word(0), arg(1), frame.Long(2));
         return true;
     }
     case 293: // CallNextHookEx(hook, code, wparam, lparam)
     {
         // The handle is the DWORD SetWindowsHookEx (USER.291) answered, the
-        // one the 32-bit side made; lParam goes on the way DefHookProc passes it.
-        const unsigned a[] = {frame.Long(4), signed_word(2), arg(3), frame.Long(0)};
-        result = Api("CallNextHookEx", a);
+        // one the 32-bit side made.
+        result = Win16NextHook(frame.Long(4), signed_word(2), arg(3), frame.Long(0));
         return true;
     }
     case 188: // SetSysModalWindow(hwnd): Win98 has no system modal window.
@@ -4055,6 +4083,36 @@ bool Application::Win16ToThirtyTwo(unsigned hwnd, unsigned &message, unsigned &w
     if (message == 0x4e && lparam >> 16)
     {
         lparam = Win16Linear(lparam >> 16, lparam & 0xffff);
+        return true;
+    }
+    // WM_COPYDATA: the structure has the same three DWORDs on both sides, and
+    // names its bytes by a far pointer on this one. Only a send carries it.
+    if (message == 0x4a && lparam >> 16 && transfer)
+    {
+        const unsigned block = Win16Linear(lparam >> 16, lparam & 0xffff), bytes = Read32(block + 4);
+        unsigned data = Read32(block + 8);
+        data = data >> 16 ? Win16Linear(data >> 16, data & 0xffff) : 0u;
+        // The icon of a taskbar symbol, as Shell_NotifyIcon packs it for the
+        // tray, is a word of the image aliases here (DESKCP16.DLL).
+        const bool symbol = data && bytes >= 32 && Read32(block) == 1 && Read32(data) == 0x34753423 && (Read32(data + 20) & 2);
+        const unsigned wide = Allocate(symbol ? 12 + bytes : 12);
+        if (!wide) return false;
+        if (symbol)
+        {
+            unsigned char part[256];
+            for (unsigned i = 0, n = 0; i < bytes; i += n)
+            {
+                n = bytes - i < sizeof part ? bytes - i : (unsigned)sizeof part;
+                if (!Read(data + i, part, n) || !Store(wide + 12 + i, part, n)) return false;
+            }
+            Write32(wide + 12 + 28, Win16ImageNative(Read32(data + 28) & 0xffff));
+            data = wide + 12;
+        }
+        Write32(wide, Read32(block));
+        Write32(wide + 4, bytes);
+        Write32(wide + 8, data);
+        *transfer = {lparam, wide, 0, Win16C::None};
+        lparam = wide;
         return true;
     }
     // PSM_ADDPAGE to the native frame of a 16-bit sheet carries a 16-bit page
@@ -5905,13 +5963,16 @@ bool Application::Win16GdiCall(unsigned ordinal, const Win16Frame &frame, unsign
     {
         const unsigned a[] = {arg(0)};
         result = Api("DeleteObject", a);
-        // The selector GDI.489 made over the bits of a DIB section goes
-        // with the bitmap.
+        // The selectors GDI.489 made over the bits of a DIB section go with
+        // the bitmap; the limit of the first one says how many there are.
         if (result)
             for (auto &section : win16_dib_sections)
                 if (section.handle && section.handle == arg(0))
                 {
-                    Win16FreeSelector(section.selector);
+                    const auto *first = selectors.Find(section.selector << 16);
+                    const unsigned tiles = first ? Win98NeTask::TilesOf(first->limit + 1) : 1;
+                    for (unsigned i = 0; i < tiles; ++i)
+                        Win16FreeSelector(section.selector + i * 8);
                     section = {};
                 }
         return true;
@@ -5921,8 +5982,11 @@ bool Application::Win16GdiCall(unsigned ordinal, const Win16Frame &frame, unsign
         // GDI answers zero for a file mapping at once; makes
         // the bitmap and hands the bits out as a far pointer whose selector
         // spans all of them, which the USE32 loops of MSVIDEO segment 7 walk
-        // with 32-bit offsets. The bitmap itself is the one of GDI32 here;
-        // the selector lies over its flat bits.
+        // with 32-bit offsets. A selector for every further 64 KB follows it,
+        // as behind a block of GlobalAlloc: WING.DLL hands the pointer on, and
+        // SimTower steps through its picture of 326 KB with __AHSHIFT. The
+        // bitmap itself is the one of GDI32 here; the selectors lie over its
+        // flat bits.
         const unsigned bits_far = frame.Long(4), info = pointer(1);
         if (frame.Long(2) || !info)
         {
@@ -5959,7 +6023,8 @@ bool Application::Win16GdiCall(unsigned ordinal, const Win16Frame &frame, unsign
         unsigned size = stride * unsigned(height < 0 ? -height : height);
         if (compression != 0 && compression != 3)
             size = Read32(info + 20);
-        const unsigned selector = Win16Segment(bits, size ? size - 1 : 0, false, false);
+        Win16Block tiled;
+        const unsigned selector = Win16GlobalMap(tiled, bits, size) ? tiled.selector : 0;
         if (!selector)
         {
             const unsigned d[] = {result};
@@ -6616,7 +6681,22 @@ bool Application::Win16CallExit(Win16Module &module)
     }
     return true;
 }
-bool Application::Win16EnterLibrary(Win16Module &module)
+// A library that does not want to start answers 0. A program whose own imports
+// refuse does not start; a LoadLibrary at run time answers an error, and the
+// program goes on without it (QuickTime for Windows 2.x asks each of its
+// components so, REELMGIC.DLL of an MPEG card among them).
+bool Application::Win16LibraryRefused(const char *text, bool *refused)
+{
+    if (!refused)
+        Fail(text);
+    else
+    {
+        *refused = true;
+        if (log) log(text);
+    }
+    return false;
+}
+bool Application::Win16EnterLibrary(Win16Module &module, bool *refused)
 {
     if (module.entered || !module.library)
         return true;
@@ -6679,8 +6759,7 @@ bool Application::Win16EnterLibrary(Win16Module &module)
     {
         char text[200];
         snprintf(text, sizeof text, "Win16 library %s refused its initialization", module.name);
-        Fail(text);
-        return false;
+        return Win16LibraryRefused(text, refused);
     }
     if (log)
     {
@@ -6689,7 +6768,7 @@ bool Application::Win16EnterLibrary(Win16Module &module)
                  far_pointer >> 16, far_pointer & 0xffff);
         log(text);
     }
-    return Win16LibraryEntryPoint(module);
+    return Win16LibraryEntryPoint(module, refused);
 }
 // KRNL386: after LibMain of a library marked for Windows 4.0 or later
 // comes its DLLENTRYPOINT export, with the Pascal arguments dwReason (1,
@@ -6697,7 +6776,7 @@ bool Application::Win16EnterLibrary(Win16Module &module)
 // three zero words; a zero answer fails the load. Win16HostedEnter does the
 // same for a module a 32-bit process hosts. MSPRINT.DLL connects its thunk
 // blocks to MSPRINT2.DLL there.
-bool Application::Win16LibraryEntryPoint(Win16Module &module)
+bool Application::Win16LibraryEntryPoint(Win16Module &module, bool *refused)
 {
     if (module.image.ExpectedVersion() < 0x400)
         return true;
@@ -6757,8 +6836,7 @@ bool Application::Win16LibraryEntryPoint(Win16Module &module)
     {
         char text[200];
         snprintf(text, sizeof text, "Win16 library %s refused DLLENTRYPOINT", module.name);
-        Fail(text);
-        return false;
+        return Win16LibraryRefused(text, refused);
     }
     if (log)
     {
@@ -6781,7 +6859,42 @@ bool Application::Win16EnterLibraries()
             return false;
     return true;
 }
-bool Application::Win16EnterLibraries(Win16Module &module) { return Win16EnterLibrary(module); }
+// The library that starts next so that `module` can start: KRNL386 starts
+// what one LoadModule brought in with the imported libraries before those that
+// import them. Libraries may import each other (MSCOMSTF and MSSHLSTF of
+// Microsoft's setup toolkit do), and then the one asked for comes last.
+// `seen` has a flag for each place of the module table.
+Application::Win16Module *Application::Win16NextLibrary(Win16Module &module, bool *seen)
+{
+    bool &here = seen[&module - win16.state->modules];
+    if (here || module.entered || !module.library)
+        return nullptr;
+    here = true;
+    char name[16];
+    for (unsigned index = 1; module.image.ModuleName(index, name, sizeof name); ++index)
+        if (Win16Module *imported = Win16Find(name))
+            if (Win16Module *next = Win16NextLibrary(*imported, seen))
+                return next;
+    return &module;
+}
+bool Application::Win16EnterLibraries(Win16Module &module, bool *refused)
+{
+    // A LibMain can load and free libraries, which moves the modules in the
+    // table: the handle finds this one again, and the order is made anew.
+    const unsigned handle = module.handle;
+    for (;;)
+    {
+        bool seen[sizeof win16.state->modules / sizeof *win16.state->modules] = {};
+        Win16Module *next = nullptr;
+        for (unsigned i = 0; i < win16.state->module_count; ++i)
+            if (win16.state->modules[i].handle == handle)
+                next = Win16NextLibrary(win16.state->modules[i], seen);
+        if (!next)
+            return true;
+        if (!Win16EnterLibrary(*next, refused))
+            return false;
+    }
+}
 #include "win16_comm.inc"
 #include "win16_user_more.inc"
 #include "win16_gdi_more.inc"

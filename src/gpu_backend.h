@@ -315,6 +315,28 @@ struct GlideState
     float scale = 1.0f;
 };
 
+// What a person chose on the page "3D Tools" of the display properties
+// (src/x86_glide_page.inc) beyond what the programs ask for. It counts for
+// every program of the session, from the next picture on.
+struct Preferences
+{
+    unsigned anisotropy = 0;       // 2 to 16; 0: as the program asks
+    bool fixed_function = false;   // no pixel and vertex shaders
+    bool frame_rate = false;       // the host shows the frame rate in its title
+};
+inline Preferences preferences;
+// The anisotropy of a Direct3D sampler with the filters D3DTSS_MAGFILTER,
+// _MINFILTER and _MIPFILTER; 1 is none. The program's own is D3DTFN_ANISOTROPIC
+// (3) or D3DTFG_ANISOTROPIC (5) with D3DTSS_MAXANISOTROPY. The preference
+// raises it only for a texture the program filters in every direction and
+// between its levels: pictures and letters that want their texels as they are
+// stay sharp.
+inline unsigned Anisotropy(unsigned mag, unsigned min, unsigned mip, unsigned asked)
+{
+    const unsigned own = mag == 5 || min == 3 ? (asked < 1 ? 1 : asked > 16 ? 16 : asked) : 1;
+    return mag >= 2 && min >= 2 && mip >= 2 && preferences.anisotropy > own ? preferences.anisotropy : own;
+}
+
 class Backend
 {
   public:
@@ -374,6 +396,12 @@ class Backend
     // A host can display the resident image without reading its guest bytes.
     // This is only a readiness query; Sync still supplies all CPU readers.
     virtual bool CanScanout(const unsigned char *) const { return false; }
+    // The bytes at `screen` show `picture`, brightened by `gamma`, and are not
+    // written: the monitor gets the GPU's picture. Whoever wants the bytes has
+    // `read` write them. True while CanScanout(screen) is; a null picture ends
+    // it, and so does Release of the picture.
+    virtual bool ShowAs(const unsigned char * /*screen*/, const Surface * /*picture*/, float /*gamma*/,
+                        void (* /*read*/)(void *), void * /*context*/) { return false; }
     // The colours a 16-bit picture had before Sync dithered it into its bytes:
     // rows of `width` pixels, red in the lowest byte, and the values written.
     // They stay valid until the next call of the backend.

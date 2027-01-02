@@ -114,6 +114,11 @@ unsigned long long Application::Now()
     const unsigned long long began = __atomic_load_n(&pause_began, __ATOMIC_RELAXED);
     return (began ? began : HostNow()) - start - __atomic_load_n(&pause_total, __ATOMIC_RELAXED);
 }
+void Application::AdvanceClock(unsigned long long microseconds)
+{
+    // Now is the host's clock less the pauses: a shorter sum of pauses is a later Now.
+    __atomic_fetch_sub(&pause_total, microseconds, __ATOMIC_RELAXED);
+}
 void Application::SetNow(unsigned long long machine_microseconds)
 {
     // Now is the moment the pause began less the start and the sum of the
@@ -461,9 +466,8 @@ bool Application::Runnable(unsigned i)
     // and goes on waiting (Suspend). Explorer's browser thread waits in
     // MsgWaitForMultipleObjects; the list of its address bar kept waiting
     // for its frame there.
-    if (t.block == 7) return HasSentMessages(i) || MultiwaitReady(i) || User::HasQueueActivation(t.id) ||
-                             (t.multiwait.message && JournalReady(i)) ||
-                             (t.multiwait.message && User::PendingControlPaint());
+    if (t.block == 7) return MultiwaitReady(i) || (t.multiwait.message && (HasSentMessages(i) || User::HasQueueActivation(t.id) ||
+                                                                           JournalReady(i) || User::PendingControlPaint()));
     if (t.block == 6) return true; // Thread-control safe point after a suspend/preemption.
     if (t.block == 4)
         return !loader_owner || loader_owner == t.id;
@@ -481,7 +485,7 @@ bool Application::Runnable(unsigned i)
     if (t.block == 1)
     {
         User::Message message = {};
-        return (i == InputThread() && MatchingInput(t.message_window, t.message_minimum, t.message_maximum) >= 0) ||
+        return (i == InputThread() && MatchingInput(t.message_window, t.message_minimum, t.message_maximum, t.id) >= 0) ||
                User::PeekMessage(&message, t.message_window, t.message_minimum, t.message_maximum, false) ||
                // Pending native-control paints make the owning thread
                // runnable, as QS_PAINT ends a Windows 98 message wait.
@@ -658,7 +662,7 @@ unsigned Application::CreateThread(const unsigned *a, unsigned crt_start_data)
     Write32(teb + 0x18, teb);
     Write32(teb + 0x1c, 0xffff0001); // Win32 TIB flags and released thunk count
     Write32(teb + 0x2c, teb + 0x88); // TDB constructor : the TLS slots
-    Write32(teb + 0x20,process_id);Write32(teb + 0x24, t.id);
+    Write32(teb + 0x20, TibDebugContext(teb));Write32(teb + 0x24, t.id);
     Write32(teb + 0x30, process_database);
     // Every thread owns its own static TLS blocks. They exist before the first
     // DLL_THREAD_ATTACH notification and before the thread routine starts.

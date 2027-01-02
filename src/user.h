@@ -616,6 +616,7 @@ bool LastMessageHardware();
 unsigned DefaultMessage(HWND, unsigned message, unsigned wparam, unsigned lparam);
 void SetRedrawVisible(HWND, bool on);
 void SetControlRedraw(HWND, bool on);
+bool ControlRedrawEnabled(HWND);
 void SetModifiers(bool shift, bool control);
 unsigned Modifiers();
 unsigned GetKeyState(unsigned);
@@ -721,6 +722,7 @@ bool PendingPopupInput();bool DispatchPopupInput();
 bool MenuItemRect(HWND,HMENU,unsigned,Gdi::RECT*);
 int MenuItemFromPoint(HWND,HMENU,int,int);
 unsigned PopupWindowForMenu(HMENU);
+bool IsPopupMenu(HWND);
 bool MenuIdleTarget(HWND &owner, HWND &popup);
 unsigned GetDoubleClickTime();
 void SetDoubleClickTime(unsigned);
@@ -748,6 +750,8 @@ struct InputPacket
     // was held back (Application::WaitQueueStatus).
     unsigned wait_observed = 0;
     unsigned host_window = 0;
+    // The delivery this copy of the packet belongs to (User::BeginDelivery), or 0.
+    unsigned delivery = 0;
     unsigned char state[256] = {};
 };
 void* InputContext(const InputPacket&);
@@ -782,6 +786,14 @@ void NoteQueueRead(unsigned thread, unsigned long long now);
 // `reads` answers whether a thread can still take the press or key that lies
 // in its queue since the given time (SystemTime).
 bool HardwareInputUnread(unsigned pid, bool (*reads)(void *context, unsigned thread, unsigned since), void *context);
+// The delivery of a press, release or key of process `pid`, from the time its
+// packet leaves the input of the process until its own message lies in the queue
+// of a window. BeginDelivery answers the number the packet carries on its way
+// (InputPacket::delivery); DeliveryOpen, whether that message is still missing;
+// EndDelivery is for a packet that became no message.
+unsigned BeginDelivery(unsigned pid);
+bool DeliveryOpen(unsigned pid, unsigned delivery);
+void EndDelivery(unsigned pid, unsigned delivery);
 bool MouseMovePending();
 // A window of the top level appeared, went, moved or changed its size since
 // the last call: the input wants a move at the pointer's place.
@@ -833,8 +845,25 @@ bool TranslateMessage(const Message *);
 // KEYBOARD.DRV's ToAscii for a key message : count as ToAscii
 // returns it, negative for a dead key. Uses the thread's key state.
 int TranslateKey(unsigned virtual_key, unsigned lparam, unsigned char out[2], const unsigned char *state = nullptr);
-void SetKeyboardLanguage(unsigned language);
+// The layout of a machine that has one: its handle or its language alone.
+// `changed` when a program has loaded or unloaded it, not the host.
+void SetKeyboardLanguage(unsigned layout, bool changed = false);
+// Windows with more than one keyboard layout (src/x86_keyboard_layout.cpp):
+// each thread has its own. The provider answers with a layout handle: the one
+// of the thread, the one after it, or the one of a language when the thread
+// has another; Toggle is the number of the keys that change it (1 for left
+// ALT and SHIFT, 2 for CTRL and SHIFT). 0 when there is only one layout.
+enum class KeyboardQuestion { Layout, Next, OfLanguage, Toggle };
+using KeyboardLayouts = unsigned (*)(unsigned thread, KeyboardQuestion, unsigned language);
+void SetKeyboardLayouts(KeyboardLayouts);
+// The layout the next key goes by: the one of the thread that has the focus.
 unsigned KeyboardLanguage();
+// Whether Windows has a layout of its own choice: several, or one a program
+// has loaded in place of the host's.
+bool OwnKeyboardLayout();
+// The keyboard of the host has changed to this language: the program with the
+// focus follows when Windows has a layout for it.
+void RequestKeyboardLanguage(unsigned language);
 // Reconcile visible regions, draw USER-owned frames, EDIT, SCROLLBAR and
 // desktop background, then publish the host image. Never calls into the
 // guest.
@@ -942,7 +971,14 @@ bool ScanoutScreen();      // Scan out the application or exclusive-mode surface
 // The scanout start defaults to screen memory. A DirectDraw HAL flip selects
 // the back buffer instead, as a display card changes its start address. See
 // src/x86_ddhal.cpp.
-void SetScanout(const unsigned char *bits, int stride);
+// With flips_only nothing but the driver writes them, and it calls
+// ScreenChanged for every new picture (Glide): ScanoutScreen has nothing to do.
+void SetScanout(const unsigned char *bits, int stride, bool flips_only = false);
+// The same for the picture of a window that covers the whole screen. To
+// Windows it is in the screen: the first drawing call or read of the screen
+// puts it there and ends the scanout (ScreenAccessed).
+void SetWindowScanout(const unsigned char *bits, int stride);
+void ScreenAccessed(const unsigned char *bits);
 void ResetScanout();
 // Restore scanout to the screen surface, copying the last displayed pixels so
 // the image remains unchanged.
@@ -962,7 +998,15 @@ void HostOutput(int &width, int &height);
 // supplied by SetDeviceGammaRamp. Apply it when publishing a frame; the
 // identity ramp needs no work.
 void SetGammaRamp(const unsigned short *ramp);
+// The brightness a person chose for the screen, as a gamma in front of the
+// ramps of the programs; 1 changes nothing.
+void SetScreenBrightness(float gamma);
 void GammaRamp(unsigned short *ramp);
+// A host whose GPU shows the application's picture can apply the ramp there:
+// a ramp that is a gamma curve reaches it as that gamma, 1 for the identity.
+// Pictures under any other ramp are read back, as they are without a provider.
+using HostGamma = void (*)(float gamma);
+void SetHostGammaProvider(HostGamma provider);
 bool Dirty();
 unsigned FrameSerial();
 void DrawingChanged(Gdi::HDC); // Direct drawing updates pixels without requesting scene repaint.

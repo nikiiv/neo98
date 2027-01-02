@@ -73,6 +73,8 @@ bool PublishedDirect(int width, int height, int depth)
 // An alternate scanout buffer must match the surface width, height and depth,
 // but may have its own stride.
 const unsigned char *scanout_bits = nullptr;
+bool scanout_flips_only = false;
+bool scanout_in_screen = false;   // SetWindowScanout
 int scanout_stride = 0;
 void *host_scanout_context = nullptr;
 HostScanout host_scanout = nullptr;
@@ -515,6 +517,20 @@ namespace
 unsigned short gamma_ramp[768];
 unsigned char gamma_table[3][256];
 bool gamma_active = false, gamma_ready = false;
+HostGamma host_gamma = nullptr;
+// The gamma of the ramp: 1 for the identity, 0 when it is no gamma curve.
+float gamma_curve = 1;
+float screen_brightness = 1;
+float GammaCurve()
+{
+    const float middle = float(gamma_ramp[128]) / 65535;
+    if (middle <= 0 || middle >= 1) return 0;
+    const float power = std::log(middle) / std::log(128.0f / 255);
+    for (unsigned i = 0; i < 256; ++i)
+        for (unsigned c = 0; c < 3; ++c)
+            if (std::fabs(std::pow(float(i) / 255, power) * 255 - float(gamma_ramp[c * 256 + i]) / 257) > 1.5f) return 0;
+    return 1 / power;
+}
 void GammaDefault()
 {
     if (gamma_ready) return;
@@ -534,20 +550,45 @@ void ApplyGamma()
     }
 }
 } // namespace
-void SetGammaRamp(const unsigned short *ramp)
+namespace
 {
-    GammaDefault();
-    bool identity = true;
+void GammaChanged()
+{
+    bool identity = true, plain = true;
     for (unsigned c = 0; c < 3; ++c)
         for (unsigned i = 0; i < 256; ++i)
         {
-            gamma_ramp[c * 256 + i] = ramp[c * 256 + i];
-            gamma_table[c][i] = (unsigned char)(ramp[c * 256 + i] >> 8);
+            const unsigned value = gamma_ramp[c * 256 + i];
+            if (value >> 8 != i) plain = false;
+            gamma_table[c][i] = screen_brightness == 1 ? (unsigned char)(value >> 8)
+                                                       : (unsigned char)(std::pow(float(value) / 65535, 1 / screen_brightness) * 255 + 0.5f);
             if (gamma_table[c][i] != i) identity = false;
         }
     gamma_active = !identity;
+    gamma_curve = (plain ? 1 : GammaCurve()) * screen_brightness;
+    if (host_gamma) host_gamma(gamma_curve > 0 ? gamma_curve : 1);
     PublishScreen();
     ++frame_serial;
+}
+} // namespace
+void SetGammaRamp(const unsigned short *ramp)
+{
+    GammaDefault();
+    for (unsigned i = 0; i < 768; ++i) gamma_ramp[i] = ramp[i];
+    GammaChanged();
+}
+void SetScreenBrightness(float gamma)
+{
+    if (!(gamma >= 0.5f && gamma <= 3) || (gamma == 1 && screen_brightness == 1)) return;
+    // The same value again counts too: a state brings a table of its own.
+    GammaDefault();
+    screen_brightness = gamma;
+    GammaChanged();
+}
+void SetHostGammaProvider(HostGamma provider)
+{
+    host_gamma = provider;
+    if (provider) provider(gamma_curve > 0 ? gamma_curve : 1);
 }
 void GammaRamp(unsigned short *ramp)
 {
@@ -603,7 +644,7 @@ void PublishScreenBytes()
 bool DeferScreenRead()
 {
     int ow = 0, oh = 0; unsigned serial = 0;
-    return host_scanout && !gamma_active && !rendering && !PointerVisible() &&
+    return host_scanout && (!gamma_active || (host_gamma && gamma_curve > 0)) && !rendering && !PointerVisible() &&
         (ScreenModeActive() || exclusive_mode || scanout_bits) && !Overlay(ow, oh, serial) &&
         host_scanout(host_scanout_context, ScanoutBits(), false);
 }
@@ -716,20 +757,36 @@ void ScreenChanged()
 bool ScanoutScreen()
 {
     if ((!ScreenModeActive() && !exclusive_mode && !scanout_bits) || !screen_surface.bits || rendering) return false;
+    if (scanout_bits && scanout_flips_only) return false;
     PublishScreen();
     ++frame_serial;
     return true;
 }
-void SetScanout(const unsigned char *bits, int stride)
+void SetScanout(const unsigned char *bits, int stride, bool flips_only)
 {
     if (!bits || stride <= 0) { ResetScanout(); return; }
     scanout_bits = bits;
+    scanout_flips_only = flips_only;
+    scanout_in_screen = false;
     scanout_stride = stride;
+}
+void SetWindowScanout(const unsigned char *bits, int stride)
+{
+    SetScanout(bits, stride);
+    scanout_in_screen = scanout_bits != nullptr;
 }
 void ResetScanout()
 {
     scanout_bits = nullptr;
+    scanout_in_screen = false;
     scanout_stride = 0;
+}
+void ScreenAccessed(const unsigned char *bits)
+{
+    if (!scanout_in_screen || !bits || bits != screen_surface.bits) return;
+    // The copy is an access too.
+    scanout_in_screen = false;
+    SettleScanout();
 }
 const unsigned char *ScanoutBits() { return scanout_bits ? scanout_bits : screen_surface.bits; }
 const unsigned char *PresentationPixels()

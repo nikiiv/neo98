@@ -910,9 +910,12 @@ class NativeCpu : public Cpu
         // register would make the next entry fail instead.
         if (op[0] == 0x8e && (state.regs[reg] & 0xfffc) &&
             Selector(state.regs[reg] & 0xffff, false) == ~0u) return false;
+        // CS read here is the selector the processor gives the program when it
+        // runs the same instruction itself.
+        const unsigned native = op[0] == 0x8c && seg == 1 ? Selector(state.regs[Reg::Cs], true) : ~0u;
+        const unsigned value = native == ~0u ? state.regs[Reg::Es + seg] : native;
         if (op[0] == 0x8e) state.regs[Reg::Es + seg] = state.regs[reg] & 0xffff;
-        else state.regs[reg] = !wide ? (state.regs[reg] & 0xffff0000) | state.regs[Reg::Es + seg]
-                                    : state.regs[Reg::Es + seg];
+        else state.regs[reg] = !wide ? (state.regs[reg] & 0xffff0000) | value : value;
         state.regs[Reg::Eip] += 2 + prefix;
         return true;
     }
@@ -978,8 +981,9 @@ class NativeCpu : public Cpu
     // UMIP prevents legacy ring-3 reads of CPU status on current Linux.
     // Windows 98 DLLs use SMSW to check that the FPU is enabled. The thread
     // pool of .NET tells the processors apart by the address SGDT stores.
-    // SGDT and SIDT answer what Linux and FEX answer a program there: a table
-    // of no entries at an address no program can reach.
+    // SGDT answers what Linux and FEX answer a program there: a table of no
+    // entries at an address no program can reach. SIDT names the table of
+    // src/x86_interrupt_table.inc.
     bool SystemStatusInstruction()
     {
         const unsigned ip = InstructionAddress();
@@ -1007,8 +1011,9 @@ class NativeCpu : public Cpu
         unsigned char stored[6] = {(unsigned char)value, (unsigned char)(value >> 8)};
         if (table)
         {
-            const unsigned base = kind ? 0xffff0000u : 0xfffe0000u;
-            stored[0] = stored[1] = 0;
+            const unsigned base = kind ? GuestIdtBase : 0xfffe0000u, limit = kind ? GuestIdtLimit : 0;
+            stored[0] = (unsigned char)limit;
+            stored[1] = (unsigned char)(limit >> 8);
             memcpy(stored + 2, &base, 4);
         }
         if (mode == 3)

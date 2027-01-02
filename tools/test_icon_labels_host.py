@@ -23,10 +23,6 @@ Services" and "Dial-Up Networking" in two, "Inbox", "Recycle Bin",
 
     build/analysis-venv/bin/python tools/test_icon_labels_host.py [--no-build] [--kms KMS]
 """
-import sys as _sys
-from test_support import skip as _skip
-if _sys.platform != 'linux':
-    _skip('this test requires the Linux host')
 import argparse
 import os
 import shutil
@@ -46,15 +42,17 @@ WORK = ROOT / 'build/icon-labels'
 WHITE, BLACK = b'\xff\xff\xff', b'\0\0\0'
 # The bands of the labels below the icons of the desktop of 1024x768 (white
 # text), and of the icons of My Computer at the top left of the screen
-# (black text), with the lines each takes.
-DESKTOP = {'Internet Explorer': ((0, 186, 76, 218), 2), 'Recycle Bin': ((0, 261, 76, 280), 1),
-           'Setup MSN Internet A...': ((0, 336, 76, 366), 2), 'Outlook Express': ((0, 486, 76, 518), 2),
-           'Connect to the Internet': ((0, 561, 76, 592), 2)}
+# (black text), with the lines each takes. Network Neighborhood lies between
+# Internet Explorer and the Recycle Bin.
+DESKTOP = {'Internet Explorer': ((0, 186, 76, 218), 2), 'Recycle Bin': ((0, 336, 76, 355), 1),
+           'Setup MSN Internet A...': ((0, 411, 76, 441), 2), 'Outlook Express': ((0, 561, 76, 593), 2),
+           'Connect to the Internet': ((0, 636, 76, 667), 2)}
 MY_COMPUTER = {'Printers': ((350, 212, 396, 245), 1), 'Dial-Up Networking': ((490, 212, 556, 245), 2),
                'Scheduled Tasks': ((568, 212, 630, 245), 2)}
-# A point of the background of the label "Connect to the Internet", the
-# last icon the desktop shows.
-CONNECT = (10, 575)
+# A white point of the I of "Internet" in the label "Connect to the
+# Internet", the last icon the desktop shows. Its background has the colour of
+# the empty desktop.
+CONNECT = (20, 657, 'ffffff')
 # The focus rectangle around "Neo98 (C:)", the first icon of My Computer.
 DRIVE_C = (272, 320, 213, 227)
 # Windows 95 has other icons, and its COMCTL32 gives a label as many lines
@@ -65,7 +63,7 @@ DESKTOP_95 = {'Inbox': ((0, 112, 76, 128), 1), 'Recycle Bin': ((0, 187, 76, 205)
               'Online Services': ((0, 412, 76, 441), 2), 'Set Up The Microsoft Network': ((0, 487, 76, 530), 3)}
 MY_COMPUTER_95 = {'Control Panel': ((145, 136, 220, 152), 1), 'Printers': ((80, 211, 140, 241), 1),
                   'Dial-Up Networking': ((145, 211, 220, 241), 2)}
-CONNECT_95 = (2, 520)
+CONNECT_95 = (2, 520, '008080')
 DRIVE_C_95 = (80, 135, 137, 151)
 
 
@@ -106,15 +104,13 @@ def main():
     parser.add_argument('--no-build', action='store_true')
     parser.add_argument('--kms', type=Path, default=BINARY)
     args = parser.parse_args()
-    if not native_app.native_x64():
-        raise SystemExit('neo98-kms is a Linux x64 host.')
     if not args.no_build:
         native_app.build_kms_host()
     shutil.rmtree(WORK, ignore_errors=True)
     WORK.mkdir(parents=True)
     drive = WORK / 'c'
     pristine = win98_c.use_pristine()
-    subprocess.run(['cp', '-a', '--reflink=auto', str(pristine), str(drive)], check=True)
+    subprocess.run([*__import__('test_support').CLONE, str(pristine), str(drive)], check=True)
     if win98_c.journal(pristine).is_file():
         shutil.copy2(win98_c.journal(pristine), win98_c.journal(drive))
     desktop, folder = WORK / 'desktop.png', WORK / 'my-computer.png'
@@ -124,9 +120,8 @@ def main():
         labels, items, last, drive_c, version = DESKTOP, MY_COMPUTER, CONNECT, DRIVE_C, 'Windows 98'
     # Each picture once its window is complete and the machine quiet, not
     # at a time: the desktop adds Connect to the Internet, its last icon,
-    # after a pause, so the first picture also waits for the teal of its
-    # label.
-    steps = ['0:wait=Shell_TrayWnd', f'0:wait={last[0]},{last[1]},008080', '0:idle=500', f'0:shot={desktop}',
+    # after a pause, so the first picture also waits for its label.
+    steps = ['0:wait=Shell_TrayWnd', f'0:wait={last[0]},{last[1]},{last[2]}', '0:idle=500', f'0:shot={desktop}',
              '0.5:dblclick=30,20', '0.5:wait=CabinetWClass', '0.5:idle=500',
              # The pointer leaves the caption of My Computer, which USER may
              # place under it (22,22 as the second default window); the

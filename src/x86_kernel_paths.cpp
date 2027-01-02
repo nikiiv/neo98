@@ -41,6 +41,25 @@ struct Application::KernelPathEnvironment
         return true;
     }
     ~KernelPathEnvironment() { for (auto &b : buffers) free(b.bytes); }
+    // The current directory of the session leads. DOS calls (INT 21h functions
+    // 0Eh and 3Bh of a 16-bit program), DlgDirList and the file dialogs change
+    // it without this core, and Windows 98 asks DOS for it as well. The setup
+    // of SimTower asks for the current directory, unpacks into a folder of its
+    // own, makes that the current one through DOS and starts _MSTEST.EXE there
+    // by its bare name; WinExec went back to the directory of before.
+    bool Follow()
+    {
+        char known[1024];
+        if (!String(core.current, known)) return false;
+        if (!strcmp(known, app.files.current)) return true;
+        const U text = Text(app.files.current);
+        if (!text) return false;
+        Free(core.current);
+        if (core.oem_current) Free(core.oem_current);
+        core.current = text;
+        core.oem_current = 0;
+        return true;
+    }
     static bool Private(U p) { return (p & 0xff000000) == Prefix; }
     void Invalid(const char *why) { app.Fail(why); }
     unsigned char *Access(U p)
@@ -159,15 +178,7 @@ struct Application::KernelPathEnvironment
     bool CodePages(U direction, const Win98Nls::Table *&source, const Win98Nls::Table *&target)
     {
         if (!app.InitializeNls()) return false;
-        static const Win98Nls::Table tables[] = {
-            {OriginalCodePage1252, ResourceCapacity(OriginalCodePage1252)},
-            {OriginalCodePage437, ResourceCapacity(OriginalCodePage437)},
-            {OriginalCodePage850, ResourceCapacity(OriginalCodePage850)}};
-        auto table = [&](U page) -> const Win98Nls::Table * {
-            U i = page == 1252 ? 0 : page == 437 ? 1 : page == 850 ? 2 : 3;
-            return i < 3 && tables[i].Valid() ? &tables[i] : nullptr;
-        };
-        const auto *ansi = table(app.system_locale.ansi), *oem = table(app.system_locale.oem);
+        const auto *ansi = app.CodePageTable(app.system_locale.ansi), *oem = app.CodePageTable(app.system_locale.oem);
         if (!ansi || !oem) { Invalid("Path conversion needs a configured SBCS code page"); return false; }
         source = direction ? ansi : oem;
         target = direction ? oem : ansi;
@@ -241,7 +252,8 @@ struct Application::KernelPathEnvironment
         if (part == path + 2) part[1] = 0; else *part = 0;
         U parent, error = app.files.store.Lookup(path, parent);
         if (error) { Error(error); return ~0u; }
-        for (U i = 0, id; !app.files.store.Enumerate(parent, i++, id);)
+        // One pass over the folder: Enumerate(parent, i) starts at the first node again for every entry.
+        for (U cursor = 0, id; !app.files.store.EnumerateNext(parent, cursor, id);)
         {
             const auto *node = app.files.store.Get(id);
             // The pattern also matches the 8.3 alias, as a FAT directory
@@ -295,7 +307,7 @@ unsigned Application::KernelPathApi(ApiName name, const unsigned *a)
     } guard(e);
     e.core.thread_flags=threads[current_thread].file_api_flags;
     struct ModeSave {unsigned &task;Win98PathFamily::State &s;~ModeSave(){task=s.thread_flags;}} mode{threads[current_thread].file_api_flags,e.core};
-    if (Status() == Failed || Status() == Exited) return 0;
+    if (Status() == Failed || Status() == Exited || !e.Follow()) return 0;
     // Used public pointers must never access the private native token table.
     auto guest = [&](U pointer) { if (KernelPathEnvironment::Private(pointer)) { Fail("Guest supplied a private kernel path token"); return false; } return true; };
     if (API_IS(name,"GetFullPathNameA"))
@@ -331,7 +343,11 @@ unsigned Application::KernelPathApi(ApiName name, const unsigned *a)
             char path[1024];
             if (!e.String(e.core.current, path) || strlen(path) >= sizeof files.current)
             { Fail("Current directory exceeds native session capacity"); result = 0; }
-            else files.Adopt(path);
+            else
+            {
+                files.Adopt(path);
+                if (Win16Process()) files.Letter(files.current);
+            }
         }
     }
     else if (API_IS(name,"GetTempPathA")) result = TempPath(e, e.core, a[0], a[1]);

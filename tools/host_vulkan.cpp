@@ -11,6 +11,7 @@
 #include <cstdlib>
 #include <map>
 #include <memory>
+#include <optional>
 #include <vector>
 #include <unordered_map>
 #include <vulkan/vulkan.h>
@@ -41,6 +42,19 @@ struct GlideUniforms
     float fog_table[64] = {};
 };
 static_assert(sizeof(GlideUniforms) == 512);
+// `Transform` of linux_tnl.vert.
+struct Transform
+{
+    enum : unsigned { Lighting = 1, ColorVertex = 2, LocalViewer = 4, Normalize = 8, Specular = 16, RangeFog = 32,
+                      HasColor = 64, HasSecondary = 128, EyeDepth = 256, HasNormal = 512 };
+    struct Light { Fixed::Vec position, direction, diffuse, ambient, specular, attenuation, cone; };
+    static constexpr unsigned Lights = 8, Stages = 4;
+    float world_view[16] = {}, normals[16] = {}, projection[16] = {}, textures[Stages][16] = {};
+    Fixed::Vec diffuse, ambient, specular, emissive, global_ambient, fog, viewport;
+    unsigned flags[4] = {}, stages[Stages] = {};
+    Light lights[Lights];
+};
+static_assert(sizeof(Transform) == 1488);
 struct Buffer
 {
     VkBuffer buffer = VK_NULL_HANDLE;
@@ -54,7 +68,48 @@ struct Image
     VkImageView view = VK_NULL_HANDLE;
     VkDeviceMemory memory = VK_NULL_HANDLE;
 };
-class Vulkan final : public Gpu::Backend
+// What the draws of a batch hand to the GPU, one after the other in a few
+// large buffers. The next batch fills them from the start again.
+struct Arena
+{
+    std::vector<Buffer> blocks;
+    size_t at = 0;                  // the block being filled
+    VkDeviceSize used = 0;          // the bytes of it that are taken
+    VkDeviceSize taken = 0;         // the bytes of this batch in all blocks
+    VkBufferUsageFlags usage = 0;
+};
+struct Slice
+{
+    VkBuffer buffer = VK_NULL_HANDLE;
+    VkDeviceSize offset = 0;
+    void *mapped = nullptr;
+    explicit operator bool() const { return mapped != nullptr; }
+};
+// The commands of one submission with everything the GPU reads while it runs
+// them. There are several, so the processor records the next one while the
+// GPU still draws those before it.
+struct Batch
+{
+    VkCommandBuffer command = VK_NULL_HANDLE;
+    // The texture uploads of `command`, submitted in front of it. Between its
+    // draws each of them would end the render pass, and a GPU that renders in
+    // tiles (V3D of the Raspberry Pi) then stores and loads the whole target.
+    VkCommandBuffer uploading = VK_NULL_HANDLE;
+    bool upload_open = false, pending = false;
+    VkFence fence = VK_NULL_HANDLE;
+    VkDescriptorPool descriptor_pool = VK_NULL_HANDLE;
+    std::unordered_map<std::string, VkDescriptorSet> descriptor_sets;
+    std::string descriptor_key;   // of the last draw; keeps its memory
+    // One for each buffer that holds a Transform, and the last one written.
+    std::map<VkBuffer, VkDescriptorSet> transform_sets;
+    Slice transform_at;
+    Transform transform;
+    Arena draws{{}, 0, 0, 0, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT};
+    Arena uploads{{}, 0, 0, 0, VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT};
+    // Images a later draw replaced.
+    std::vector<Image> retired;
+};
+class Vulkan final : public Gpu::Backend, private Batch
 {
     VkInstance instance = VK_NULL_HANDLE;
     VkPhysicalDevice physical = VK_NULL_HANDLE;
@@ -67,17 +122,18 @@ class Vulkan final : public Gpu::Backend
     std::unique_ptr<Presentation::Buffers> buffers;
     unsigned family = 0;
     VkCommandPool pool = VK_NULL_HANDLE;
-    VkCommandBuffer command = VK_NULL_HANDLE;
-    VkFence fence = VK_NULL_HANDLE;
-    VkShaderModule clip_vertex = VK_NULL_HANDLE;
+    // The batches in front of the one this object is itself; the GPU gets to
+    // `earlier[oldest]` first.
+    Batch earlier[2];
+    unsigned oldest = 0;
+    VkShaderModule clip_vertex = VK_NULL_HANDLE, tnl_vertex = VK_NULL_HANDLE;
     VkShaderModule vertex = VK_NULL_HANDLE, fragment = VK_NULL_HANDLE;
     VkShaderModule glide_vertex = VK_NULL_HANDLE, glide_fragment = VK_NULL_HANDLE;
     VkShaderModule w_fragment = VK_NULL_HANDLE;
     VkShaderModule flat_vertex = VK_NULL_HANDLE, flat_fragment = VK_NULL_HANDLE,
                    flat_w_fragment = VK_NULL_HANDLE;
     std::map<std::vector<unsigned>, std::pair<VkShaderModule, unsigned>> programs;
-    VkDescriptorSetLayout descriptors = VK_NULL_HANDLE;
-    VkDescriptorPool descriptor_pool = VK_NULL_HANDLE;
+    VkDescriptorSetLayout descriptors = VK_NULL_HANDLE, transforms = VK_NULL_HANDLE;
     VkPipelineLayout layout = VK_NULL_HANDLE;
     VkRenderPass pass = VK_NULL_HANDLE;
     VkFramebuffer framebuffer = VK_NULL_HANDLE;
@@ -92,7 +148,10 @@ class Vulkan final : public Gpu::Backend
         Gpu::Surface surface;
         bool invalid = true, initialized = false, dirty = false, staging_current = false;
         bool dither = false;
+        unsigned long long serial = 0;
     } spare;
+    // PictureSerial of the target, and the last one given.
+    unsigned long long color_serial = 0, serials = 0;
     // The full colours of the 16-bit pictures DownloadColor dithered last: a
     // flip chain of three and one more. The screen shows them, and a picture
     // the CPU changed in part keeps them where it did not (RestoreFull).
@@ -105,17 +164,20 @@ class Vulkan final : public Gpu::Backend
         std::vector<unsigned short> written;
     } full_pictures[4];
     unsigned long long full_serial = 0;
-    std::vector<Buffer> draws, uploads;
-    size_t draw_at = 0, upload_at = 0;
+    static constexpr VkDeviceSize ArenaBlock = 4u << 20;     // the smallest block
+    static constexpr VkDeviceSize ArenaKeep = 32u << 20;     // kept for the next batch in any case
+    static constexpr VkDeviceSize BatchBytes = 128u << 20;   // a batch with more is submitted
+    VkDeviceSize arena_bytes = 0, arena_peak = 0;
+    static constexpr unsigned TransformSets = 64;            // buffers of a batch that hold a Transform
     static constexpr unsigned FixedConstants = 70;
-    std::map<std::array<unsigned, 29 + FixedConstants>, VkPipeline> pipelines;
+    std::map<std::array<unsigned, 30 + FixedConstants>, VkPipeline> pipelines;
     std::map<std::array<unsigned, 9>, VkSampler> samplers;
-    std::unordered_map<std::string, VkDescriptorSet> descriptor_sets;
     struct CachedTexture
     {
         Image image;
         Gpu::Surface surface;
         bool current = false;
+        unsigned long long sampled = 0;   // the last command that samples it, by `submitted`
     };
     std::vector<std::unique_ptr<CachedTexture>> textures;
     struct TextureKey
@@ -131,11 +193,10 @@ class Vulkan final : public Gpu::Backend
         { return std::hash<const void *>{}(key.bits) ^ (size_t(key.owner) * size_t(0x9e3779b9u)) ^ key.handle; }
     };
     std::unordered_map<TextureKey, CachedTexture *, TextureHash> texture_lookup;
-    std::vector<Image> retired;
     Gpu::Surface bound[8], target, depth;
     bool textured[8] = {};
     int width = 0, height = 0;
-    bool active = false, recording = false, failed = false, pending = false, dirty = false, depth_dirty = false,
+    bool active = false, recording = false, failed = false, dirty = false, depth_dirty = false,
          has_depth = false;
     bool color_invalid = true, depth_invalid = true;
     // Drawn with D3DRENDERSTATE_DITHERENABLE. It stays until the whole picture
@@ -164,6 +225,24 @@ class Vulkan final : public Gpu::Backend
             if (kept_depths[i].owner == depth.owner && kept_depths[i].handle == depth.handle)
                 kept_depths.erase(kept_depths.begin() + long(i--));
         kept_depths.push_back({depth.owner, depth.handle, width, height, {values, values + size_t(width) * height * 5}});
+    }
+    // Depth and stencil together: 32-bit floats where the GPU has them, else
+    // 24 bits (the V3D of a Raspberry Pi has no other). Vulkan promises one
+    // of the two. A copy to or from a buffer has four bytes a pixel in both,
+    // of which 24-bit depth takes the lower three.
+    VkFormat depth_format = VK_FORMAT_D32_SFLOAT_S8_UINT;
+    void PutDepth(size_t i, double value)
+    {
+        if (depth_format == VK_FORMAT_D24_UNORM_S8_UINT)
+            static_cast<uint32_t *>(depth_pixels.mapped)[i] = uint32_t(value * 0xffffff + 0.5);
+        else
+            static_cast<float *>(depth_pixels.mapped)[i] = float(value);
+    }
+    double DepthAt(size_t i) const
+    {
+        if (depth_format == VK_FORMAT_D24_UNORM_S8_UINT)
+            return (static_cast<const uint32_t *>(depth_pixels.mapped)[i] & 0xffffff) / double(0xffffff);
+        return std::clamp(static_cast<const float *>(depth_pixels.mapped)[i], 0.0f, 1.0f);
     }
     bool RestoreDepth(const Gpu::Surface &z, unsigned char *values)
     {
@@ -246,16 +325,60 @@ class Vulkan final : public Gpu::Backend
                Good(vkBindBufferMemory(device, b.buffer, b.memory, 0), "buffer bind") &&
                Good(vkMapMemory(device, b.memory, 0, VK_WHOLE_SIZE, 0, &b.mapped), "buffer map");
     }
-    Buffer *Acquire(std::vector<Buffer> &list, size_t &at, VkDeviceSize bytes, VkBufferUsageFlags usage)
+    Slice Acquire(Arena &arena, VkDeviceSize bytes)
     {
-        if (&list == &uploads)
-            usage |= VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT;
-        if (&list == &draws)
-            usage |= VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT;
-        if (at == list.size())
-            list.emplace_back();
-        auto &b = list[at++];
-        return MakeBuffer(b, bytes, usage) ? &b : nullptr;
+        // Enough for vertices, indices, uniform buffers and copies to images.
+        const VkDeviceSize align = std::max({VkDeviceSize(16), properties.limits.minUniformBufferOffsetAlignment,
+                                             properties.limits.optimalBufferCopyOffsetAlignment});
+        VkDeviceSize offset = (arena.used + align - 1) / align * align;
+        if (arena.at >= arena.blocks.size() || offset > arena.blocks[arena.at].capacity ||
+            bytes > arena.blocks[arena.at].capacity - offset)
+        {
+            const size_t next = arena.blocks.empty() ? 0 : arena.at + 1;
+            size_t found = next;
+            while (found < arena.blocks.size() && arena.blocks[found].capacity < bytes)
+                ++found;
+            if (found == arena.blocks.size())
+            {
+                Buffer made;
+                if (!MakeBuffer(made, std::max(bytes, ArenaBlock), arena.usage))
+                {
+                    Drop(made);
+                    return {};
+                }
+                arena_bytes += made.capacity;
+                arena_peak = std::max(arena_peak, arena_bytes);
+                arena.blocks.push_back(made);
+            }
+            std::swap(arena.blocks[next], arena.blocks[found]);
+            arena.at = next;
+            offset = 0;
+        }
+        const Buffer &block = arena.blocks[arena.at];
+        arena.used = offset + bytes;
+        arena.taken += bytes;
+        return {block.buffer, offset, static_cast<unsigned char *>(block.mapped) + offset};
+    }
+    // The GPU is done with the batch. Blocks it did not need are given back
+    // beyond what is always kept: one heavy scene does not hold them forever.
+    void Reset(Arena &arena)
+    {
+        const size_t needed = arena.taken ? arena.at + 1 : 0;
+        VkDeviceSize kept = 0;
+        for (size_t i = 0; i < arena.blocks.size(); ++i)
+        {
+            const VkDeviceSize capacity = arena.blocks[i].capacity;
+            if (i >= needed && kept + capacity > ArenaKeep)
+            {
+                arena_bytes -= capacity;
+                Drop(arena.blocks[i]);
+                arena.blocks.erase(arena.blocks.begin() + long(i--));
+            }
+            else
+                kept += capacity;
+        }
+        arena.at = 0;
+        arena.used = arena.taken = 0;
     }
     bool MakeImage(Image &out, int w, int h, VkFormat format, VkImageUsageFlags usage,
                    VkImageAspectFlags aspect, unsigned layers = 1, unsigned levels = 1, bool array = false,
@@ -307,16 +430,25 @@ class Vulkan final : public Gpu::Backend
         vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
                              0, 0, nullptr, 0, nullptr, 1, &b);
     }
+    bool Done(Batch &batch)
+    {
+        if (!batch.pending)
+            return !failed;
+        RenderProfile::Scope profile(RenderProfile::GpuWait);
+        if (!Good(vkWaitForFences(device, 1, &batch.fence, VK_TRUE, UINT64_MAX), "fence wait"))
+            return false;
+        batch.pending = false;
+        return true;
+    }
+    // Until the GPU has nothing left to do: the processor may then read and
+    // write what the commands use, and drop it.
     bool Wait()
     {
-        RenderProfile::Scope profile(RenderProfile::GpuWait);
         Submit();
-        if (!pending)
-            return !failed;
-        if (!Good(vkWaitForFences(device, 1, &fence, VK_TRUE, UINT64_MAX), "fence wait"))
-            return false;
-        pending = false;
-        return true;
+        bool done = true;
+        for (auto &batch : earlier)
+            done = Done(batch) && done;
+        return Done(*this) && done;
     }
     const FullPicture *FindFull(const unsigned char *bits, int w, int h, int pitch) const
     {
@@ -372,6 +504,7 @@ class Vulkan final : public Gpu::Backend
         written = f->written.data();
         return true;
     }
+    std::vector<unsigned> readback_row;
     void DownloadColor()
     {
         RenderProfile::Scope profile(RenderProfile::GpuReadback);
@@ -411,17 +544,33 @@ class Vulkan final : public Gpu::Backend
         if ((stride == 3 || stride == 4) && target.r_mask == 0xff0000 && target.g_mask == 0xff00 &&
             target.b_mask == 0xff && (!target.a_mask || target.a_mask == 0xff000000))
         {
+            // Not every device has cached memory for the copy: on V3DV
+            // (Raspberry Pi) a processor waits for each single read of it,
+            // 9 ms for the bytes of 640 x 480. A whole row at a time takes
+            // the widest reads there are.
+            readback_row.resize(size_t(width));
+            const unsigned alpha = target.a_mask ? 0xff000000u : 0;
             for (int y = 0; y < height; ++y)
-                for (int x = 0; x < width; ++x)
-                {
-                    const auto *p = input + (size_t(y) * width + x) * 4;
-                    auto *q = target.bits + y * target.pitch + x * stride;
-                    q[0] = p[2];
-                    q[1] = p[1];
-                    q[2] = p[0];
-                    if (stride == 4)
-                        q[3] = target.a_mask ? p[3] : 0;
-                }
+            {
+                const unsigned *row = readback_row.data();
+                memcpy(readback_row.data(), input + size_t(y) * width * 4, size_t(width) * 4);
+                auto *q = target.bits + y * target.pitch;
+                if (stride == 4)
+                    for (int x = 0; x < width; ++x)
+                    {
+                        const unsigned c = row[x];
+                        const unsigned v = (c & alpha) | (c & 0xff00) | (c & 0xff) << 16 | (c >> 16 & 0xff);
+                        memcpy(q + size_t(x) * 4, &v, 4);
+                    }
+                else
+                    for (int x = 0; x < width; ++x, q += 3)
+                    {
+                        const unsigned c = row[x];
+                        q[0] = (unsigned char)(c >> 16);
+                        q[1] = (unsigned char)(c >> 8);
+                        q[2] = (unsigned char)c;
+                    }
+            }
             dirty = false;
             ++readbacks;
             return;
@@ -479,13 +628,12 @@ class Vulkan final : public Gpu::Backend
         }
         const unsigned zb = depth.z_bits ? depth.z_bits : depth.bit_count, bytes = (depth.bit_count + 7) / 8;
         const uint64_t mask = zb == 32 ? 0xffffffffull : (1ull << zb) - 1;
-        auto *values = static_cast<float *>(depth_pixels.mapped);
         const auto *stencil = static_cast<unsigned char *>(depth_pixels.mapped) + size_t(width) * height * 4;
         for (int y = 0; y < height; ++y)
             for (int x = 0; x < width; ++x)
             {
                 unsigned value =
-                    unsigned(std::clamp(values[size_t(y) * width + x], 0.0f, 1.0f) * double(mask) + 0.5);
+                    unsigned(DepthAt(size_t(y) * width + x) * double(mask) + 0.5);
                 if (depth.stencil_bits)
                     value |= unsigned(stencil[size_t(y) * width + x]) << zb;
                 memcpy(depth.bits + y * depth.pitch + x * bytes, &value, bytes);
@@ -510,6 +658,7 @@ class Vulkan final : public Gpu::Backend
         std::swap(color_initialized, spare.initialized);
         std::swap(dirty, spare.dirty);
         std::swap(dither, spare.dither);
+        std::swap(color_serial, spare.serial);
         std::swap(staging_current, spare.staging_current);
     }
     bool SelectColor(const Gpu::Surface &surface)
@@ -519,11 +668,13 @@ class Vulkan final : public Gpu::Backend
         };
         if (same(target))
             return true;
+        // Two pictures that take turns (a flip chain) need no wait: commands
+        // that draw into one stay in front of those that show it.
         Submit();
-        if (!Wait())
-            return false;
         if (!same(spare.surface))
         {
+            if (!Wait())
+                return false;
             // Eviction must not discard bytes that a later Lock may read.
             SwapColor();
             DownloadColor();
@@ -576,7 +727,7 @@ class Vulkan final : public Gpu::Backend
     bool MakeTarget(int w, int h)
     {
         DropTarget();
-        if (!MakeImage(depth_image, w, h, VK_FORMAT_D32_SFLOAT_S8_UINT,
+        if (!MakeImage(depth_image, w, h, depth_format,
                        VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
                            VK_IMAGE_USAGE_TRANSFER_DST_BIT,
                        VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT) ||
@@ -598,9 +749,24 @@ class Vulkan final : public Gpu::Backend
     }
     bool StartCommand()
     {
-        if (!Wait() || !Good(vkResetCommandBuffer(command, 0), "command reset") ||
-            !Good(vkResetFences(device, 1, &fence), "fence reset"))
+        // The GPU still has the last batch: the oldest one is the next to use.
+        if (pending)
+        {
+            std::swap(static_cast<Batch &>(*this), earlier[oldest]);
+            oldest = (oldest + 1) % std::size(earlier);
+        }
+        if (!Done(*this) || !Good(vkResetCommandBuffer(command, 0), "command reset") ||
+            !Good(vkResetFences(device, 1, &fence), "fence reset") ||
+            !Good(vkResetDescriptorPool(device, descriptor_pool, 0), "descriptor reset"))
             return false;
+        descriptor_sets.clear();
+        transform_sets.clear();
+        transform_at = {};
+        for (auto &image : retired)
+            Drop(image);
+        retired.clear();
+        Reset(draws);
+        Reset(uploads);
         VkCommandBufferBeginInfo info{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
         info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
         return Good(vkBeginCommandBuffer(command, &info), "command begin");
@@ -684,14 +850,27 @@ class Vulkan final : public Gpu::Backend
         programs.emplace(std::move(key), std::make_pair(module, id));
         return module;
     }
-    VkPipeline Pipeline(VkPrimitiveTopology topology, const Gpu::State &state, bool glide = false, bool packed = false)
+    // The constants of linux_glide.frag, in its order.
+    static std::array<unsigned, 28> GlideModes(const GlideUniforms &u)
     {
-        std::array<unsigned, 29 + FixedConstants> key = {unsigned(topology), unsigned(has_depth)};
-        key[24] = glide;
+        const auto *c = u.color, *a = u.alpha, *r0 = u.tmu_rgb[0], *r1 = u.tmu_rgb[1], *a0 = u.tmu_alpha[0], *a1 = u.tmu_alpha[1];
+        return {c[0], c[1], c[2], c[3], a[0], a[1], a[2], a[3],
+                r0[0], r0[1], r0[2], r0[3], a0[0], a0[1], a0[3],
+                r1[0], r1[1], r1[2], r1[3], a1[0], a1[1], a1[3],
+                u.flags[0], u.flags[1], u.flags[2], u.tests[0], u.tests[2], u.tests[3]};
+    }
+    // packed: the vertices are those of the guest as they are, `transformed`
+    // by the GPU or already.
+    VkPipeline Pipeline(VkPrimitiveTopology topology, const Gpu::State &state, const GlideUniforms *glide = nullptr,
+                        const Gpu::Draw *packed = nullptr, bool transformed = true)
+    {
+        std::array<unsigned, 30 + FixedConstants> key = {unsigned(topology), unsigned(has_depth)};
+        key[24] = glide != nullptr;
         const bool flat = state.render[9] == 1;
         key[27] = flat;
-        key[28 + FixedConstants] = packed;
-        VkShaderModule vs = glide ? glide_vertex : packed ? clip_vertex : flat ? flat_vertex : vertex;
+        key[28 + FixedConstants] = packed ? packed->fvf : 0;
+        key[29 + FixedConstants] = packed ? packed->stride : 0;
+        VkShaderModule vs = glide ? glide_vertex : packed ? transformed ? clip_vertex : tnl_vertex : flat ? flat_vertex : vertex;
         VkShaderModule ps = glide                  ? glide_fragment
                             : state.render[7] == 2 ? (flat ? flat_w_fragment : w_fragment)
                                                    : (flat ? flat_fragment : fragment);
@@ -724,6 +903,11 @@ class Vulkan final : public Gpu::Backend
             fixed[65] = state.render[15]; fixed[66] = state.render[25];
             fixed[67] = state.render[29]; fixed[68] = state.render[28]; fixed[69] = state.render[35];
         }
+        else if (glide)
+        {
+            const auto modes = GlideModes(*glide);
+            std::copy(modes.begin(), modes.end(), fixed);
+        }
         auto found = pipelines.find(key);
         if (found != pipelines.end())
             return found->second;
@@ -739,8 +923,9 @@ class Vulkan final : public Gpu::Backend
         stages[1].module = ps;
         VkSpecializationMapEntry constants[FixedConstants];
         for (unsigned i = 0; i < FixedConstants; ++i) constants[i] = {i, i * 4, 4};
-        VkSpecializationInfo specialization{FixedConstants, constants, FixedConstants * 4, fixed};
-        if (specialize) stages[1].pSpecializationInfo = &specialization;
+        const unsigned constant_count = glide ? unsigned(std::tuple_size<decltype(GlideModes(*glide))>::value) : FixedConstants;
+        VkSpecializationInfo specialization{constant_count, constants, constant_count * 4, fixed};
+        if (specialize || glide) stages[1].pSpecializationInfo = &specialization;
         VkVertexInputBindingDescription binding{0, sizeof(Vertex), VK_VERTEX_INPUT_RATE_VERTEX};
         VkVertexInputAttributeDescription attrs[16] = {
             {0, 0, VK_FORMAT_R32G32B32A32_SFLOAT, unsigned(offsetof(Vertex, position))},
@@ -759,7 +944,23 @@ class Vulkan final : public Gpu::Backend
             for (unsigned i = 0; i < 16; ++i)
                 attrs[i] = {i, 0, VK_FORMAT_R32G32B32A32_SFLOAT, i * 16};
         }
-        if (packed)
+        if (packed && !transformed)
+        {
+            const auto f = Gpu::VertexLayout::Of(packed->fvf);
+            binding.stride = packed->stride;
+            // What the vertices do not carry the shader does not use.
+            auto at = [](int offset) { return unsigned(std::max(offset, 0)); };
+            attrs[0] = {0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0};
+            attrs[1] = {1, 0, VK_FORMAT_R32G32B32_SFLOAT, at(f.normal)};
+            attrs[2] = {2, 0, VK_FORMAT_R8G8B8A8_UNORM, at(f.diffuse)};
+            attrs[3] = {3, 0, VK_FORMAT_R8G8B8A8_UNORM, at(f.specular)};
+            static constexpr VkFormat sizes[] = {VK_FORMAT_R32_SFLOAT, VK_FORMAT_R32G32_SFLOAT,
+                                                 VK_FORMAT_R32G32B32_SFLOAT, VK_FORMAT_R32G32B32A32_SFLOAT};
+            for (unsigned i = 0; i < Transform::Stages; ++i)
+                attrs[4 + i] = {4 + i, 0, f.texture[i] < 0 ? sizes[0] : sizes[std::clamp(f.texture_size[i], 1u, 4u) - 1],
+                                at(f.texture[i])};
+        }
+        else if (packed)
         {
             binding.stride = 56;
             attrs[0] = {0,0,VK_FORMAT_R32G32B32A32_SFLOAT,0};
@@ -771,7 +972,7 @@ class Vulkan final : public Gpu::Backend
         VkPipelineVertexInputStateCreateInfo input{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
         input.vertexBindingDescriptionCount = 1;
         input.pVertexBindingDescriptions = &binding;
-        input.vertexAttributeDescriptionCount = packed ? 5 : programmable_vertex ? 16 : 14;
+        input.vertexAttributeDescriptionCount = packed ? transformed ? 5 : 8 : programmable_vertex ? 16 : 14;
         input.pVertexAttributeDescriptions = attrs;
         VkPipelineInputAssemblyStateCreateInfo assembly{
             VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
@@ -859,7 +1060,7 @@ class Vulkan final : public Gpu::Backend
                                        s[16],
                                        s[17],
                                        s[18],
-                                       s[21],
+                                       Gpu::Anisotropy(s[16], s[17], s[18], s[21]),
                                        s[25] ? s[25] : s[12],
                                        s[19],
                                        s[20]};
@@ -884,9 +1085,8 @@ class Vulkan final : public Gpu::Backend
         info.mipLodBias = std::clamp(Fixed::Float(key[7]), -properties.limits.maxSamplerLodBias,
                                      properties.limits.maxSamplerLodBias);
         info.minLod = std::min(float(key[8]), info.maxLod);
-        info.anisotropyEnable = features.samplerAnisotropy && (key[3] == 3 || key[2] == 5);
-        info.maxAnisotropy =
-            std::clamp(float(key[5] ? key[5] : 1), 1.0f, properties.limits.maxSamplerAnisotropy);
+        info.anisotropyEnable = features.samplerAnisotropy && key[5] > 1;
+        info.maxAnisotropy = std::clamp(float(key[5]), 1.0f, properties.limits.maxSamplerAnisotropy);
         VkSampler result = VK_NULL_HANDLE;
         if (!Good(vkCreateSampler(device, &info, nullptr, &result), "sampler"))
             return VK_NULL_HANDLE;
@@ -925,7 +1125,13 @@ class Vulkan final : public Gpu::Backend
         if (!fresh && entry->current && entry->surface.generation == given.generation &&
             entry->surface.color_key == given.color_key && entry->surface.key_low == given.key_low &&
             entry->surface.key_high == given.key_high)
+        {
+            entry->sampled = submitted + 1;
             return entry;
+        }
+        // The upload goes in front of every draw of this command: draws that
+        // sample the old texels keep the old image.
+        fresh |= entry->sampled == submitted + 1;
         std::vector<std::vector<unsigned char>> decoded(layers * levels);
         for (unsigned layer = 0; layer < layers; ++layer)
             for (unsigned level = 0; level < levels; ++level)
@@ -961,7 +1167,16 @@ class Vulkan final : public Gpu::Backend
                            volume ? unsigned(given.slices) : 0))
                 return nullptr;
         }
-        vkCmdEndRenderPass(command);
+        if (!upload_open)
+        {
+            VkCommandBufferBeginInfo info{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+            info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+            if (!Good(vkResetCommandBuffer(uploading, 0), "upload reset") ||
+                !Good(vkBeginCommandBuffer(uploading, &info), "upload begin"))
+                return nullptr;
+            upload_open = true;
+        }
+        std::swap(command, uploading);
         Barrier(entry->image, fresh ? VK_IMAGE_LAYOUT_UNDEFINED : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                 VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_ASPECT_COLOR_BIT, layers, levels);
         for (unsigned layer = 0; layer < layers; ++layer)
@@ -977,26 +1192,27 @@ class Vulkan final : public Gpu::Backend
                     source.pitch = l.pitch;
                 }
                 const auto &converted = decoded[layer * levels + level];
-                Buffer *buffer =
-                    Acquire(uploads, upload_at, converted.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
+                const Slice buffer = Acquire(uploads, converted.size());
                 if (!buffer)
                 {
-                    RenderPass();
+                    std::swap(command, uploading);
                     return nullptr;
                 }
-                memcpy(buffer->mapped, converted.data(), converted.size());
+                memcpy(buffer.mapped, converted.data(), converted.size());
                 VkBufferImageCopy copy = {};
+                copy.bufferOffset = buffer.offset;
                 copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, level, layer, 1};
                 copy.imageExtent = {unsigned(source.width), unsigned(source.height),
                                     volume ? unsigned(std::max(given.slices >> level, 1)) : 1};
-                vkCmdCopyBufferToImage(command, buffer->buffer, entry->image.image,
+                vkCmdCopyBufferToImage(command, buffer.buffer, entry->image.image,
                                        VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
             }
         Barrier(entry->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                 VK_IMAGE_ASPECT_COLOR_BIT, layers, levels);
-        RenderPass();
+        std::swap(command, uploading);
         entry->surface = given;
         entry->current = true;
+        entry->sampled = submitted + 1;
         ++texture_uploads;
         return entry;
     }
@@ -1083,7 +1299,8 @@ class Vulkan final : public Gpu::Backend
         u.flags[0] = state.render[28];
         u.w_range = {{state.w_near, state.w_far > state.w_near ? state.w_far : state.w_near + 1, 0, 0}};
         const size_t uniform_size = glide ? sizeof *glide : sizeof u;
-        std::string key;
+        auto &key = descriptor_key;
+        key.clear();
         auto append = [&](const void *data, size_t size)
         { key.append(static_cast<const char *>(data), size); };
         const unsigned kind[] = {unsigned(glide != nullptr), unsigned(state.vertex_shader.tokens != nullptr),
@@ -1113,11 +1330,10 @@ class Vulkan final : public Gpu::Backend
         auto cached = descriptor_sets.find(key);
         if (cached != descriptor_sets.end())
             return cached->second;
-        Buffer *buffer = Acquire(uploads, upload_at, uniform_size,
-                                 VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+        const Slice buffer = Acquire(uploads, uniform_size);
         if (!buffer)
             return VK_NULL_HANDLE;
-        memcpy(buffer->mapped, glide ? static_cast<const void *>(glide) : &u, uniform_size);
+        memcpy(buffer.mapped, glide ? static_cast<const void *>(glide) : &u, uniform_size);
         VkDescriptorSetAllocateInfo allocation{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
         allocation.descriptorPool = descriptor_pool;
         allocation.descriptorSetCount = 1;
@@ -1125,7 +1341,7 @@ class Vulkan final : public Gpu::Backend
         VkDescriptorSet set;
         if (!Good(vkAllocateDescriptorSets(device, &allocation, &set), "descriptor set"))
             return VK_NULL_HANDLE;
-        VkDescriptorBufferInfo uniform{buffer->buffer, 0, uniform_size};
+        VkDescriptorBufferInfo uniform{buffer.buffer, buffer.offset, uniform_size};
         VkWriteDescriptorSet writes[3] = {};
         for (auto &w : writes)
         {
@@ -1153,10 +1369,10 @@ class Vulkan final : public Gpu::Backend
                     continue;
                 const unsigned constants = stage ? Gpu::State::PixelConstants : Gpu::State::VertexConstants;
                 const size_t size = constants * 16 + 256 + 64 + (stage ? 0 : 32);
-                Buffer *storage = Acquire(uploads, upload_at, size, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+                const Slice storage = Acquire(uploads, size);
                 if (!storage)
                     return VK_NULL_HANDLE;
-                auto *data = static_cast<unsigned char *>(storage->mapped);
+                auto *data = static_cast<unsigned char *>(storage.mapped);
                 memcpy(data, stage ? state.ps_constants : state.vs_constants, constants * 16);
                 memcpy(data + constants * 16, stage ? state.ps_integers : state.vs_integers, 256);
                 memcpy(data + constants * 16 + 256, stage ? state.ps_booleans : state.vs_booleans, 64);
@@ -1170,7 +1386,7 @@ class Vulkan final : public Gpu::Backend
                     unsigned flags[] = {unsigned(state.render[28] && !state.render[35]), 0, 0, 0};
                     memcpy(data + size - 16, flags, 16);
                 }
-                VkDescriptorBufferInfo info{storage->buffer, 0, size};
+                VkDescriptorBufferInfo info{storage.buffer, storage.offset, size};
                 VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
                 write.dstSet = set;
                 write.dstBinding = stage ? 3 : 2;
@@ -1180,7 +1396,7 @@ class Vulkan final : public Gpu::Backend
                 vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
             }
         }
-        descriptor_sets.emplace(std::move(key), set);
+        descriptor_sets.emplace(key, set);
         ++descriptor_count;
         return set;
     }
@@ -1196,12 +1412,18 @@ class Vulkan final : public Gpu::Backend
             DropTarget();
             for (auto &t : textures)
                 Drop(t->image);
-            for (auto &image : retired)
-                Drop(image);
-            for (auto &b : draws)
-                Drop(b);
-            for (auto &b : uploads)
-                Drop(b);
+            for (Batch *batch : {static_cast<Batch *>(this), &earlier[0], &earlier[1]})
+            {
+                for (auto &image : batch->retired)
+                    Drop(image);
+                for (auto *arena : {&batch->draws, &batch->uploads})
+                    for (auto &b : arena->blocks)
+                        Drop(b);
+                if (batch->descriptor_pool)
+                    vkDestroyDescriptorPool(device, batch->descriptor_pool, nullptr);
+                if (batch->fence)
+                    vkDestroyFence(device, batch->fence, nullptr);
+            }
             for (auto &p : pipelines)
                 vkDestroyPipeline(device, p.second, nullptr);
             for (auto &s : samplers)
@@ -1212,11 +1434,12 @@ class Vulkan final : public Gpu::Backend
                 vkDestroyRenderPass(device, pass, nullptr);
             if (layout)
                 vkDestroyPipelineLayout(device, layout, nullptr);
-            if (descriptor_pool)
-                vkDestroyDescriptorPool(device, descriptor_pool, nullptr);
             if (descriptors)
                 vkDestroyDescriptorSetLayout(device, descriptors, nullptr);
+            if (transforms)
+                vkDestroyDescriptorSetLayout(device, transforms, nullptr);
             if (clip_vertex) vkDestroyShaderModule(device, clip_vertex, nullptr);
+            if (tnl_vertex) vkDestroyShaderModule(device, tnl_vertex, nullptr);
             if (vertex)
                 vkDestroyShaderModule(device, vertex, nullptr);
             if (fragment)
@@ -1238,8 +1461,6 @@ class Vulkan final : public Gpu::Backend
                     vkDestroyShaderModule(device, p.second.first, nullptr);
             if (pipeline_cache)
                 vkDestroyPipelineCache(device, pipeline_cache, nullptr);
-            if (fence)
-                vkDestroyFence(device, fence, nullptr);
             if (pool)
                 vkDestroyCommandPool(device, pool, nullptr);
             vkDestroyDevice(device, nullptr);
@@ -1249,8 +1470,9 @@ class Vulkan final : public Gpu::Backend
         if (getenv("NEO98_GPU_STATS"))
             fprintf(stderr,
                     "VULKAN STATS batches=%llu draws=%llu pipelines=%llu texture_uploads=%llu readbacks=%llu "
-                    "descriptors=%llu\n",
-                    submitted, draw_count, pipeline_count, texture_uploads, readbacks, descriptor_count);
+                    "descriptors=%llu buffers_kib=%llu\n",
+                    submitted, draw_count, pipeline_count, texture_uploads, readbacks, descriptor_count,
+                    (unsigned long long)(arena_peak >> 10));
     }
     bool Open()
     {
@@ -1304,15 +1526,31 @@ class Vulkan final : public Gpu::Backend
         vkEnumeratePhysicalDevices(instance, &count, nullptr);
         std::vector<VkPhysicalDevice> devices(count);
         vkEnumeratePhysicalDevices(instance, &count, devices.data());
+        // A renderer on the CPU (Mesa's llvmpipe) only where no GPU will do.
+        std::stable_partition(devices.begin(), devices.end(), [](VkPhysicalDevice candidate) {
+            VkPhysicalDeviceProperties p;
+            vkGetPhysicalDeviceProperties(candidate, &p);
+            return p.deviceType != VK_PHYSICAL_DEVICE_TYPE_CPU;
+        });
+        // NEO98_VULKAN_DEPTH=24 takes the 24-bit depth buffer everywhere.
+        const char *depth_choice = getenv("NEO98_VULKAN_DEPTH");
+        const bool only_24 = depth_choice && !strcmp(depth_choice, "24");
         for (auto candidate : devices)
         {
             VkPhysicalDeviceFeatures f;
             vkGetPhysicalDeviceFeatures(candidate, &f);
             if (!f.shaderClipDistance)
                 continue;
-            VkFormatProperties format;
-            vkGetPhysicalDeviceFormatProperties(candidate, VK_FORMAT_D32_SFLOAT_S8_UINT, &format);
-            if (!(format.optimalTilingFeatures & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT))
+            auto draws_depth = [&](VkFormat format) {
+                VkFormatProperties p;
+                vkGetPhysicalDeviceFormatProperties(candidate, format, &p);
+                return (p.optimalTilingFeatures & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT) != 0;
+            };
+            if (!only_24 && draws_depth(VK_FORMAT_D32_SFLOAT_S8_UINT))
+                depth_format = VK_FORMAT_D32_SFLOAT_S8_UINT;
+            else if (draws_depth(VK_FORMAT_D24_UNORM_S8_UINT))
+                depth_format = VK_FORMAT_D24_UNORM_S8_UINT;
+            else
                 continue;
             unsigned queues = 0;
             vkGetPhysicalDeviceQueueFamilyProperties(candidate, &queues, nullptr);
@@ -1369,11 +1607,20 @@ class Vulkan final : public Gpu::Backend
         ci.commandPool = pool;
         ci.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
         ci.commandBufferCount = 1;
-        if (!Good(vkAllocateCommandBuffers(device, &ci, &command), "command buffer"))
-            return false;
         VkFenceCreateInfo fi{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
-        if (!Good(vkCreateFence(device, &fi, nullptr, &fence), "fence"))
-            return false;
+        VkDescriptorPoolSize sizes[] = {{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 16384},
+                                        {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 3072},
+                                        {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, TransformSets}};
+        VkDescriptorPoolCreateInfo dpi{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
+        dpi.maxSets = 1024 + TransformSets;
+        dpi.poolSizeCount = 3;
+        dpi.pPoolSizes = sizes;
+        for (Batch *batch : {static_cast<Batch *>(this), &earlier[0], &earlier[1]})
+            if (!Good(vkAllocateCommandBuffers(device, &ci, &batch->command), "command buffer") ||
+                !Good(vkAllocateCommandBuffers(device, &ci, &batch->uploading), "upload command buffer") ||
+                !Good(vkCreateFence(device, &fi, nullptr, &batch->fence), "fence") ||
+                !Good(vkCreateDescriptorPool(device, &dpi, nullptr, &batch->descriptor_pool), "descriptor pool"))
+                return false;
         VkPipelineCacheCreateInfo pci{VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO};
         if (!Good(vkCreatePipelineCache(device, &pci, nullptr, &pipeline_cache), "pipeline cache"))
             return false;
@@ -1381,6 +1628,9 @@ class Vulkan final : public Gpu::Backend
         si.codeSize = sizeof Vulkan_clip_vert;
         si.pCode = Vulkan_clip_vert;
         if (!Good(vkCreateShaderModule(device, &si, nullptr, &clip_vertex), "clip vertex shader")) return false;
+        si.codeSize = sizeof Vulkan_tnl_vert;
+        si.pCode = Vulkan_tnl_vert;
+        if (!Good(vkCreateShaderModule(device, &si, nullptr, &tnl_vertex), "transform shader")) return false;
         si.codeSize = sizeof Vulkan_vert;
         si.pCode = Vulkan_vert;
         if (!Good(vkCreateShaderModule(device, &si, nullptr, &vertex), "vertex shader"))
@@ -1424,17 +1674,16 @@ class Vulkan final : public Gpu::Backend
         dli.pBindings = bindings;
         if (!Good(vkCreateDescriptorSetLayout(device, &dli, nullptr, &descriptors), "descriptor layout"))
             return false;
-        VkDescriptorPoolSize sizes[] = {{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 16384},
-                                        {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 3072}};
-        VkDescriptorPoolCreateInfo dpi{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
-        dpi.maxSets = 1024;
-        dpi.poolSizeCount = 2;
-        dpi.pPoolSizes = sizes;
-        if (!Good(vkCreateDescriptorPool(device, &dpi, nullptr, &descriptor_pool), "descriptor pool"))
+        const VkDescriptorSetLayoutBinding transform_binding{0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1,
+                                                             VK_SHADER_STAGE_VERTEX_BIT, nullptr};
+        dli.bindingCount = 1;
+        dli.pBindings = &transform_binding;
+        if (!Good(vkCreateDescriptorSetLayout(device, &dli, nullptr, &transforms), "transform layout"))
             return false;
         VkPipelineLayoutCreateInfo li{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
-        li.setLayoutCount = 1;
-        li.pSetLayouts = &descriptors;
+        const VkDescriptorSetLayout sets[] = {descriptors, transforms};
+        li.setLayoutCount = 2;
+        li.pSetLayouts = sets;
         if (!Good(vkCreatePipelineLayout(device, &li, nullptr, &layout), "pipeline layout"))
             return false;
         VkAttachmentDescription attachments[2] = {};
@@ -1446,7 +1695,7 @@ class Vulkan final : public Gpu::Backend
         }
         attachments[0].format = VK_FORMAT_R8G8B8A8_UNORM;
         attachments[0].initialLayout = attachments[0].finalLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-        attachments[1].format = VK_FORMAT_D32_SFLOAT_S8_UINT;
+        attachments[1].format = depth_format;
         attachments[1].initialLayout = attachments[1].finalLayout =
             VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
         attachments[1].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
@@ -1485,11 +1734,11 @@ class Vulkan final : public Gpu::Backend
     bool DriverModel9() const override { return DriverModel8() && !getenv("NEO98_D3D_DX8_DRIVER"); }
     bool PixelShaders() const override
     {
-        return !getenv("NEO98_D3D_NO_PIXEL_SHADERS") && Program::Available();
+        return !Gpu::preferences.fixed_function && !getenv("NEO98_D3D_NO_PIXEL_SHADERS") && Program::Available();
     }
     bool VertexShaders() const override
     {
-        return !getenv("NEO98_D3D_NO_VERTEX_SHADERS") && Program::Available();
+        return !Gpu::preferences.fixed_function && !getenv("NEO98_D3D_NO_VERTEX_SHADERS") && Program::Available();
     }
     bool Glide() const override { return !getenv("NEO98_NO_GLIDE"); }
     bool Begin(const Gpu::Surface &surface, const Gpu::Surface *z) override
@@ -1527,15 +1776,18 @@ class Vulkan final : public Gpu::Backend
             for (bool &b : textured)
                 b = false;
             active = true;
+            color_serial = ++serials;
             return true;
         }
         if (!keep_color)
             DownloadColor();
         if (!keep_depth)
             DownloadDepth();
-        if (!Wait())
-            return false;
         const bool fresh = width != surface.width || height != surface.height;
+        // The guest's bytes go through a buffer an earlier batch may still use.
+        Submit();
+        if ((!keep_color || !keep_depth || fresh) && !Wait())
+            return false;
         if (fresh && !MakeTarget(surface.width, surface.height))
             return false;
         if (!keep_color) dither = false;
@@ -1549,7 +1801,6 @@ class Vulkan final : public Gpu::Backend
             dither = RestoreFull(surface);
             memcpy(pixels.mapped, scratch.data(), scratch.size());
         }
-        auto *depth_values = static_cast<float *>(depth_pixels.mapped);
         auto *stencil = static_cast<unsigned char *>(depth_pixels.mapped) + size_t(width) * height * 4;
         unsigned zb = depth.z_bits ? depth.z_bits : depth.bit_count, bytes = (depth.bit_count + 7) / 8;
         uint64_t mask = zb == 32 ? 0xffffffffull : zb ? (1ull << zb) - 1 : 0;
@@ -1561,17 +1812,12 @@ class Vulkan final : public Gpu::Backend
                     unsigned value = 0;
                     if (memory_depth)
                         memcpy(&value, z->bits + y * z->pitch + x * bytes, bytes);
-                    depth_values[size_t(y) * width + x] = memory_depth ? float(double(value & mask) / double(mask)) : 1;
+                    PutDepth(size_t(y) * width + x, memory_depth ? double(value & mask) / double(mask) : 1);
                     stencil[size_t(y) * width + x] =
                         memory_depth && z->stencil_bits ? static_cast<unsigned char>(value >> zb) : 0;
                 }
-        if (!StartCommand() || !Good(vkResetDescriptorPool(device, descriptor_pool, 0), "descriptor reset"))
+        if (!StartCommand())
             return false;
-        descriptor_sets.clear();
-        for (auto &image : retired)
-            Drop(image);
-        retired.clear();
-        draw_at = upload_at = 0;
         for (bool &b : textured)
             b = false;
         Barrier(color, color_initialized ? VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED,
@@ -1607,6 +1853,7 @@ class Vulkan final : public Gpu::Backend
         color_initialized = true;
         color_invalid = depth_invalid = false;
         recording = active = true;
+        color_serial = ++serials;
         return true;
     }
     void Clear(unsigned flags, unsigned c, float z, unsigned stencil, const int *rects, unsigned count,
@@ -1760,6 +2007,13 @@ class Vulkan final : public Gpu::Backend
             RenderVertices(topology, state, draw.indices != nullptr, false, nullptr, &draw, count);
             return;
         }
+        if (Transform values; !programmable_vertex && !state.pixel_shader.tokens && draw.primitive != Gpu::PointList &&
+            draw.vertex_count <= 1000000 && draw.stride % 4 == 0 && draw.stride <= 2048 && GpuTransforms() &&
+            FillTransform(f, state, values))
+        {
+            DrawOnGpu(topology, draw, count, state, values);
+            return;
+        }
         converted.clear();
         converted.reserve(count);
         shader_vertices.clear();
@@ -1771,12 +2025,12 @@ class Vulkan final : public Gpu::Backend
             return;
         if (indexed)
         {
-            vertex_remap.assign(draw.vertex_count, ~0u);
+            NewRemap(draw.vertex_count);
             index_data.reserve(count);
         }
-        std::unique_ptr<Fixed::Prepared> prepared;
+        std::optional<Fixed::Prepared> prepared;
         if (!programmable_vertex && !f.transformed && !f.clip_space)
-            prepared = std::make_unique<Fixed::Prepared>(state);
+            prepared.emplace(state, Fixed::Blended(f, state) + 1);
         unsigned texture_stages = 8, texture_transforms = 0;
         if (!state.pixel_shader.tokens)
         {
@@ -1800,11 +2054,12 @@ class Vulkan final : public Gpu::Backend
             const unsigned index = unsigned(raw_index);
             if (indexed)
             {
-                if (vertex_remap[index] != ~0u)
+                if (vertex_epoch[index] == epoch)
                 {
                     index_data.push_back(vertex_remap[index]);
                     continue;
                 }
+                vertex_epoch[index] = epoch;
                 vertex_remap[index] = unsigned(converted.size());
                 index_data.push_back(unsigned(converted.size()));
             }
@@ -1819,7 +2074,7 @@ class Vulkan final : public Gpu::Backend
                 continue;
             }
             auto v = Fixed::Convert(draw.vertices + size_t(index) * draw.stride, f, state, width, height,
-                                    prepared.get(), texture_stages, texture_transforms);
+                                    prepared ? &*prepared : nullptr, texture_stages, texture_transforms);
             v.point_size = features.largePoints
                                ? std::clamp(v.point_size, properties.limits.pointSizeRange[0],
                                             properties.limits.pointSizeRange[1])
@@ -1871,9 +2126,187 @@ class Vulkan final : public Gpu::Backend
             return;
         RenderVertices(topology, state, indexed);
     }
+    // Whether the GPU does the fixed vertex functions (linux_tnl.vert).
+    // NEO98_GPU_TNL=0 leaves them all to the processor; 1 gives them to a
+    // renderer that runs on the processor itself, too.
+    bool GpuTransforms() const
+    {
+        static const int choice = [] {
+            const char *v = getenv("NEO98_GPU_TNL");
+            return !v || !*v ? -1 : int(*v != '0');
+        }();
+        return choice < 0 ? properties.deviceType != VK_PHYSICAL_DEVICE_TYPE_CPU : choice != 0;
+    }
+    // False for what the shader does not do: Fixed::Convert then does it all.
+    bool FillTransform(const Gpu::VertexLayout &f, const Gpu::State &state, Transform &t) const
+    {
+        const auto *r = state.render;
+        if (f.transformed || f.clip_space || r[9] == 1 || (r[151] && r[151] <= 3 && f.weights) ||
+            (r[136] && (r[152] & 63)))
+            return false;
+        unsigned stages = 0;
+        for (; stages < 8 && state.stage[stages][1] > 1; ++stages)
+        {
+            if (stages == Transform::Stages)
+                return false;
+            const unsigned index = state.stage[stages][11], from = index >> 16, set = index & 7;
+            const bool carried = f.texture[set] >= 0;
+            if ((from < 1 || from > 3) && carried && set >= Transform::Stages)
+                return false;
+            t.stages[stages] = (from >= 1 && from <= 3 ? from : 0) | (set & 3) << 8 |
+                               (carried ? std::clamp(f.texture_size[set], 1u, 4u) : 0) << 12;
+            memcpy(t.textures[stages], state.texture[stages], sizeof t.textures[stages]);
+            if (state.stage[stages][24] & 255)
+                for (unsigned i = 0; i < 16; ++i)
+                    if (state.texture[stages][i] != (i % 5 == 0 ? 1.0f : 0.0f)) t.stages[stages] |= 65536;
+        }
+        // Without lighting there are no lights in it.
+        const Fixed::Prepared prepared(state, 1);
+        if (prepared.light_count > Transform::Lights)
+            return false;
+        memcpy(t.world_view, prepared.worldview[0], sizeof t.world_view);
+        memcpy(t.normals, prepared.normals[0], sizeof t.normals);
+        for (unsigned i = 0; i < prepared.light_count; ++i)
+        {
+            const unsigned from = prepared.light_indices[i];
+            const auto &l = state.lights[from];
+            auto &to = t.lights[i];
+            to.position = prepared.light_position[from];
+            to.position[3] = float(l.type);
+            to.direction = prepared.light_direction[from];
+            to.direction[3] = l.range;
+            to.diffuse = Fixed::Load(l.diffuse);
+            to.ambient = Fixed::Load(l.ambient);
+            to.specular = Fixed::Load(l.specular);
+            to.attenuation = {{l.attenuation[0], l.attenuation[1], l.attenuation[2], l.falloff}};
+            to.cone = {{prepared.cone[from][0], prepared.cone[from][1], 0, 0}};
+        }
+        t.flags[1] = prepared.light_count;
+        memcpy(t.projection, state.projection, sizeof t.projection);
+        t.diffuse = Fixed::Load(state.material.diffuse);
+        t.ambient = Fixed::Load(state.material.ambient);
+        t.specular = Fixed::Load(state.material.specular);
+        t.emissive = Fixed::Load(state.material.emissive);
+        t.emissive[3] = state.material.power;
+        t.global_ambient = Fixed::Color(r[139]);
+        t.fog = {{Fixed::Float(r[36]), Fixed::Float(r[37]), Fixed::Float(r[38]), 0}};
+        t.viewport = {{float(state.viewport_width ? state.viewport_width : width),
+                       float(state.viewport_height ? state.viewport_height : height), 0, 0}};
+        t.flags[0] = (r[137] ? Transform::Lighting : 0) | (r[141] ? Transform::ColorVertex : 0) |
+                     (r[142] ? Transform::LocalViewer : 0) | (r[143] ? Transform::Normalize : 0) |
+                     (r[29] ? Transform::Specular : 0) | (r[48] ? Transform::RangeFog : 0) |
+                     (f.normal >= 0 ? Transform::HasNormal : 0) | (f.diffuse >= 0 ? Transform::HasColor : 0) |
+                     (f.specular >= 0 ? Transform::HasSecondary : 0) |
+                     (state.projection[15] == 0 && state.projection[11] != 0 ? Transform::EyeDepth : 0);
+        auto source = [](unsigned value) { return value <= 2 ? value : 0; };
+        t.flags[2] = source(r[145]) | source(r[147]) << 4 | source(r[146]) << 8 | source(r[148]) << 12;
+        t.flags[3] = r[28] && !r[35] ? r[140] : 0;
+        return true;
+    }
+    // The Transform goes into a buffer of its own: a scene has hundreds of
+    // them, and the descriptor sets of the textures stay the same.
+    VkDescriptorSet BindTransform(const Transform &values)
+    {
+        if (!transform_at || memcmp(&values, &transform, sizeof values))
+        {
+            const Slice slice = Acquire(uploads, sizeof values);
+            if (!slice)
+                return VK_NULL_HANDLE;
+            memcpy(slice.mapped, &values, sizeof values);
+            transform = values;
+            transform_at = slice;
+        }
+        auto &set = transform_sets[transform_at.buffer];
+        if (!set)
+        {
+            VkDescriptorSetAllocateInfo allocation{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+            allocation.descriptorPool = descriptor_pool;
+            allocation.descriptorSetCount = 1;
+            allocation.pSetLayouts = &transforms;
+            if (!Good(vkAllocateDescriptorSets(device, &allocation, &set), "transform set"))
+                return VK_NULL_HANDLE;
+            const VkDescriptorBufferInfo info{transform_at.buffer, 0, sizeof values};
+            VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+            write.dstSet = set;
+            write.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
+            write.descriptorCount = 1;
+            write.pBufferInfo = &info;
+            vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
+        }
+        return set;
+    }
+    // Hands the GPU the vertices as the guest has them, those the draw uses:
+    // many draws share one vertex buffer.
+    void DrawOnGpu(VkPrimitiveTopology topology, Gpu::Draw draw, unsigned count, const Gpu::State &state,
+                   const Transform &values)
+    {
+        if (!draw.indices)
+        {
+            draw.vertices += size_t(draw.first_vertex) * draw.stride;
+            draw.vertex_count = count;
+            draw.first_vertex = 0;
+            RenderVertices(topology, state, false, false, nullptr, &draw, count, &values);
+            return;
+        }
+        unsigned first = ~0u, last = 0;
+        for (unsigned i = 0; i < count; ++i)
+        {
+            const uint64_t index = uint64_t(draw.indices[i]) + draw.base_vertex;
+            if (index >= draw.vertex_count)
+                return;
+            first = std::min(first, unsigned(index));
+            last = std::max(last, unsigned(index));
+        }
+        const unsigned range = last - first + 1;
+        if (range / 2 <= count)
+        {
+            draw.vertices += size_t(first) * draw.stride;
+            draw.vertex_count = range;
+            draw.base_vertex -= first;
+        }
+        else
+        {
+            NewRemap(draw.vertex_count);
+            sparse_vertices.clear();
+            sparse_indices.clear();
+            for (unsigned i = 0; i < count; ++i)
+            {
+                const unsigned index = draw.indices[i] + draw.base_vertex;
+                if (vertex_epoch[index] != epoch)
+                {
+                    vertex_epoch[index] = epoch;
+                    vertex_remap[index] = unsigned(sparse_vertices.size() / draw.stride);
+                    const auto *vertex = draw.vertices + size_t(index) * draw.stride;
+                    sparse_vertices.insert(sparse_vertices.end(), vertex, vertex + draw.stride);
+                }
+                sparse_indices.push_back(static_cast<unsigned short>(vertex_remap[index]));
+            }
+            draw.vertices = sparse_vertices.data();
+            draw.vertex_count = unsigned(sparse_vertices.size() / draw.stride);
+            draw.indices = sparse_indices.data();
+            draw.base_vertex = 0;
+        }
+        RenderVertices(topology, state, true, false, nullptr, &draw, count, &values);
+    }
+    // vertex_remap[i] holds where the GPU has vertex i while
+    // vertex_epoch[i] == epoch: nothing is to be cleared for the next draw.
+    void NewRemap(unsigned vertices)
+    {
+        if (vertex_remap.size() < vertices)
+        {
+            vertex_remap.resize(vertices);
+            vertex_epoch.resize(vertices);
+        }
+        if (!++epoch)
+        {
+            std::fill(vertex_epoch.begin(), vertex_epoch.end(), 0);
+            epoch = 1;
+        }
+    }
     void RenderVertices(VkPrimitiveTopology topology, const Gpu::State &state, bool indexed = false,
                         bool glide = false, const GlideUniforms *uniforms = nullptr,
-                        const Gpu::Draw *packed = nullptr, unsigned packed_count = 0)
+                        const Gpu::Draw *packed = nullptr, unsigned packed_count = 0,
+                        const Transform *values = nullptr)
     {
         // Lavapipe can discard clipped triangle-list primitives and corrupt
         // their interpolants. Clip fixed-function lists on the CPU on that
@@ -1945,40 +2378,44 @@ class Vulkan final : public Gpu::Backend
             indexed = false;
             if (converted.empty()) return;
         }
-        VkPipeline pipeline = Pipeline(topology, state, glide, packed != nullptr);
+        VkPipeline pipeline = Pipeline(topology, state, glide ? uniforms : nullptr, packed, !values);
         if (!pipeline)
             return;
         VkDescriptorSet set = BindTextures(state, uniforms);
         if (!set)
             return;
+        const VkDescriptorSet transform_set = values ? BindTransform(*values) : VK_NULL_HANDLE;
+        if (values && !transform_set)
+            return;
         const bool shader_input = !glide && state.vertex_shader.tokens;
         const size_t vertex_bytes = packed ? size_t(packed->vertex_count) * packed->stride
                                   : converted.size() * (shader_input ? sizeof(ShaderVertex) : sizeof(Vertex));
-        Buffer *buffer = Acquire(draws, draw_at, vertex_bytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+        const Slice buffer = Acquire(draws, vertex_bytes);
         if (!buffer)
             return;
-        memcpy(buffer->mapped,
+        memcpy(buffer.mapped,
                packed ? static_cast<const void *>(packed->vertices)
                       : shader_input ? static_cast<const void *>(shader_vertices.data()) : converted.data(),
                vertex_bytes);
-        const VkBuffer vertex_buffer = buffer->buffer;
-        VkBuffer index_buffer = VK_NULL_HANDLE;
+        Slice indices;
         if (indexed)
         {
-            Buffer *indices =
-                Acquire(draws, draw_at, packed ? packed->index_count * 2 : index_data.size() * 4, VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
+            indices = Acquire(draws, packed ? packed->index_count * 2 : index_data.size() * 4);
             if (!indices)
                 return;
-            memcpy(indices->mapped, packed ? static_cast<const void *>(packed->indices) : index_data.data(),
+            memcpy(indices.mapped, packed ? static_cast<const void *>(packed->indices) : index_data.data(),
                    packed ? packed->index_count * 2 : index_data.size() * 4);
-            index_buffer = indices->buffer;
         }
-        VkDeviceSize offset = 0;
         vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
         vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &set, 0, nullptr);
-        vkCmdBindVertexBuffers(command, 0, 1, &vertex_buffer, &offset);
+        if (values)
+        {
+            const uint32_t offset = uint32_t(transform_at.offset);
+            vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 1, 1, &transform_set, 1, &offset);
+        }
+        vkCmdBindVertexBuffers(command, 0, 1, &buffer.buffer, &buffer.offset);
         if (indexed)
-            vkCmdBindIndexBuffer(command, index_buffer, 0, packed ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32);
+            vkCmdBindIndexBuffer(command, indices.buffer, indices.offset, packed ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32);
         VkViewport viewport{float(state.viewport_x),
                             float(state.viewport_y),
                             float(state.viewport_width ? state.viewport_width : width),
@@ -2009,7 +2446,7 @@ class Vulkan final : public Gpu::Backend
     }
     bool ContinueBatch()
     {
-        if (descriptor_sets.size() < 1024)
+        if (descriptor_sets.size() < 1024 && transform_sets.size() < TransformSets && draws.taken + uploads.taken < BatchBytes)
             return true;
         const auto saved_target = target, saved_depth = depth;
         Gpu::Surface saved_textures[8];
@@ -2038,17 +2475,24 @@ class Vulkan final : public Gpu::Backend
         vkCmdCopyImageToBuffer(command, color.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, pixels.buffer, 1, &copy);
         HostReadBarrier();
     }
-    void Submit(bool readback = false)
+    // The picture of the commands being recorded is finished; more commands may
+    // follow before FinishCommand. False: nothing is being recorded.
+    bool CloseBatch()
     {
-        if (!recording)
-            return;
+        if (!recording) return false;
         recording = active = false;
         vkCmdEndRenderPass(command);
         Barrier(color, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                 VK_IMAGE_ASPECT_COLOR_BIT);
-        staging_current = readback;
-        if (readback) CopyColorToHost();
+        staging_current = false;
         MarkRendered();
+        return true;
+    }
+    void Submit(bool readback = false)
+    {
+        if (!CloseBatch()) return;
+        if (readback) CopyColorToHost();
+        staging_current = readback;
         FinishCommand();
     }
     void MarkRendered()
@@ -2071,8 +2515,12 @@ class Vulkan final : public Gpu::Backend
         if (!Good(vkEndCommandBuffer(command), "command end"))
             return false;
         VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
-        submit.commandBufferCount = 1;
-        submit.pCommandBuffers = &command;
+        const VkCommandBuffer both[] = {uploading, command};
+        if (upload_open && !Good(vkEndCommandBuffer(uploading), "upload end"))
+            return false;
+        submit.commandBufferCount = upload_open ? 2 : 1;
+        submit.pCommandBuffers = upload_open ? both : &command;
+        upload_open = false;
         VkPipelineStageFlags stage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
         if (available) { submit.waitSemaphoreCount = 1; submit.pWaitSemaphores = &available; submit.pWaitDstStageMask = &stage; }
         if (finished) { submit.signalSemaphoreCount = 1; submit.pSignalSemaphores = &finished; }
@@ -2101,8 +2549,53 @@ class Vulkan final : public Gpu::Backend
         return true;
     }
     void Detach() { Wait(); desktop.reset(); buffers.reset(); }
+    // The screen another picture stands for (ShowAs).
+    struct Stand
+    {
+        const unsigned char *screen = nullptr, *picture = nullptr;
+        float gamma = 1;
+        void (*read)(void *) = nullptr;
+        void *context = nullptr;
+    } stand;
+    const unsigned char *Shown(const unsigned char *bits) const { return bits && bits == stand.screen ? stand.picture : bits; }
+    bool ShowAs(const unsigned char *screen, const Gpu::Surface *picture, float gamma, void (*read)(void *), void *context) override
+    {
+        if (!picture)
+        {
+            if (stand.screen == screen) stand = {};
+            return false;
+        }
+        // Another gamma is another picture.
+        if (stand.screen == screen && stand.gamma != gamma)
+            color_serial = ++serials, spare.serial = ++serials;
+        stand = {screen, picture->bits, gamma, read, context};
+        if (CanScanout(screen)) return true;
+        stand = {};
+        return false;
+    }
+    float screen_gamma = 1;
+    void SetGamma(float gamma)
+    {
+        if (screen_gamma == gamma) return;
+        // Another gamma is another picture.
+        screen_gamma = gamma;
+        color_serial = ++serials, spare.serial = ++serials;
+    }
+    unsigned long long PictureSerial(const unsigned char *bits) const
+    {
+        bits = Shown(bits);
+        return !bits ? 0 : bits == target.bits ? color_serial : bits == spare.surface.bits ? spare.serial : 0;
+    }
+    void ReadScreen(const unsigned char *bits)
+    {
+        if (bits && bits == stand.screen) { stand.read(stand.context); return; }
+        Gpu::Surface s;
+        s.bits = const_cast<unsigned char *>(bits);
+        Sync(s, false);
+    }
     bool CanScanout(const unsigned char *bits) const override
     {
+        bits = Shown(bits);
         auto usable = [&](const Gpu::Surface &s, bool invalid, bool initialized) {
             return s.bits && s.bits == bits && !invalid && initialized &&
                 ((s.bit_count == 16 && s.r_mask == 0x7c00 && s.g_mask == 0x3e0 && s.b_mask == 0x1f) ||
@@ -2117,15 +2610,9 @@ class Vulkan final : public Gpu::Backend
     bool Show(const unsigned char *bits, bool append, int canvas_width, int canvas_height, Record &&record,
               VkSemaphore available, VkSemaphore finished)
     {
-        if (append)
-        {
-            recording = active = false;
-            vkCmdEndRenderPass(command);
-            Barrier(color, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-                    VK_IMAGE_ASPECT_COLOR_BIT);
-            staging_current = false;
-            MarkRendered();
-        }
+        const float gamma = screen_gamma * (bits && bits == stand.screen ? stand.gamma : 1);
+        bits = Shown(bits);
+        if (append) CloseBatch();
         else if (!StartCommand()) return false;
         const bool cached = bits == spare.surface.bits;
         const auto &s = cached ? spare.surface : target;
@@ -2136,17 +2623,43 @@ class Vulkan final : public Gpu::Backend
         // A dithered picture shows the colours the dither stands for, as the
         // CPU image does (FullColor); others the steps of the guest's pixels.
         if (s.bit_count == 16 && !Dithers(s, cached ? spare.dither : dither)) maximum[0] = maximum[1] = maximum[2] = 31;
+        if (gamma != 1 && gamma > 0)
+        {
+            const float power = 1 / gamma;
+            memcpy(&maximum[3], &power, 4);
+        }
         record(image.view, maximum);
         Barrier(image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_ASPECT_COLOR_BIT);
         return FinishCommand(available, finished);
     }
+    // A picture goes to the screen while the front end may be in the middle of
+    // the next one (Glide keeps its batch open across calls): what it draws
+    // after that belongs to the same batch.
+    struct BatchKeeper
+    {
+        Vulkan &gpu;
+        const bool open = gpu.active, with_depth = gpu.has_depth;
+        const Gpu::Surface target = gpu.target, depth = gpu.depth;
+        Gpu::Surface textures[8];
+        bool used[8];
+        explicit BatchKeeper(Vulkan &gpu) : gpu(gpu)
+        {
+            std::copy(std::begin(gpu.bound), std::end(gpu.bound), textures);
+            std::copy(std::begin(gpu.textured), std::end(gpu.textured), used);
+        }
+        ~BatchKeeper()
+        {
+            if (!open || gpu.active || !gpu.Begin(target, with_depth ? &depth : nullptr)) return;
+            for (unsigned i = 0; i < 8; ++i) gpu.SetTexture(i, used[i] ? &textures[i] : nullptr);
+        }
+    };
     bool Present(const unsigned char *bits, int w, int h, int canvas_width, int canvas_height)
     {
+        const BatchKeeper keeper(*this);
         if (!desktop || !CanScanout(bits)) return false;
-        // A recording already owns an idle command buffer. Append the desktop
-        // pass to it, so presentation needs no intermediate submit/fence wait.
+        // Commands that are being recorded take the desktop pass along, so
+        // presentation needs no submission of its own.
         const bool append = recording;
-        if (!append && !Wait()) return false;
         if (!desktop->Acquire(w, h)) return false;
         return Show(bits, append, canvas_width, canvas_height, [&](VkImageView view, unsigned *maximum) {
                    desktop->Record(command, view, int(maximum[4]), int(maximum[5]), maximum);
@@ -2154,6 +2667,7 @@ class Vulkan final : public Gpu::Backend
     }
     bool Draw(const unsigned char *bits, const ScreenArea &area, int canvas_width, int canvas_height, ScreenBuffer &shown)
     {
+        const BatchKeeper keeper(*this);
         if (!buffers || !CanScanout(bits) || area.width <= 0 || area.height <= 0) return false;
         const bool append = recording;
         if (!append && !Wait()) return false;
@@ -2190,6 +2704,45 @@ class Vulkan final : public Gpu::Backend
             for (auto &t : textures)
                 if (t->surface.bits == surface.bits)
                     t->current = false;
+    }
+    // The copy becomes the other picture of the pair (SwapColor), as the next
+    // one of a flip chain would.
+    bool CopyColor(const Gpu::Surface &from, const Gpu::Surface &to) override
+    {
+        if (failed || !from.bits || !to.bits || from.bits == to.bits || from.bits != target.bits ||
+            from.owner != target.owner || from.handle != target.handle || color_invalid || !color_initialized ||
+            from.bit_count != 32 || to.bit_count != 32 || to.width != width || to.height != height ||
+            to.r_mask != from.r_mask || to.g_mask != from.g_mask || to.b_mask != from.b_mask || to.a_mask != from.a_mask)
+            return false;
+        if (spare.surface.bits != to.bits || spare.surface.owner != to.owner || spare.surface.handle != to.handle || !spare.image.image)
+        {
+            Submit();
+            if (!Wait()) return false;
+            SwapColor();
+            DownloadColor();
+            SwapColor();
+            DropSpare();
+            SwapColor();
+            const bool made = MakeColor(width, height);
+            SwapColor();
+            if (!made) return false;
+        }
+        if (!CloseBatch() && !StartCommand()) return false;
+        Barrier(spare.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_ASPECT_COLOR_BIT);
+        VkImageCopy copy = {};
+        copy.srcSubresource = copy.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        copy.extent = {unsigned(width), unsigned(height), 1};
+        vkCmdCopyImage(command, color.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, spare.image.image,
+                       VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
+        Barrier(spare.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_ASPECT_COLOR_BIT);
+        spare.surface = to;
+        spare.invalid = spare.staging_current = false;
+        spare.initialized = spare.dirty = true;
+        spare.dither = dither;
+        spare.serial = ++serials;
+        for (auto &t : textures)
+            if (t->surface.bits == to.bits) t->current = false;
+        return FinishCommand();
     }
     void CpuAccess(const unsigned char *bits, bool write) override
     {
@@ -2243,6 +2796,7 @@ class Vulkan final : public Gpu::Backend
         { return uintptr_t(p) >= uintptr_t(bits) && uintptr_t(p) - uintptr_t(bits) < bytes; };
         for (auto &f : full_pictures)
             if (contains(f.bits)) f.bits = nullptr;
+        if (contains(stand.picture)) stand = {};
         if (contains(target.bits))
         {
             dirty = false;
@@ -2407,7 +2961,10 @@ class Vulkan final : public Gpu::Backend
     std::vector<unsigned char> scratch;
     std::vector<Vertex> converted;
     std::vector<Vertex> flat_vertices;
-    std::vector<unsigned> vertex_remap, index_data;
+    std::vector<unsigned> vertex_remap, vertex_epoch, index_data;
+    unsigned epoch = 0;
+    std::vector<unsigned char> sparse_vertices;
+    std::vector<unsigned short> sparse_indices;
 };
 Vulkan *installed = nullptr;
 } // namespace
@@ -2440,6 +2997,10 @@ bool CanPresent(const unsigned char *bits)
 {
     return installed && installed->CanScanout(bits);
 }
+void SetGamma(float gamma)
+{
+    if (installed) installed->SetGamma(gamma);
+}
 bool Present(const unsigned char *bits, int width, int height, int canvas_width, int canvas_height)
 {
     return installed && installed->Present(bits, width, height, canvas_width, canvas_height);
@@ -2448,9 +3009,9 @@ bool Draw(const unsigned char *bits, const ScreenArea &area, int canvas_width, i
 {
     return installed && installed->Draw(bits, area, canvas_width, canvas_height, shown);
 }
+unsigned long long PictureSerial(const unsigned char *bits) { return installed ? installed->PictureSerial(bits) : 0; }
 void ReadScanout(const unsigned char *bits)
 {
-    if (auto *b = installed)
-    { Gpu::Surface s; s.bits = const_cast<unsigned char *>(bits); b->Sync(s, false); }
+    if (installed) installed->ReadScreen(bits);
 }
 } // namespace HostVulkan

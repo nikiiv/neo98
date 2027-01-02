@@ -37,6 +37,12 @@ class HostBuildOptions(unittest.TestCase):
         self.assertEqual(options.configure(), ('macos-arm64', 'metal'))
         self.assertNotIn('NEO98_WITH_VULKAN', os.environ)
 
+    def test_intel_mac_defaults(self):
+        self.host('darwin', 'x86_64')
+        self.assertEqual(options.configure(), ('macos-x64', 'metal'))
+        with self.assertRaisesRegex(RuntimeError, 'cross compilation'):
+            options.configure('macos-arm64')
+
     def test_explicit_gpu_overrides_environment(self):
         self.host('linux', 'x86_64')
         os.environ['NEO98_GPU'] = 'vulkan'
@@ -65,14 +71,33 @@ class HostBuildOptions(unittest.TestCase):
         self.assertEqual(options.configure(cli=True), ('linux-x64', 'none'))
         self.assertEqual(os.environ['NEO98_WITH_VULKAN'], '0')
 
+    def test_cli_on_mac(self):
+        self.host('darwin', 'arm64')
+        self.assertEqual(options.configure(cli=True), ('macos-arm64', 'none'))
+
     def test_cli_explicit_gpu_rejected(self):
         self.host('linux', 'x86_64')
         with self.assertRaisesRegex(RuntimeError, 'CLI build has no GPU'):
             options.resolve(gpu='vulkan', cli=True)
 
-    def test_unsupported_architecture_rejected(self):
+    def test_raspberry_pi_defaults(self):
         self.host('linux', 'aarch64')
-        with self.assertRaisesRegex(RuntimeError, 'macOS ARM64 or Linux x86_64'):
+        self.assertEqual(options.configure(), ('linux-arm64', 'vulkan'))
+        self.assertEqual(os.environ['NEO98_WITH_VULKAN'], '1')
+        self.assertEqual(options.configure(cli=True), ('linux-arm64', 'none'))
+
+    def test_32_bit_raspberry_pi_os_rejected(self):
+        self.host('linux', 'armv7l')
+        with self.assertRaisesRegex(RuntimeError, '64-bit Raspberry Pi OS'):
+            options.resolve()
+        self.host('linux', 'aarch64')
+        with patch.object(options.sys, 'maxsize', 2 ** 31 - 1), \
+                self.assertRaisesRegex(RuntimeError, '64-bit Raspberry Pi OS'):
+            options.resolve()
+
+    def test_unsupported_architecture_rejected(self):
+        self.host('linux', 'riscv64')
+        with self.assertRaisesRegex(RuntimeError, 'Linux x86_64 or Linux ARM64'):
             options.resolve()
 
     def test_build_only_forwards_options(self):

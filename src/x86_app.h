@@ -29,6 +29,7 @@
 #include "win98_default_locale.h"
 #include "win98_crt_multibyte.h"
 #include "win98_system_locale.h"
+#include "win98_dos_country.h"
 #include "win98_path_family.h"
 #include "win98_shell_dragdrop.h"
 #include "win98_shell_pif.h"
@@ -46,6 +47,8 @@ namespace Win98MessageBox {struct Parameters;struct Buttons;}
 namespace Sound {struct Format;}
 namespace DosVm
 {
+struct ConsoleScreen;
+struct WindowsLaunch;
 struct ClipboardCall;
 struct Frame;
 struct Launch;
@@ -144,7 +147,10 @@ class Application final : private Pe32::AddressSpace
     static void KeepGuestClock();
     static ClockStorage *guest_clock_storage;
     static bool guest_clock_frozen;
-    bool ConfigureKeyboardLayout(const char *map); // Installed physical provider: DE, US, ES or LA, before Start.
+    // The layouts of the machine, before Start: "DE", "US", "ES", "LA", "NO",
+    // "FR", "RU" or the eight digits of any other one, "0000041D"; several
+    // with commas between them.
+    bool ConfigureKeyboardLayout(const char *map);
     // VkKeyScan of the installed layout: shift state (1 SHIFT, 2 CTRL, 4 ALT)
     // over the virtual key, FFFFh when the layout has no key for it.
     unsigned KeyScan(unsigned character);
@@ -202,6 +208,10 @@ class Application final : private Pe32::AddressSpace
     // that started another program and left is out of the picture; what
     // decides is the last process still running.
     static bool SessionWaitingForInput();
+    // For a run nobody watches (neo98-cli with NEO98_CLI_IDLE_SKIP_MS): the turns the threads of all processes have had,
+    // and the clock of the machine put forward, for the time in which nothing could run.
+    static unsigned long long turns_total;
+    static void AdvanceClock(unsigned long long microseconds);
     // How many records of the session-wide named-object namespace still have
     // a handle on them. A test uses it to see that a session leaves none.
     static unsigned LiveKernelObjects();
@@ -248,9 +258,16 @@ class Application final : private Pe32::AddressSpace
     {
         return api_calls;
     }
-    // Pictures the display driver put on the screen: flips, and blits into
-    // the primary surface (a game in a window). A frame counter for tests.
+    // Pictures the program put on the screen: flips, blits into the primary
+    // surface (a game in a window), and those of Glide and OpenGL.
     unsigned HalPresents() const { return hal_presents; }
+    void CountHalPresent()
+    {
+        ++hal_presents;
+        ++session_presents;
+    }
+    // The same of all programs of the machine, for the host's window.
+    static unsigned SessionPresents() { return session_presents; }
     // A host may present a synchronized flip immediately. The display's
     // retrace clock is shared by all programs, including shell children.
     static unsigned PacedFrameSerial() { return paced_frame_serial; }
@@ -316,6 +333,10 @@ class Application final : private Pe32::AddressSpace
     // in full screen): the guest may choose it, and the registry stores it
     // like any other. Ignored while SetHostDisplay holds a size.
     static void OfferHostScreen(int width, int height);
+    // The same when the screen changes its size while Windows runs (View >
+    // Keep full screen below the notch): a desktop that has one of the sizes
+    // offered for the old screen gets the same one of the new screen.
+    static void ResizeHostScreen(int old_width, int old_height, int width, int height);
     static bool HostDisplayPending();
     // A window of the guest the user picked on the Mac (Mission Control, the
     // window menu): it comes to the foreground on the same kind of thread.
@@ -435,6 +456,8 @@ class Application final : private Pe32::AddressSpace
     static Application *Win32StandInProcess(unsigned word);
     bool Win32ModulePath(const Application &other, char *path, unsigned capacity);
     static unsigned Win32ExpectedVersion(const Application &other);
+    Application *Win16ForeignProgram(const char *bare) const;
+    unsigned Win16ForeignModule(const Application &other) const;
     unsigned Win16ForeignInstance(unsigned hwnd) const;
     unsigned Win16StartError(const char *command);
     // The selector of the task database of a 16-bit program's process, or 0,
@@ -469,11 +492,17 @@ private:
     bool ReadsInput(unsigned thread_id, unsigned since);
     bool InputUnread();
     bool InputForStoppedThread(const User::InputPacket &);
-    int NextInput();
-    bool InputPending() { return NextInput() >= 0; }
+    // For the thread with this id, or 0 for the one that runs.
+    int NextInput(unsigned thread = 0);
+    bool InputPending(unsigned thread = 0) { return NextInput(thread) >= 0; }
     unsigned HeldInputStatus(unsigned index, bool observe, unsigned mask);
-    int MatchingInput(unsigned hwnd, unsigned minimum, unsigned maximum);
+    int MatchingInput(unsigned hwnd, unsigned minimum, unsigned maximum, unsigned thread = 0);
     void RoutePacket(unsigned offset);
+    // The press, release or key a thread routes at the moment: the thread, the
+    // time it began, and the number of the delivery (InputBeingRouted).
+    struct Routing { unsigned thread = 0, since = 0, delivery = 0; } routing;
+    bool RoutingOpen();
+    bool InputBeingRouted(unsigned thread = 0);
     unsigned InputThread();
     unsigned input_thread = 0;
     void MouseFocus(unsigned hwnd, bool focus = true);
@@ -500,6 +529,7 @@ private:
     unsigned NewHookHandle();
     unsigned LinkHook(HookEnvironment &, unsigned handle, int type, unsigned thread, unsigned procedure);
     static Application *HookThreadOwner(unsigned thread);
+    void ShareKeyboardLayouts();
     unsigned SetForeignThreadHook(int type, unsigned procedure, unsigned module, unsigned thread);
     struct CbtDestroyEnvironment;
     unsigned CbtDestroyWindow(unsigned,bool);
@@ -590,6 +620,18 @@ private:
     // The gate for software interrupts of the 32-bit guest, in
     // src/x86_interrupts.cpp.
     static void GuestInterrupt(Cpu &, unsigned number, void *context);
+    // TIB+20h. On Windows 98 this is not the process id of NT: KERNEL32 puts
+    // the thread's debug buffer there when it hands a thread to the debugger
+    // of its process, and zero stays everywhere else. SafeDisc reads it. An ARM64 process has the TIB of its own system.
+    unsigned TibDebugContext(unsigned teb) const { return Arm64Process() ? process_id : debugger_process ? teb + 0xf00 : 0; }
+    // The interrupt table a program can read and change
+    // (src/x86_interrupt_table.inc), and the thread that took itself to ring
+    // 0 through it.
+    unsigned ring0_thread = 0;
+    bool interrupt_reported = false;
+    void InitializeInterruptTable();
+    bool ChangedInterruptHandler(unsigned vector);
+    bool Ring0Instruction();
     // Port input of the guest, src/x86_app.cpp. The refresh rate is the one the
     // display driver of this port reports for its modes.
     PcVga::Device *vga = nullptr;
@@ -942,6 +984,7 @@ private:
     bool AddSliceHook();
     void ArmSlice();
     bool SliceEveryBlock();
+    bool LeftHandlerFrames();
     static void Slice(Cpu &, unsigned address, void *context);
     bool Dispatch();
     // The gate of an import on the positive list carries its own return
@@ -1662,7 +1705,8 @@ private:
     bool dci_frame_access = false;
     unsigned long long dci_frame_time = 0;   // one clock for the whole display
     static inline unsigned paced_frame_serial = 0;
-    void PaceFrame();                        // src/x86_ddraw_driver.cpp
+    static inline unsigned session_presents = 0;   // SessionPresents
+    void PaceFrame(unsigned periods = 1);    // src/x86_ddraw_driver.cpp
     unsigned DciEndAccess(unsigned surface);
     unsigned DciDestroySurface(unsigned surface);
     unsigned DirectDrawVxdControl(const unsigned *);
@@ -1717,6 +1761,8 @@ private:
     bool ShrinkerVxdOpen(const char *name);
     unsigned ShrinkerVxdControl(const unsigned *);
     unsigned ShrinkerUnpack(const char *path, unsigned block, unsigned base);
+    // src/x86_memory.cpp: \\.\VFIXMEM.VXD, the memory of CyberFlix' games.
+    unsigned FixedMemoryVxdControl(const unsigned *);
     // src/x86_memory.cpp: \\.\QUARTZ.VXD, DirectShow's ring buffers.
     struct QuartzRing { unsigned base = 0, pages = 0; void *host = nullptr; };
     QuartzRing quartz_rings[8];
@@ -1815,8 +1861,11 @@ private:
     unsigned OpenGLApi(unsigned entry, const unsigned *args);
     OpenGL::Context *OpenGLContext(unsigned dhglrc);
     void OpenGLPresent(unsigned hwnd, const OpenGL::Picture &picture);
+    void OpenGLReadScreen();
+    void OpenGLSettle();
     void OpenGLRelease();
     void OpenGLStateSync();   // before a saved state: src/x86_opengl.cpp
+    void OpenGLStateLoaded(); // and after one was loaded
     // src/x86_glide.cpp: GLIDE2X.DLL, the Glide 2 driver of a 3dfx card, on
     // the same rasterizer.
     struct GlideState;
@@ -1831,8 +1880,9 @@ private:
     unsigned GlideApi(unsigned ordinal, const unsigned *args);
     void GlideRelease();
     void GlideStateSync();   // before a saved state: src/x86_glide.cpp
+    void GlideReadScreen();  // writes the bytes of a picture shown without a copy
     bool GlideRegistryString(const char *value, char *out, unsigned capacity);
-    // src/x86_glide_page.inc: GLIDEPAG.DLL, the page "Glide" of the display
+    // src/x86_glide_page.inc: GLIDEPAG.DLL, the page "3D Tools" of the display
     // properties, a shell extension of DESK.CPL. Its entries take the route
     // of the driver with numbers from 0x1000.
     static const char *GlidePageModule();
@@ -1840,7 +1890,10 @@ private:
     static unsigned GlidePageArgumentCount(const char *name);   // stack words, or ~0u
     unsigned GlidePageApi(unsigned entry, const unsigned *args);
     unsigned GlidePageTables();
-    bool GlidePageStore(int scale, bool smooth);
+    bool GlidePageStore(const char *const *names, const int *values, unsigned count);
+    void GlidePageBanner(unsigned item);
+    void GlidePageInfo(unsigned card, unsigned label);
+    static void Load3DSettings();
     HalSurface *HalSurfaceByLcl(unsigned lcl);
     HalSurface *HalSurfaceByHandle(unsigned handle, bool buffer = false, unsigned local = 0);
     bool HalBufferBytes(unsigned lcl, unsigned &address, unsigned &size);
@@ -1859,7 +1912,7 @@ private:
     const HalVertexShader *HalVertexShaderOf(HalContext &);
     const HalVertexShader *HalVertexShaderOf(HalContext &, unsigned handle);
     unsigned HalElementsOf(const HalVertexShader &, HalElement *elements);
-    bool HalGatherInputs(HalContext &, const HalElement *elements, unsigned count, unsigned first, unsigned vertices,
+    bool HalGatherInputs(HalContext &, const HalElement *elements, unsigned count, unsigned offset, unsigned vertices,
                          unsigned vertex_base, unsigned &slots);
     bool HalPackDeclaration(const HalElement *elements, unsigned count, bool pretransformed, unsigned vertices, unsigned slots,
                             unsigned &fvf, unsigned &stride);
@@ -2166,7 +2219,9 @@ private:
     // thread runs RunDosVm natively and owns the `tty` window. src/x86_dos_vm.cpp.
     struct DosVmState;
     DosVmState *dos_vm = nullptr;
-    bool StartDosVm(const unsigned char *, unsigned, const char *, const char *);
+    bool StartDosVm(const unsigned char *, unsigned, const char *, const char *, bool windows_console = false);
+    bool StartsConsoleWindow(const void *image, unsigned length) const;
+    static unsigned child_creation_flags; // dwCreationFlags of the CreateProcess that starts one
     void RunDosVm();
     bool DosVmCreateWindow();
     void DosVmFrame(const DosVm::Frame &);
@@ -2231,7 +2286,14 @@ private:
     void DosVmPaste();
     void DosVmClipboardCall(DosVm::ClipboardCall &call);
     bool DosVmWindowsPath(const char *dos, char (&out)[260]);
-    void DosVmRunWindowsProgram(const char *program, const char *arguments, const char *directory, bool wait);
+    void DosVmRunWindowsProgram(const DosVm::WindowsLaunch &launch);
+    // The console of the console program DOS waits for (struct DosConsole).
+    bool DosConsoleOpen(const DosVm::WindowsLaunch &launch, unsigned rows, unsigned (&handles)[3]);
+    void DosConsoleShow();
+    bool DosConsoleKey(unsigned vk, unsigned lp, bool down);
+    bool DosConsolePaste(const char *text);
+    void DosConsoleEnd(unsigned code);
+    void DosConsoleDrop(bool terminate);
     void DosVmTitle();
     void DosVmExit(unsigned code);
     void DosVmKeepPlace();
@@ -2278,6 +2340,7 @@ private:
         ~Win16TaskStack();
     };
     bool Win16Descriptor(unsigned selector);
+    void Win16ReloadSegments(unsigned selector);
     unsigned Win16Segment(unsigned base, unsigned limit, bool code, bool big);
     void Win16FreeSelector(unsigned selector);
     unsigned Win16Linear(unsigned selector, unsigned offset) const;
@@ -2300,12 +2363,26 @@ private:
     // DOS's country tables in the first megabyte (src/ne_loader.cpp).
     enum : unsigned { DosCollateAddress = 0x0600, DosUpperAddress = 0x0710, DosCaseMapAddress = 0x07a0 };
     bool Win16DosCountry();
+    // The country and the code page of DOS, COUNTRY= of CONFIG.SYS: 1 and 437
+    // without it (src/win98_dos_country.h).
+    const Win98DosCountry::Table &DosCountry();
+    unsigned DosCountryPage();
+    unsigned DosCountryNumber();
     bool Win16DosCaseMap(unsigned segment, unsigned offset, unsigned &ax);
     unsigned Win16FindLibrary(const char *module, char (&full)[260], unsigned char *&bytes,
                               unsigned &length);
     Win16Module *Win16Place(const char *path, unsigned char *bytes, unsigned length, bool library,
                             unsigned &error);
+    Win16Module *Win16Library(const char *module, unsigned &error);
     bool Win16ModuleDatabase(Win16Module &);
+    // Programs that load themselves; src/win16_self_load.cpp.
+    bool Win16SelfLoadDatabase(Win16Module &);
+    bool Win16SelfLoadPrepare(Win16Module &, unsigned &error);
+    bool Win16SelfLoadTask();
+    bool Win16SelfLoadStart();
+    unsigned Win16SelfLoadEntry(unsigned handle, unsigned ordinal);
+    bool Win16SelfLoadCall(unsigned ordinal, const Win16Frame &, unsigned &result, unsigned &words);
+    void Win16EntryRegisters(const Win16Module &);
     bool Win16LoadSegments(Win16Module &, unsigned &error);
     void Win16PatchEntries(Win16Module &);
     bool Win16Relocate(Win16Module &, unsigned number, unsigned &error);
@@ -2538,6 +2615,7 @@ private:
     // signature behind the records of EnumFontFamilies.
     bool win16_font_extended = false;
     unsigned Win16HookCallback(unsigned procedure, unsigned code, unsigned wparam, unsigned lparam);
+    unsigned Win16NextHook(unsigned hook, unsigned code, unsigned wparam, unsigned lparam);
     unsigned Win16Far(unsigned flat);
     void Win16NoteFarAlias(unsigned flat, unsigned far_pointer);
     unsigned Win16RememberFar(unsigned far_pointer);
@@ -2744,13 +2822,17 @@ private:
                              unsigned owner, unsigned procedure, unsigned parameter, bool modal);
     unsigned Win16DialogIndirect(unsigned instance, unsigned address, unsigned size, unsigned owner,
                                  unsigned procedure, unsigned parameter, bool modal);
-    bool Win16EnterLibrary(Win16Module &);
-    bool Win16LibraryEntryPoint(Win16Module &);
+    // With `refused`, a library that answers 0 sets it and ends only the
+    // LoadLibrary that asked for it, not the program.
+    bool Win16EnterLibrary(Win16Module &, bool *refused);
+    bool Win16LibraryEntryPoint(Win16Module &, bool *refused);
+    bool Win16LibraryRefused(const char *text, bool *refused);
     // FreeLibrary: KRNL386, the WEP call and the removal of
     // DelModule.
     bool Win16FreeLibrary(unsigned word);
     bool Win16CallExit(Win16Module &);
-    bool Win16EnterLibraries(Win16Module &);
+    Win16Module *Win16NextLibrary(Win16Module &, bool *seen);
+    bool Win16EnterLibraries(Win16Module &, bool *refused = nullptr);
     bool Win16EnterLibraries();
 
   public:
@@ -2854,7 +2936,7 @@ private:
     bool Win16SlThunk(const Win16Frame &frame, unsigned &result, unsigned &words);
     unsigned Win16HostedProcedure(unsigned module, unsigned ordinal);
     unsigned Win16HostedLoad(const char *path);
-    void Win16HostedUnwind(unsigned first);
+    void Win16UnwindLibraries(unsigned first);
     bool Win16HostedModule(unsigned handle);
     unsigned Win16HostedOrdinal(unsigned handle, const char *name);
     unsigned Win16HostedInstance(unsigned module);
@@ -3198,6 +3280,8 @@ private:
     // directory, and IsValidCodePage.
     bool CodePageFile(unsigned page, char *out, unsigned capacity);
     const Win98Nls::Table *DriveCodePage(unsigned page);
+    // The table of any single-byte code page of the installation, or null.
+    const Win98Nls::Table *CodePageTable(unsigned page);
     bool ValidCodePage(unsigned page);
     const char *LocaleValue(unsigned,unsigned);
     const char *LocaleOverride(unsigned,unsigned);
@@ -3300,7 +3384,8 @@ private:
     struct CharacterTypeEnvironment;
     unsigned StringTypeApi(const unsigned *args);
     unsigned CharacterCaseApi(ApiName,const unsigned*);
-    unsigned CompareStringApi(const unsigned*);
+    // fault: for lstrcmp, whose original catches a string that cannot be read.
+    unsigned CompareStringApi(const unsigned*, bool *fault = nullptr);
     unsigned CharacterApi(unsigned, const unsigned *);
     unsigned WideStringApi(ApiName, const unsigned *);
     struct FindEnvironment;
@@ -3654,18 +3739,19 @@ private:
     void ProcessSentMessages(bool activations = true);
     unsigned SendCrossThread(unsigned,unsigned,unsigned,unsigned,unsigned timeout=0,unsigned flags=0,bool *completed=nullptr);
     // SendNotifyMessage to a window of another thread: queued, no wait.
-    unsigned SendNotify(unsigned hwnd,unsigned message,unsigned wp,unsigned lp);
+    unsigned SendNotify(unsigned hwnd,unsigned message,unsigned wp,unsigned lp,unsigned callback=0,unsigned data=0);
     bool CopyMessageString(Application&receiver,unsigned string,unsigned&block);
     unsigned SentMessageApi(ApiName,const unsigned *);
     void FreeSentMessages();
     unsigned ThreadApi(ApiName, const unsigned *);
     unsigned KernelAsyncApi(ApiName, const unsigned *);
-    unsigned ThreadContext(unsigned index, unsigned context, unsigned flags, bool set);
+    unsigned ThreadContext(unsigned index, unsigned context, unsigned flags, bool set, Application *caller = nullptr);
     void ContinueContext(unsigned context);
     bool EnqueueApc(unsigned,unsigned,const unsigned *,unsigned,unsigned);
     bool DeliverApcs();
     unsigned KeyboardLayoutApi(ApiName, const unsigned *);
     struct KeyboardLayoutEnvironment;
+    static unsigned KeyboardAnswer(unsigned thread, User::KeyboardQuestion, unsigned language);
     Win98KeyboardLayout::State keyboard_layout_state{1,1,0,0,{{0x04090409,1,0}}};
     struct ThreadControlEnvironment;
     unsigned ThreadControlApi(ApiName, const unsigned *);
@@ -3949,6 +4035,15 @@ private:
     unsigned ConsoleApi(ApiName, const unsigned *);
     bool ConsoleReady() const;
     void ConsoleKey(unsigned,unsigned,bool,unsigned,bool);
+    bool OpenConsoleScreen(const DosVm::ConsoleScreen &from, const char *title);
+    void ConsoleScreenNow(DosVm::ConsoleScreen &out, char *title, unsigned capacity) const;
+    bool TakeConsoleKey(unsigned &key, unsigned &scan, bool &extended, bool &down);
+    unsigned ConsoleKeyRoom() const;
+    bool ConsoleProcessesInput() const; // ENABLE_PROCESSED_INPUT
+    void ConsoleControlAll(unsigned event, bool terminate);
+    void ConsoleControl(unsigned event);
+    static constexpr unsigned ConsoleControlThread = 0x71000f60;
+    void RunConsoleControlThread();
     void FreeConsoleState();
     unsigned ProcessDwordApi(const unsigned *);
     // KERNEL32 ordinal-only exports 61..122.
@@ -4072,6 +4167,9 @@ private:
         bool calling_exception_handler = false;
         unsigned handler_frame[32] = {}, handler_frames = 0, abandon_from = ~0u;
         unsigned abandoned_callbacks = 0;
+        // The blocks Slice has seen one by one since the last step of an
+        // exception, a handler called or RtlUnwind done (SliceEveryBlock).
+        unsigned watched_blocks = 0;
     };
     struct Thread
     {
@@ -4840,6 +4938,7 @@ private:
     // there after the clipboard closed.
     void ServeHostClipboard();
     void PublishClipboard();
+    Win98Nls::Table ClipboardPage(bool oem);
     void RenderHostClipboard(unsigned format);
     unsigned ClipboardAtom(unsigned, unsigned, unsigned char *, unsigned);
     static unsigned system_brushes[32];

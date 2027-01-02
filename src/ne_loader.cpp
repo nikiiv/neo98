@@ -27,6 +27,7 @@
 #include "win16_machine.h"
 #include "win98_win16_user.h"
 #include "win16_string_code.h"
+#include "dos_vm.h"
 #include "x86_app.h"
 #include "system_vm.h"
 #include <stdlib.h>
@@ -139,6 +140,25 @@ bool Application::Win16Descriptor(unsigned selector)
             Protect(StringCodeBase, 4096, 7);
     }
     return Store(LdtBase + index * 8, bytes, sizeof bytes);
+}
+// The host of DPMI returns from INT 31h with the segment registers of its
+// client, and loading one reads its descriptor again: what the call changed
+// holds from the next instruction on. SimTower's copy loops give their own
+// code segment the default size of 32 bits this way and go on in it; an
+// emulated processor kept the descriptor it had and the loop never began.
+void Application::Win16ReloadSegments(unsigned selector)
+{
+    const auto *entry = selectors.Find(selector << 16);
+    if (!entry)
+        return;
+    static const int segments[] = {Reg::Cs, Reg::Ss, Reg::Ds, Reg::Es, Reg::Fs, Reg::Gs};
+    for (const int reg : segments)
+    {
+        const unsigned loaded = Register(reg) & 0xffff;
+        // CS takes only code, SS only data.
+        if ((loaded | 3) == (selector | 3) && (reg == Reg::Cs ? entry->code : reg != Reg::Ss || !entry->code))
+            Register(reg, loaded);
+    }
 }
 // A descriptor for a block of the process address space. `limit` is the last
 // addressable byte, as the descriptor counts it.
@@ -316,7 +336,7 @@ unsigned Application::Win16SystemOrdinal(const char *module, const char *name)
         {"COMMCTRL", "DPA_InsertPtr", 334},     {"COMMCTRL", "DPA_SetPtr", 335},
         {"COMMCTRL", "DPA_DeletePtr", 336},     {"COMMCTRL", "DPA_DeleteAllPtrs", 337},
         {"COMMCTRL", "DPA_Sort", 338},          {"COMMCTRL", "DPA_Search", 339},
-        {"DISPLAY", "ValidateMode", 700},
+        {"DISPLAY", "SetPaletteTranslate", 24}, {"DISPLAY", "ValidateMode", 700},
     };
     // Named KRNL386 entry points served by these gates. Exclude __AHSHIFT,
     // __AHINCR and __WINFLAGS because they are constants, not callable
@@ -660,10 +680,10 @@ Application::Win16Module *Application::Win16Place(const char *path, unsigned cha
         delete[] bytes;
         return nullptr;
     }
-    // A self-loading module carries its own loader in segment one and expects
-    // the kernel to call it for every segment. That is a second loader with a
-    // different contract; this one refuses the module instead of pretending.
-    if (module.image.SelfLoading())
+    // A program that loads itself starts through its own loader
+    // (src/win16_self_load.cpp). A library of that kind is refused: its loader
+    // would have to run while the program that needs it is still being placed.
+    if (module.image.SelfLoading() && library)
     {
         error = Win98Ne::BadFormat;
         delete[] bytes;
@@ -679,7 +699,9 @@ Application::Win16Module *Application::Win16Place(const char *path, unsigned cha
     module.references = 1;
     if (slot == machine.module_count)
         ++machine.module_count;
-    if (!Win16ModuleDatabase(module) || !Win16LoadSegments(module, error))
+    if (!(module.image.SelfLoading() ? Win16SelfLoadDatabase(module) : Win16ModuleDatabase(module)) ||
+        !Win16LoadSegments(module, error) ||
+        (module.image.SelfLoading() && !Win16SelfLoadPrepare(module, error)))
     {
         error = error ? error : Win98Ne::BadFormat;
         // The slot stays taken (libraries it imported may lie behind it), but
@@ -872,7 +894,9 @@ bool Application::Win16LoadSegments(Win16Module &module, unsigned &error)
     module.memory = new unsigned[count + 1]();
     module.segments = count;
     const unsigned automatic = module.image.AutoDataSegment();
-    for (unsigned number = 1; number <= count; ++number)
+    // KERNEL places only the first segment of a program that loads itself.
+    const unsigned placed_segments = module.image.SelfLoading() && count ? 1 : count;
+    for (unsigned number = 1; number <= placed_segments; ++number)
     {
         Win98Ne::Segment segment;
         if (!module.image.SegmentAt(number, segment))
@@ -935,7 +959,7 @@ bool Application::Win16LoadSegments(Win16Module &module, unsigned &error)
         if (number == automatic)
             module.instance = module.selector[number];
     }
-    for (unsigned number = 1; number <= count; ++number)
+    for (unsigned number = 1; number <= placed_segments; ++number)
         if (!Win16Relocate(module, number, error))
         {
             if (log)
@@ -949,7 +973,7 @@ bool Application::Win16LoadSegments(Win16Module &module, unsigned &error)
         }
     // KRNL386 reports each loaded segment to the debugger hook (ptrace 50h),
     // which TOOLHELP turns into NFY_LOADSEG.
-    for (unsigned number = 1; number <= count; ++number)
+    for (unsigned number = 1; number <= placed_segments; ++number)
         if (module.selector[number])
             Win16ToolhelpLoadSegment(module, number);
     return state != Failed;
@@ -1290,20 +1314,46 @@ bool Application::Win16SetupxRealModeCall()
     Register(Reg::Eax, (Register(Reg::Eax) & 0xffff0000u) | answer);
     return true;
 }
-// DOS's country tables, as Win98's DOS has them built in without COUNTRY= in
-// CONFIG.SYS: country 001 with code page 437, the same entry that
-// C:\WINDOWS\COMMAND\COUNTRY.SYS carries, read from there once. The
-// file: the header "\xFFCOUNTRY", the entry table at the doubleword +13h (a
-// word count, then records of a word length, country, code page, two words
-// and the doubleword offset of the information table), the information table
-// (a word count, then records of a word length, the identifier and a
-// doubleword offset), each table behind an eight byte name and a word size.
-// The collating table (6) and the upper case table (2) go into the first
-// megabyte where DOS keeps its data (0600h and 0710h), the country
-// information (1) stays here for INT 21h 6501h with the far address of the
-// case map routine in it. That routine is a RETF; DPMI 0301h
-// runs its work natively (Win16DosCaseMap). False when the file or the entry
-// is missing.
+// DOS's country tables (src/win98_dos_country.h): the country and the page
+// COUNTRY= of CONFIG.SYS names, or country 001 with page 437, which DOS has
+// built in. Read once; a program sees a changed CONFIG.SYS after the next
+// start of Windows, as with DOS.
+const Win98DosCountry::Table &Application::DosCountry()
+{
+    static Win98DosCountry::Table table;
+    if (table.number) return table;
+    auto read = [&](const char *path, unsigned limit, unsigned &done) -> unsigned char * {
+        unsigned handle = 0, status = 0, size = 0;
+        if (files.Open(path, 1, 3, 3, 0x80, handle, status)) return nullptr;
+        unsigned char *data = nullptr;
+        if (!files.Size(handle, size) && size && size <= limit)
+        {
+            data = new unsigned char[size];
+            if (files.Read(handle, data, size, done) || done != size) { delete[] data; data = nullptr; }
+        }
+        files.Close(handle);
+        return data;
+    };
+    unsigned size = 0, number = 0, page = 0;
+    unsigned char *config = read("C:\\CONFIG.SYS", 1u << 16, size);
+    const bool line = config && Win98DosCountry::Line(reinterpret_cast<const char *>(config), size, number, page);
+    delete[] config;
+    unsigned char *data = read("C:\\WINDOWS\\COMMAND\\COUNTRY.SYS", 1u << 20, size);
+    if (!data) return table;
+    if (line && Win98DosCountry::Read(data, size, number, page, table)) DosVm::SetCountry(&table);
+    // DOS's own table of country 001 separates the date with '-' (38h,
+    // measured with Windows 98 SE without COUNTRY=), COUNTRY.SYS has '/'.
+    else if (Win98DosCountry::Read(data, size, 1, 437, table)) table.info[0x0f] = '-';
+    delete[] data;
+    return table;
+}
+unsigned Application::DosCountryPage() { const auto &t = DosCountry(); return t.number ? t.page : 437; }
+unsigned Application::DosCountryNumber() { const auto &t = DosCountry(); return t.number ? t.number : 1; }
+// The collating table and the upper case table go into the first megabyte
+// where DOS keeps its data (0600h and 0710h), the country information stays
+// here for INT 21h 6501h with the far address of the case map routine in it.
+// That routine is a RETF; DPMI 0301h runs its work natively
+// (Win16DosCaseMap). False when the file or the entry is missing.
 bool Application::Win16DosCountry()
 {
     auto &machine = *win16.state;
@@ -1312,57 +1362,23 @@ bool Application::Win16DosCountry()
     const unsigned image = Win16RealModeImage();
     if (!image)
         return false;
-    unsigned handle = 0, status = 0, size = 0, done = 0;
-    if (files.Open("C:\\WINDOWS\\COMMAND\\COUNTRY.SYS", 1, 3, 3, 0x80, handle, status))
+    const auto &country = DosCountry();
+    if (!country.number)
         return false;
-    unsigned char *data = nullptr;
-    bool ok = !files.Size(handle, size) && size >= 0x17 && size <= (1u << 20);
-    if (ok) { data = new unsigned char[size]; ok = data && !files.Read(handle, data, size, done) && done == size; }
-    files.Close(handle);
-    auto word = [&](unsigned at) { return at + 2 <= size ? unsigned(data[at] | data[at + 1] << 8) : 0u; };
-    auto dword = [&](unsigned at) { return at + 4 <= size ? word(at) | word(at + 2) << 16 : 0u; };
-    unsigned found[8] = {};
-    if (ok && !memcmp(data, "\xff" "COUNTRY", 8))
-    {
-        const unsigned entries = dword(0x13);
-        const unsigned count = word(entries);
-        for (unsigned i = 0, at = entries + 2; i < count && at + 14 <= size; ++i, at += word(at) + 2)
-        {
-            if (word(at + 2) != 1 || word(at + 4) != 437)
-                continue;
-            const unsigned info = dword(at + 10);
-            for (unsigned j = 0, n = word(info); j < n && info + 2 + j * 8 + 8 <= size; ++j)
-            {
-                const unsigned id = word(info + 2 + j * 8 + 2), where = dword(info + 2 + j * 8 + 4);
-                if (id < 8 && where + 10 <= size && data[where] == 0xff)
-                    found[id] = where + 8;
-            }
-            break;
-        }
-    }
-    ok = ok && found[1] && found[2] && found[6] && word(found[1]) == 0x26 && word(found[2]) == 128 &&
-         word(found[6]) == 256 && found[1] + 2 + 0x26 <= size && found[2] + 2 + 128 <= size &&
-         found[6] + 2 + 256 <= size;
-    if (ok)
-    {
-        Store(image + DosCollateAddress, data + found[6], 2 + 256);
-        Store(image + DosUpperAddress, data + found[2], 2 + 128);
-        const unsigned char retf = 0xcb;
-        Store(image + DosCaseMapAddress, &retf, 1);
-        memcpy(machine.country_info, data + found[1] + 2, 0x26);
-        // DOS's own table of country 001, which Windows 98 SE answers without
-        // COUNTRY= (38h, measured), separates the date with '-' where
-        // COUNTRY.SYS has '/'.
-        machine.country_info[0x0f] = '-';
-        // The case map routine's far address at +16h of the information.
-        machine.country_info[0x16] = (unsigned char)(DosCaseMapAddress & 0xff);
-        machine.country_info[0x17] = (unsigned char)((DosCaseMapAddress - 0x600) >> 8);
-        machine.country_info[0x18] = 0x60;
-        machine.country_info[0x19] = 0x00;
-        machine.country_loaded = true;
-    }
-    delete[] data;
-    return ok;
+    const unsigned char order_size[2] = {0x00, 0x01}, upper_size[2] = {0x80, 0x00}, retf = 0xcb;
+    Store(image + DosCollateAddress, order_size, 2);
+    Store(image + DosCollateAddress + 2, country.order, sizeof country.order);
+    Store(image + DosUpperAddress, upper_size, 2);
+    Store(image + DosUpperAddress + 2, country.upper, sizeof country.upper);
+    Store(image + DosCaseMapAddress, &retf, 1);
+    memcpy(machine.country_info, country.info, 0x26);
+    // The case map routine's far address at +16h of the information.
+    machine.country_info[0x16] = (unsigned char)(DosCaseMapAddress & 0xff);
+    machine.country_info[0x17] = (unsigned char)((DosCaseMapAddress - 0x600) >> 8);
+    machine.country_info[0x18] = 0x60;
+    machine.country_info[0x19] = 0x00;
+    machine.country_loaded = true;
+    return true;
 }
 // The case map routine of the country information: AL of 80h and above to
 // upper case through the country table, below that unchanged.
@@ -1456,6 +1472,36 @@ unsigned Application::Win16FindLibrary(const char *module_name, char (&full)[260
     }
     return result;
 }
+// A shipped 16-bit library by the name a program imports it with, loaded now
+// if it is not there yet.
+Application::Win16Module *Application::Win16Library(const char *module_name, unsigned &error)
+{
+    if (Win16Module *module = Win16Find(module_name))
+        return module;
+    char full[260];
+    unsigned char *bytes = nullptr;
+    unsigned length = 0;
+    const unsigned result = Win16FindLibrary(module_name, full, bytes, length);
+    if (!result)
+        return Win16Place(full, bytes, length, true, error);
+    error = result;
+    // KRNL386 shows nothing for a library it cannot find: its only
+    // "Windows cannot find" box (string 4) belongs to
+    // OpenFile with OF_PROMPT, and LoadModule never passes that flag.
+    // The start fails with the loader's error, 2, and the loader keeps
+    // the name, which KERNEL32 ordinal 91 (PK16FNF) hands to SHELL32.
+    // SHELL32 asks for it after CreateProcess failed with 2,
+    // 3, 123 or 161 on an NE file and says "Cannot find %1. Windows
+    // needs this file to run %2." (string 1941h).
+    snprintf(win16_not_found, sizeof win16_not_found, "%s.DLL", module_name);
+    if (log)
+    {
+        char text[320];
+        snprintf(text, sizeof text, "MISSING WIN16 MODULE %s", win16_not_found);
+        log(text);
+    }
+    return nullptr;
+}
 // One import of a 16-bit module. A module whose 16-bit side is ours answers
 // with a gate; anything else is a shipped 16-bit DLL and is loaded as the
 // original code it is.
@@ -1485,37 +1531,9 @@ unsigned Application::Win16Import(const char *module_name, const char *symbol, u
             error = 8;
         return pointer;
     }
-    Win16Module *module = Win16Find(module_name);
+    Win16Module *module = Win16Library(module_name, error);
     if (!module)
-    {
-        char full[260];
-        unsigned char *bytes = nullptr;
-        unsigned length = 0;
-        const unsigned result = Win16FindLibrary(module_name, full, bytes, length);
-        if (result)
-        {
-            error = result;
-            // KRNL386 shows nothing for a library it cannot find: its only
-            // "Windows cannot find" box (string 4) belongs to
-            // OpenFile with OF_PROMPT, and LoadModule never passes that flag.
-            // The start fails with the loader's error, 2, and the loader keeps
-            // the name, which KERNEL32 ordinal 91 (PK16FNF) hands to SHELL32.
-            // SHELL32 asks for it after CreateProcess failed with 2,
-            // 3, 123 or 161 on an NE file and says "Cannot find %1. Windows
-            // needs this file to run %2." (string 1941h).
-            snprintf(win16_not_found, sizeof win16_not_found, "%s.DLL", module_name);
-            if (log)
-            {
-                char text[320];
-                snprintf(text, sizeof text, "MISSING WIN16 MODULE %s", win16_not_found);
-                log(text);
-            }
-            return 0;
-        }
-        module = Win16Place(full, bytes, length, true, error);
-        if (!module)
-            return 0;
-    }
+        return 0;
     unsigned number = ordinal;
     if (!number && *symbol)
         number = Win16Ordinal(*module, symbol);
@@ -1929,9 +1947,11 @@ unsigned Application::Win16StartError(const char *command)
 // in capitals.
 bool Application::Win32ModulePath(const Application &other, char *path, unsigned capacity)
 {
-    if (!other.modules[0].path[0])
+    // A 16-bit program has its file in the module table of its task.
+    const char *own = other.Win16Process() ? other.win16.state->modules[0].path : other.modules[0].path;
+    if (!own[0])
         return false;
-    snprintf(path, capacity, "%s", other.modules[0].path);
+    snprintf(path, capacity, "%s", own);
     if (const unsigned scratch = Allocate(520))
     {
         Store(scratch, path, unsigned(strlen(path)) + 1);
@@ -1946,10 +1966,12 @@ bool Application::Win32ModulePath(const Application &other, char *path, unsigned
             *c = char(*c - 32);
     return true;
 }
-// The version a 32-bit program's module expects: its subsystem's, 4.0 when
-// the file says none.
+// The version the module of another program expects: that of its header, or
+// for a 32-bit one its subsystem's, 4.0 when the file says none.
 unsigned Application::Win32ExpectedVersion(const Application &other)
 {
+    if (other.Win16Process())
+        return other.win16.state->modules[0].image.ExpectedVersion();
     const auto *pe = other.modules[0].pe;
     const unsigned version = pe ? pe->SubsystemVersion() : 0; // major << 16 | minor
     return version ? ((version >> 16) & 0xff) << 8 | (version & 0xff) : 0x400;
@@ -1961,11 +1983,40 @@ Application *Application::Win32StandInProcess(unsigned word)
     for (unsigned i = 0; i < User::ProcessContextCount(); ++i)
     {
         auto *other = static_cast<Application *>(User::ProcessContextAt(i));
-        if (other && !other->Win16Process() && other->state != Exited && other->state != Failed &&
+        if (other && other->state != Exited && other->state != Failed &&
             Win32InstanceStandIn(other->process_id) == word)
             return other;
     }
     return nullptr;
+}
+
+// Another 16-bit program of the session by the name in its header. KRNL386 has
+// one list of modules for all tasks, so GetModuleHandle finds a program another
+// task runs, but passes over the modules that stand for 32-bit programs: with
+// Notepad running, GetModuleHandle("NOTEPAD") does not give its module. Here
+// every program is a process with a module table of its own.
+Application *Application::Win16ForeignProgram(const char *bare) const
+{
+    for (unsigned i = User::ProcessContextCount(); i-- > 0;)
+    {
+        auto *other = static_cast<Application *>(User::ProcessContextAt(i));
+        if (!other || other == this || other->state == Exited || other->state == Failed ||
+            !other->Win16Process() || !other->win16.state->module_count)
+            continue;
+        const char *name = other->win16.state->modules[0].name;
+        if (name[0] && Same(name, bare))
+            return other;
+    }
+    return nullptr;
+}
+// The word that stands for that program here: what this task was answered
+// when it started it, else the one of its process.
+unsigned Application::Win16ForeignModule(const Application &other) const
+{
+    for (const auto &start : win16.state->started)
+        if (start.process && start.process == other.process_id)
+            return start.value;
+    return Win32InstanceStandIn(other.process_id);
 }
 
 unsigned Application::Win16ForeignInstance(unsigned hwnd) const
@@ -1998,6 +2049,19 @@ void Application::Win16RememberStart(unsigned answer)
     machine.started[machine.started_next++ % 8] = {answer & 0xffff, last_child_process};
 }
 
+// The registers of a new task at its entry point, but for the code and the
+// stack, which the way into it brings along.
+void Application::Win16EntryRegisters(const Win16Module &module)
+{
+    Register(Reg::Ds, module.instance ? module.instance : win16.state->prefix);
+    Register(Reg::Es, win16.state->prefix);
+    Register(Reg::Eax, 0);
+    Register(Reg::Ebx, module.image.StackSize());
+    Register(Reg::Ecx, module.image.HeapSize());
+    Register(Reg::Esi, 0);
+    Register(Reg::Edi, module.instance);
+    Register(Reg::Ebp, 0);
+}
 bool Application::Win16Task(Win16Module &module, const char *command)
 {
     auto &machine = *win16.state;
@@ -2042,6 +2106,8 @@ bool Application::Win16Task(Win16Module &module, const char *command)
     Win16Word(task_block + Win98NeTask::TaskModule, module.handle);
     Win16Word(task_block + Win98NeTask::TaskPdb, machine.prefix);
     Win16Word(task_block + Win98NeTask::TaskSignature, Win98NeTask::TaskSignatureValue);
+    if (module.image.SelfLoading())
+        return Win16SelfLoadTask();
     // The stack. SS is the automatic data segment when the header says so,
     // and a stack pointer of zero means the top of that segment.
     const unsigned stack_segment = module.image.StackSegment();
@@ -2089,14 +2155,7 @@ bool Application::Win16Task(Win16Module &module, const char *command)
     // processor leaves level zero is a far return that names the new stack.
     // The three words of the entry contract are already in place when it
     // runs; the far return itself is four dwords on a flat scratch stack.
-    Register(Reg::Ds, module.instance ? module.instance : machine.prefix);
-    Register(Reg::Es, machine.prefix);
-    Register(Reg::Eax, 0);
-    Register(Reg::Ebx, module.image.StackSize());
-    Register(Reg::Ecx, module.image.HeapSize());
-    Register(Reg::Esi, 0);
-    Register(Reg::Edi, module.instance);
-    Register(Reg::Ebp, 0);
+    Win16EntryRegisters(module);
     if (!Win16EnterRingThree(module.selector[entry_segment], module.image.EntryOffset(), stack_selector,
                              stack_pointer & 0xfffe))
         return false;
@@ -2533,6 +2592,8 @@ bool Application::Win16Call(Import &item, const Win16Frame &frame, unsigned &res
     }
     if (Same(item.dll, "KERNEL"))
         return Win16KernelCall(ordinal, frame, result, words);
+    if (Same(item.dll, "NEO98NE"))
+        return Win16SelfLoadCall(ordinal, frame, result, words);
     if (Same(item.dll, "NEO98INT") && ordinal >= 0x100 && ordinal < 0x200)
         return Win16InterruptGate(ordinal - 0x100, result, words);
     if (Same(item.dll, "USER"))
@@ -2584,6 +2645,15 @@ bool Application::Win16Call(Import &item, const Win16Frame &frame, unsigned &res
         return Win16VersionCall(ordinal, frame, result, words);
     if (Same(item.dll, "TOOLHELP"))
         return Win16ToolhelpCall(ordinal, frame, result, words);
+    if (Same(item.dll, "DISPLAY") && ordinal == 24)
+    {
+        // SetPaletteTranslate(lpIndexes): the table between the colours of
+        // GDI and those of the card. QuickTime 2.1 for Windows calls the
+        // driver with a null one, the identity, before it draws a frame with
+        // BitBlt; GDI is the driver here and has no such table.
+        words = 2;
+        return true;
+    }
     if (Same(item.dll, "DISPLAY") && ordinal == 700)
     {
         // ValidateMode(lpValMode) of a Windows 95 display driver, which the
@@ -3144,12 +3214,20 @@ unsigned Application::Win16LoadNamedLibrary(const char *name)
             }
         }
     }
+    const unsigned first = win16.state->module_count;
     Win16Module *module = Win16Place(full, bytes, length, true, error);
     if (!module)
         return error < 32 ? error : 11u;
-    if (!Win16EnterLibrary(*module))
-        return 0;
-    return module->handle;
+    // What it imports starts first: LoadLibrary("MSCOMSTF.DLL") of the setup
+    // toolkit loads five libraries, and MSSHLSTF, whose LibMain had not run,
+    // had no instance to load its texts with ("Out Of Memory").
+    const unsigned handle = module->handle;
+    bool refused = false;
+    if (Win16EnterLibraries(*module, &refused))
+        return handle;
+    if (refused)
+        Win16UnwindLibraries(first);
+    return refused ? 2u : 0u;
 }
 // FindResource, LoadResource, LockResource, FreeResource and SizeofResource on
 // the NE resource table. A resource handle of this port is an index into the
@@ -3185,7 +3263,7 @@ bool Application::Win16ResourceCall(unsigned ordinal, const Win16Frame &frame, u
                 result = i + 1;
                 return true;
             }
-        if (machine.resource_count >= 64)
+        if (machine.resource_count >= Win16Machine::ResourceCapacity)
         {
             last_error = 8;
             return true;
@@ -3653,12 +3731,13 @@ bool Application::Win16KernelCall(unsigned ordinal, const Win16Frame &frame, uns
             }
         return true;
     }
-    case 21:  // GlobalHandle(selector): DX:AX is handle:selector.
+    case 21:  // GlobalHandle(selector): the handle in AX, the selector in DX.
+              // GlobalPtrHandle of windowsx.h takes the low word.
     case 159: // GlobalHandleNoRIP : the same without the debug RIP.
     {
         words = 1;
         auto *block = Win16GlobalBlock(frame.Word(0));
-        result = block ? block->handle << 16 | block->selector : 0;
+        result = block ? block->selector << 16 | block->handle : 0;
         return true;
     }
     case 22: // GlobalFlags(handle): lock count in the low byte, the flag byte
@@ -3730,6 +3809,54 @@ bool Application::Win16KernelCall(unsigned ordinal, const Win16Frame &frame, uns
         Win16Word(buffer + 10, Register(Reg::Edi) & 0xffff);
         Win16Word(buffer + 12, Register(Reg::Ds));
         Win16Word(buffer + 16, Register(Reg::Ss));
+        return true;
+    }
+    case 108: // SwitchStackTo(segment, bottom, top): the caller goes on with a
+              // stack in a data segment it names, with its local variables
+              // copied there and BP at the bottom. The words 2 and 4 of the
+              // segment (INSTANCEDATA) keep the old stack, whose last
+              // argument word keeps the old BP. QTIM.DLL of QuickTime for
+              // Windows 2.x makes itself room this way.
+    {
+        words = 3;
+        const unsigned segment = frame.Word(2), bottom = frame.Word(1), top = frame.Word(0);
+        const unsigned old_ss = Register(Reg::Ss), after = ((Register(Reg::Esp) & 0xffff) + 4 + 6) & 0xffff;
+        const unsigned old_bp = Register(Reg::Ebp) & 0xffff, locals = old_bp > after ? old_bp - after : 0;
+        const unsigned from = Win16Linear(old_ss, 0), to = Win16Linear(segment, 0);
+        if (!to || locals > bottom)
+            return true;
+        Win16Word(from + ((after - 2) & 0xffff), old_bp);
+        Win16Word(to + 2, (after - 2) & 0xffff);
+        Win16Word(to + 4, old_ss);
+        Win16Word(to + 10, top);
+        Win16Word(to + 12, bottom);
+        Win16Word(to + 14, bottom);
+        for (unsigned at = locals; at >= 2; at -= 2)
+            Win16Word(to + bottom - at, Win16Word(from + old_bp - at));
+        Win16Word(to + bottom, 0);
+        Register(Reg::Ebp, bottom);
+        machine.throw_pending = 1;
+        machine.throw_ss = segment;
+        machine.throw_sp = bottom - locals;
+        machine.throw_cs = frame.cs;
+        machine.throw_ip = frame.ip;
+        return true;
+    }
+    case 109: // SwitchStackBack(): back to the stack SwitchStackTo left
+    {
+        words = 0;
+        const unsigned here = Win16Linear(Register(Reg::Ss), 0);
+        const unsigned old_sp = Win16Word(here + 2), old_ss = Win16Word(here + 4), old = Win16Linear(old_ss, 0);
+        if (!old_ss || !old)
+            return true;
+        Win16Word(here + 2, 0);
+        Win16Word(here + 4, 0);
+        Register(Reg::Ebp, Win16Word(old + old_sp));
+        machine.throw_pending = 1;
+        machine.throw_ss = old_ss;
+        machine.throw_sp = (old_sp + 2) & 0xffff;
+        machine.throw_cs = frame.cs;
+        machine.throw_ip = frame.ip;
         return true;
     }
     case 56: // Throw(buffer, value): the longjmp. Windows 98 loads SS and SP from
@@ -3828,6 +3955,22 @@ bool Application::Win16KernelCall(unsigned ordinal, const Win16Frame &frame, uns
                     DllRoutes::Win16System(bare))
                     result = Win16SystemModule(bare);
             }
+            // SETUP.EXE of Microsoft's setup toolkit starts _MSTEST.EXE
+            // (module DSHELL) and stays while GetModuleHandle("DSHELL")
+            // finds it; without an answer it deleted the files of the setup
+            // it had just started (SimTower).
+            if (!result)
+                if (const Application *other = Win16ForeignProgram(bare))
+                    result = Win16ForeignModule(*other);
+            // KRNL386 knows two modules of Windows 3.1 that Win98 does not
+            // have: MSDOS answers 1 and TIMER the code segment of the
+            // caller. QuickTime 2.1 for Windows asks for TIMER.DRV when it
+            // starts and tests the handle with VERR in each of its timer
+            // callbacks; without one no movie moved.
+            if (!result && Same(bare, "MSDOS"))
+                result = 1;
+            if (!result && Same(bare, "TIMER"))
+                result = frame.cs;
         }
         return true;
     }
@@ -3866,6 +4009,9 @@ bool Application::Win16KernelCall(unsigned ordinal, const Win16Frame &frame, uns
             for (unsigned i = 0; i < machine.module_count; ++i)
                 if (machine.modules[i].instance == handle)
                     result = machine.modules[i].references;
+        // A program another task runs, by the word GetModuleHandle gave.
+        if (!result && Win32StandInProcess(handle))
+            result = 1;
         return true;
     }
     case 49: // GetModuleFileName(module, buffer, size)
@@ -4155,8 +4301,19 @@ bool Application::Win16KernelCall(unsigned ordinal, const Win16Frame &frame, uns
         words = 0;
         const unsigned in_ax = Register(Reg::Eax) & 0xffff, in_bx = Register(Reg::Ebx) & 0xffff,
                        in_cx = Register(Reg::Ecx) & 0xffff, in_dx = Register(Reg::Edx) & 0xffff;
+        const unsigned in_cs = Register(Reg::Cs), in_ip = Register(Reg::Eip);
         const bool answered = Win16DosCall(result);
         result = (result & 0xffff) | (Register(Reg::Edx) & 0xffff) << 16;
+        // The end of a task with TOOLHELP notifications goes on at a gate of
+        // its own (Win16ToolhelpExit), and this call does not come back.
+        if (answered && in_ax >> 8 == 0x4c && state != Exited && (Register(Reg::Cs) != in_cs || Register(Reg::Eip) != in_ip))
+        {
+            machine.throw_pending = 1;
+            machine.throw_ss = Register(Reg::Ss);
+            machine.throw_sp = Register(Reg::Esp) & 0xffff;
+            machine.throw_cs = Register(Reg::Cs);
+            machine.throw_ip = Register(Reg::Eip);
+        }
         if (log && trace_calls)
         {
             char text[160];
@@ -4396,6 +4553,18 @@ bool Application::Win16KernelCall(unsigned ordinal, const Win16Frame &frame, uns
         const unsigned alias = Win16Segment(entry ? entry->base : 0, entry ? entry->limit : 65535,
                                             ordinal == 171 || (ordinal == 175 && entry && entry->code), false);
         result = alias ? (frame.Word(0) << 16 | alias) : 0;
+        return true;
+    }
+    case 110: // PatchCodeHandle(handle): the prologs of the exported functions
+              // of a segment a program's own loader has placed. KRNL386 takes
+              // "mov ax, ds" out of them, so that AX of MakeProcInstance
+              // counts; a program has one data segment here, and DS and AX
+              // name the same (Win16PatchEntries). The handle comes back in
+              // AX and the selector in DX.
+    {
+        words = 1;
+        const auto *block = Win16GlobalBlock(frame.Word(0));
+        result = block ? block->selector << 16 | frame.Word(0) : 0;
         return true;
     }
     case 176: // FreeSelector(selector)
@@ -6828,6 +6997,7 @@ void Application::Win16Interrupt(Cpu &cpu, unsigned number, void *context)
                 entry->limit = previous;
                 return answer(0x8022);
             }
+            app.Win16ReloadSegments(selector);
             return answer(0);
         }
         if (function == 0x0009)
@@ -6857,6 +7027,7 @@ void Application::Win16Interrupt(Cpu &cpu, unsigned number, void *context)
                 *entry = previous;
                 return answer(0x8022);
             }
+            app.Win16ReloadSegments(selector);
             return answer(0);
         }
         if (function == 0x000a)
@@ -6926,6 +7097,7 @@ void Application::Win16Interrupt(Cpu &cpu, unsigned number, void *context)
                 *entry = previous;
                 return answer(0x8022);
             }
+            app.Win16ReloadSegments(selector);
             return answer(0);
         }
         if (function == 0x0001)
@@ -6984,6 +7156,7 @@ void Application::Win16Interrupt(Cpu &cpu, unsigned number, void *context)
                 entry->base = previous;
                 return answer(0x8025);
             }
+            app.Win16ReloadSegments(selector);
             return answer(0);
         }
         if (function == 0x0301)
@@ -7822,6 +7995,7 @@ bool Application::Win16DosCall(unsigned &result)
         char previous[260];
         CopyText(previous, files.current, sizeof previous);
         unsigned error = name ? files.SetDirectory(ReadString(name)) : 3u;
+        if (!error) files.Letter(files.current);
         // Unlike SetCurrentDirectoryA, DOS CHDIR on another drive changes
         // that drive's saved directory without selecting it as default.
         if (!error && files.current[0] != previous[0])
@@ -8069,18 +8243,14 @@ bool Application::Win16DosCall(unsigned &result)
         return true;
     }
     case 0x56: // Rename DS:DX to ES:DI, also into another directory of the
-               // same drive; an existing target is refused. The rule is
-               // MoveFile's, whose last error is the DOS error.
+               // same drive; an existing target is refused.
     {
         const unsigned from = Win16Linear(Register(Reg::Ds), Register(Reg::Edx) & 0xffff);
         const unsigned to = Win16Linear(Register(Reg::Es), Register(Reg::Edi) & 0xffff);
-        last_error = 0;
-        const unsigned a[] = {from, to};
-        const bool moved = from && to && Api("MoveFileA", a);
-        if (!moved)
+        if (const unsigned error = from && to ? files.Rename(ReadString(from), ReadString(to)) : 2u)
         {
             Register(Reg::Eflags, flags | 1u);
-            result = from && to && last_error ? last_error & 0xffff : 2u;
+            result = error & 0xffff;
             if (result == 183) // ERROR_ALREADY_EXISTS: DOS says access denied
                 result = 5;
             machine.RememberDosError(result);
@@ -8720,7 +8890,7 @@ bool Application::Win16DosCall(unsigned &result)
             Store(buffer, answer, sizeof answer);
             Register(Reg::Ecx, (Register(Reg::Ecx) & 0xffff0000u) | 5u);
             Register(Reg::Eflags, flags & ~1u);
-            result = 437; // AX the code page (measured)
+            result = DosCountryPage(); // AX the code page (measured)
             return true;
         }
         // 01h, the general information: 01h, the word size 26h and the
@@ -8733,8 +8903,8 @@ bool Application::Win16DosCall(unsigned &result)
             const unsigned buffer = Win16Linear(Register(Reg::Es), Register(Reg::Edi) & 0xffff);
             const unsigned capacity = Register(Reg::Ecx) & 0xffff;
             const unsigned page = Register(Reg::Ebx) & 0xffff, country = Register(Reg::Edx) & 0xffff;
-            if (!Win16DosCountry() || !buffer || capacity < 5 || (page != 0xffff && page != 437) ||
-                (country != 0xffff && country != 1))
+            if (!Win16DosCountry() || !buffer || capacity < 5 || (page != 0xffff && page != DosCountryPage()) ||
+                (country != 0xffff && country != DosCountryNumber()))
             {
                 Register(Reg::Eflags, flags | 1u);
                 result = 1; // also for a country it does not have (49 measured)
@@ -8749,7 +8919,7 @@ bool Application::Win16DosCall(unsigned &result)
             Store(buffer, answer, bytes);
             Register(Reg::Ecx, (Register(Reg::Ecx) & 0xffff0000u) | bytes);
             Register(Reg::Eflags, flags & ~1u);
-            result = 437;
+            result = DosCountryPage();
             return true;
         }
         break;

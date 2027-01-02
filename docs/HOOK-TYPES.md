@@ -76,6 +76,14 @@ every sent message and had no return hook. A window procedure with a return
 hook waiting is no tail of its gate, so a saved state waits until it has
 returned (`CallWindowProcedure`, `SendDispatch` in the state frame lists).
 
+A 16-bit hook gets its record in the 16-bit form on the stack of its task.
+When it passes it on with `CallNextHookEx`, the next 16-bit hook gets the same
+far pointer and the next 32-bit one the record the first was made from
+(`Win16NextHook`, `src/win16_user.cpp`). Neo98 took the far pointer for a flat
+address of a 32-bit record: the setup of QuickTime 2.1 sets such a hook while
+QTNOTIFY.EXE has one, and ended with a page fault. A 16-bit hook for all tasks
+stays in the process that sets it.
+
 ## WH_SHELL
 
 The shell hook hears what SHELL's own hook hears (`User::NotifyShell`), in
@@ -92,8 +100,9 @@ threads:
 
 lParam of `HSHELL_WINDOWACTIVATED` is 0, nonzero for a window that covers
 the screen. Which windows count is the taskbar's rule (`ShellVisibility`).
-Before, Neo98 refused the hook. `HSHELL_LANGUAGE` is not sent, as no
-keyboard layout switch is.
+Before, Neo98 refused the hook. `HSHELL_LANGUAGE` (8) comes when the layout
+of the program with the focus changes, on a Windows with more than one
+([KEYBOARD-MAP.md](KEYBOARD-MAP.md)); INTERNAT.EXE shows its indicator by it.
 
 ## Journal hooks
 

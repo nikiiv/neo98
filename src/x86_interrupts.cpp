@@ -158,6 +158,7 @@ unsigned Application::PowerPolicy(unsigned level, unsigned input, unsigned input
         return P::StatusBufferTooSmall;
     return Store(output, answer, bytes) ? status : Win98NtServices::StatusAccessViolation;
 }
+#include "x86_interrupt_table.inc"
 void Application::GuestInterrupt(Cpu &cpu, unsigned number, void *context)
 {
     auto &app = *static_cast<Application *>(context);
@@ -168,6 +169,12 @@ void Application::GuestInterrupt(Cpu &cpu, unsigned number, void *context)
         Win16Interrupt(cpu, number, context);
         return;
     }
+    if (app.ChangedInterruptHandler(number))
+        return;
+    // The processor of Linux names a privileged instruction by its trap; the
+    // other engines stop with an error, which GuestFault takes.
+    if (number == 0x0d && app.Ring0Instruction())
+        return;
     // Win98 without a debugger returns from the INT 68h / AX=4300h
     // installation probe with EAX unchanged and without an SEH exception.
     // SetupUbi uses it after its Win9x process-pointer check.

@@ -15,7 +15,7 @@ PINS = json.loads((ROOT / 'unicorn/dependencies.json').read_text())
 
 
 # Where each pin is imported to under third_party/.
-DESTINATIONS = {'unicorn': 'unicorn', 'dosbox-pure': 'dosbox-pure', 'stb': 'stb'}
+DESTINATIONS = {'unicorn': 'unicorn', 'dosbox-pure': 'dosbox-pure', 'stb': 'stb', 'libsmb2': 'libsmb2'}
 
 
 def selected(name, parts):
@@ -24,6 +24,13 @@ def selected(name, parts):
         # The DOS TrueType rasterizer, the Linux media image decoder and
         # their licence; nothing else of the collection.
         if parts in (('stb_truetype.h',), ('stb_image.h',), ('LICENSE',)): return PurePosixPath(*parts)
+        return None
+    if name == 'libsmb2':
+        # The library and its headers; the consoles it also runs on, the
+        # examples and the tests are not part of the build.
+        if parts in (('COPYING',), ('LICENCE-LGPL-2.1.txt',), ('README',)): return PurePosixPath(*parts)
+        if parts[0] in ('lib', 'include') and parts[-1].endswith(('.c', '.h')) and len(parts) <= 3 and parts[:2] not in (('lib', 'dreamcast'), ('lib', 'ps2')):
+            return PurePosixPath(*parts)
         return None
     if name == 'dosbox-pure':
         # The libretro core and the DOSBox sources it is built from. The CI
@@ -35,7 +42,8 @@ def selected(name, parts):
     if name == 'unicorn':
         if parts[0] in ('bindings', 'tests', 'samples', 'docs', '.github', '.gitlab', 'msvc'): return None
         if len(parts) > 2 and parts[:2] == ('qemu', 'target') and parts[2] != 'i386': return None
-        other_tcg = ('arm', 'i386', 'mips', 'ppc', 'riscv', 's390', 'sparc', 'loongarch64')
+        # The code generators stay for aarch64 and, for an Intel Mac, i386.
+        other_tcg = ('arm', 'mips', 'ppc', 'riscv', 's390', 'sparc', 'loongarch64')
         if len(parts) > 2 and parts[:2] == ('qemu', 'tcg') and parts[2] in other_tcg: return None
         return PurePosixPath(*parts)
     return None

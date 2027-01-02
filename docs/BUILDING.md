@@ -5,7 +5,7 @@ repository. It fetches the dependencies, builds the app and runs it.
 
 ## macOS
 
-You need a Mac with Apple Silicon, the Xcode Command Line Tools
+You need a Mac, the Xcode Command Line Tools
 (`xcode-select --install`) and a few packages from [Homebrew](https://brew.sh):
 
 ```sh
@@ -18,6 +18,13 @@ Then, from the repository folder:
 python3 neo98.py app    # build/Neo98.app
 python3 neo98.py dmg    # build/Neo98.dmg, the disk image for the releases
 ```
+
+On an Intel Mac the disk image is `build/Neo98-Intel.dmg`. There all x86 code
+runs on Unicorn, because FEX makes ARM64 code only, and ARM64 programs and the
+saved states of Windows programs are left out. If Homebrew has no `llvm` for
+your Mac, `NEO98_LLVM_BIN` names the `bin` folder of another LLVM (18 or
+newer, with `ld.lld`), and `python3 tools/build_sdl2.py` builds SDL into
+`build/toolchain/usr`, whose `bin` then goes first in `PATH`.
 
 The first build downloads FEX, Unicorn, DOSBox Pure and a few smaller
 libraries at pinned versions, checks their hashes and compiles them. That
@@ -33,7 +40,7 @@ The app has its setup assistant. When you work from the command line, the
 same installation runs with:
 
 ```sh
-brew install qemu mtools cabextract
+brew install qemu mtools cabextract nasm
 python3 neo98.py setup --iso '/path/to/Windows 98 Second Edition.iso'
 ```
 
@@ -41,12 +48,16 @@ Setup asks for the product key without showing it, installs Windows in the
 background and puts drive C: in `build/win98-c`. To use a Windows folder
 somewhere else, set `NEO98_WIN98_ROOT` to it.
 
-Neo98 supplies the answers in `MSBATCH.INF`. Windows 98 still displays a few
-wizard pages after it restarts. A small Win32 program (`tools/setup_helper.c`)
-runs on the temporary installation disk, identifies those pages by their
-control IDs and clicks the enabled buttons. It reports progress over COM1.
-The screen preview is optional. Neo98 excludes the helper and answer file
-when it copies the installation into the machine folder.
+On a build with `neo98-cli`, Setup installs Windows by running Windows' own
+Setup engine inside Neo98 (`tools/direct_setup.py`). It uses a QEMU machine
+instead when there is no `neo98-cli` or when `--qemu` asks for one.
+
+In the QEMU path, Neo98 supplies the answers in `MSBATCH.INF`. Windows 98
+still displays a few wizard pages after it restarts. A small Win32 program
+(`tools/setup_helper.c`) runs on the temporary installation disk, identifies
+those pages by their control IDs and clicks the enabled buttons. It reports
+progress over COM1. The screen preview is optional. Neo98 excludes the helper
+and answer file when it copies the installation into the machine folder.
 
 When running from a checkout, Setup builds `WIZARD.EXE` with the LLVM tools
 listed above. The macOS and Linux packages include the compiled helper.
@@ -66,13 +77,14 @@ Windows programs run on FEX by default. `NEO98_CPU=unicorn` switches to the
 Unicorn backend, which is slower but handy for comparing behavior. 16-bit
 programs always use Unicorn.
 
-The keys type what the layout of your keyboard says: Neo98 takes German, US
-English, Spanish, Latin American or Norwegian from your desktop session or
-the system's keyboard settings. Set `NEO98_KEYMAP=DE`, `US`, `ES`, `LA` or `NO`
-to choose one yourself. [KEYBOARD-MAP.md](KEYBOARD-MAP.md) explains the details.
+The keys type what the layout of your keyboard says: Neo98 takes it from your
+desktop session or the system's keyboard settings and uses the layout Windows
+has for it. Set `NEO98_KEYMAP=DE`, `US`, `ES`, `LA`, `NO`, `FR`, `RU` or the
+eight digits of a layout of Windows (`0000041D`) to choose one yourself.
+[KEYBOARD-MAP.md](KEYBOARD-MAP.md) explains the details.
 
-The menu bar and the setup assistant on the Mac are in Spanish when Spanish is the first language of
-the Mac, else in English. `NEO98_LANGUAGE=en` or `es` chooses one yourself.
+The menu bar and the setup assistant on the Mac are in Spanish or French when that is the first language of
+the Mac, else in English. `NEO98_LANGUAGE=en`, `es` or `fr` chooses one yourself.
 The texts are in `tools/host_text_mac.h`.
 
 Programs that write to drive C: really change it. When you experiment, point
@@ -95,9 +107,24 @@ python3 tools/test_release_smoke.py --source build/win98-c --program NOTEPAD.EXE
 
 `python3 tools/test_public.py` runs every test that needs no Windows
 installation, a few at a time, and prints one table. This is what CI runs on
-Linux x64 and macOS. Tests that need drive C: are listed as NEEDS-WIN98
+Linux x64, Linux ARM64 and macOS. Tests that need drive C: are listed as NEEDS-WIN98
 instead of failing. `tools/public_tests.json` lists the tests known to fail on
 each platform; the run fails only on other failures.
+
+**Every new test MUST run on all platforms Neo98 runs on**, macOS and Linux on
+every processor it supports. The only exception is a test whose subject exists
+on one platform alone, such as Metal, the Dock, X11 or the native CPU of Linux
+x64. Such a test must say so: its description names the platform and the
+reason, and it skips elsewhere with that reason.
+
+- That a test was written or tried on one platform is no reason to skip on
+  another. Neither is a missing tool: skip for the tool, not for the platform.
+- Where only a part depends on the platform, skip that part and run the rest.
+- Where platforms must differ, such as in the size of a memory page, expect
+  the value of each instead of skipping.
+- Use the helpers instead of commands of one system: `test_support.CLONE`
+  copies a drive (`cp` has other options on macOS than on Linux), and
+  `native_app` builds and names the host of the platform.
 
 Tests that start Windows programs need an installed Windows in
 `build/win98-c` (or the folder in `NEO98_WIN98_ROOT`). They work on a private
@@ -142,8 +169,10 @@ same way: it mounts drive C:, reads the tables out of it and starts the
 registry from its hives, as the hosts do.
 
 A few tests build their Windows or DOS fixtures with the MinGW cross compiler
-(`i686-w64-mingw32-gcc`) or with `nasm`, and skip without them. On macOS:
-`brew install mingw-w64 nasm`; on Ubuntu: `sudo apt install gcc-mingw-w64-i686 nasm`.
+(`i686-w64-mingw32-gcc`) or with `nasm`, and skip without them; the test of
+DirectShow writes its films with `ffmpeg`. On macOS:
+`brew install mingw-w64 nasm ffmpeg`; on Ubuntu:
+`sudo apt install gcc-mingw-w64-i686 nasm ffmpeg`.
 
 ## Checks before every commit
 
@@ -173,7 +202,7 @@ On Ubuntu:
 ```sh
 sudo apt install git make clang-18 llvm-18 lld-18 libsdl2-dev libgtk-3-dev \
     cmake python3-venv pkg-config zlib1g-dev xwayland \
-    qemu-system-x86 mtools cabextract
+    qemu-system-x86 mtools cabextract nasm
 export NEO98_LLVM_BIN=/usr/lib/llvm-18/bin
 python3 neo98.py setup --iso '/path/to/Windows 98 Second Edition.iso'
 python3 neo98.py run --gpu none
@@ -224,6 +253,11 @@ Neo98 that is limited to the GPL version 2, so a Linux package with shaderc
 is distributed under the GPL version 3. The Mac app contains Unicorn and
 stays under version 2. Neo98's own license, GPL-2.0-or-later, allows both.
 
+## Raspberry Pi
+
+A 64-bit Raspberry Pi builds Neo98 from source, with the engines of the Mac
+and the window of Linux: [RASPBERRY-PI.md](RASPBERRY-PI.md).
+
 ## Making a release
 
 `python3 tools/export_release.py DESTINATION` copies the public source tree
@@ -231,10 +265,13 @@ into an empty folder and refuses to finish if it finds private paths,
 product keys or files that don't belong in the repository.
 
 `python3 tools/make_release_assets.py` builds everything that goes on a
-GitHub release: `Neo98.dmg`, the Neo98 source archive, the source archives
+GitHub release: `Neo98.dmg` (on an Intel Mac `Neo98-Intel.dmg`), the source archives
 of the GPL components in the app (Unicorn, DOSBox Pure and the FreeDOS boot
 sector) and `SHA256SUMS`. The GitHub workflow in `.github/workflows` does
-the same when a `v*` tag is pushed.
+the same for Apple silicon, Intel Macs and Linux when a `v*` tag is pushed.
+The Intel package is built on GitHub's Intel Mac, which has a compiler of
+its own; GLib and pixman come from MacPorts there, and SDL from its pinned
+source.
 
 The Mac app names the oldest macOS it starts on by its own files
 (`tools/mac_app.py`, `app_minimum`): the libraries of Homebrew are made for
@@ -251,7 +288,7 @@ hand twice, with the versions 0.0.1 and 0.0.2: it signs and notarizes both
 and publishes nothing.
 
 Releases carry a setup toolkit, built by `python3 tools/setup_toolkit.py`:
-QEMU (only `qemu-system-i386`), mtools, cabextract and Python,
+QEMU (only `qemu-system-i386`), mtools, cabextract, NASM and Python,
 with every library they need. With it a downloaded release installs Windows
 from an ISO without Homebrew, apt or the Xcode tools. Building the toolkit
 needs `ninja`, `pkg-config`, GLib and pixman (macOS: `brew install

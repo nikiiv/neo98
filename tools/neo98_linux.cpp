@@ -3,12 +3,15 @@
 #define private public
 #include "../src/x86_app.h"
 #undef private
+#include "../src/render_profile.h"
 #include "../src/usb_keys.h"
 #include "host_audio.h"
+#include "host_fps_title.h"
 #include "host_clipboard_linux.h"
 #include "host_gpu.h"
 #include "host_input_linux.h"
 #include "host_menu_linux.h"
+#include "host_mouse_way_linux.h"
 #include "host_mouse_buttons.h"
 #include "host_scroll_linux.h"
 #include "host_seamless_linux.h"
@@ -19,6 +22,7 @@
 #include "host_states_linux.h"
 #include "host_pause_mark.h"
 #include "host_setup_linux.h"
+#include "host_soundfont.h"
 #include "host_machine_state.h"
 #include "host_update.h"
 #include "host_devices/service.h"
@@ -64,8 +68,7 @@ MouseHold mouse_hold;
 int last_mouse_x = -1, last_mouse_y = -1;
 // NEO98_POINTER_TRACE=1 prints each warp of the pointer for a guest.
 const bool pointer_trace = getenv("NEO98_POINTER_TRACE") && *getenv("NEO98_POINTER_TRACE") == '1';
-// The mouse of the input script (hand=, press=, release=) in SDL's events.
-constexpr Uint32 ScriptMouse = 0x5c51;
+using LinuxHost::ScriptMouse;
 bool MouseRecentres()
 {
     if (mouse_hold.next < 4) return false;
@@ -283,8 +286,28 @@ static std::string NormalMachine(int argc, char **argv)
     return LinuxHost::MachineFolder();
 }
 
+// As on macOS: GTK, Pango and GLib keep threads of their own to the end, and a
+// DOS machine may keep its own. The destructors of the static objects and of
+// the libraries would take away what those still use. Leave without them.
+// LinuxHost::Session::Stop has written the files; the registry is written
+// here, as the handler of RegistryFile did at exit. The helper processes end
+// with this one (PR_SET_PDEATHSIG, tools/host_native_cpu.cpp).
+static void LeaveAtOnce(int code, void *)
+{
+    Registry::Flush();
+    if (RenderProfile::Enabled()) RenderProfile::Counters().Report();
+    fflush(nullptr);
+    _exit(code);
+}
+
+// All of the host stands in main itself: a saved state of Windows names the
+// static objects of main by their symbols (main::clipboard), and another
+// function around them would make the states of older versions unreadable.
 int main(int argc, char **argv)
 {
+    // The first object of main goes last, after all others of main; what it
+    // registers then runs before every destructor of a static object.
+    struct Leaving { ~Leaving() { on_exit(LeaveAtOnce, nullptr); } } leaving;
     if (const int code = HostUpdate::Command(argc, argv, HostMachineState::Engines()); code >= 0) return code;
     // The game machines and their states from the command line, as on
     // macOS; no machine runs for these.
@@ -374,6 +397,7 @@ int main(int argc, char **argv)
             SDL_Quit();
         }
     } sdl;
+    LinuxHost::MouseWay mouse_way;
     SDL_Rect usable = {};
     if (options.seamless)
     {
@@ -516,7 +540,7 @@ int main(int argc, char **argv)
     int width, height;
     User::PixelsSize(width, height);
     std::unique_ptr<SDL_Window, decltype(&SDL_DestroyWindow)> window(
-        SDL_CreateWindow("Neo98 Linux x64 | Ctrl+Shift+M: Machine", SDL_WINDOWPOS_CENTERED,
+        SDL_CreateWindow("Neo98 " NEO98_LINUX_SHORT " | Ctrl+Shift+M: Machine", SDL_WINDOWPOS_CENTERED,
                          SDL_WINDOWPOS_CENTERED, width * options.scale, height * options.scale,
                          SDL_WINDOW_HIDDEN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI),
         SDL_DestroyWindow);
@@ -534,6 +558,7 @@ int main(int argc, char **argv)
         fprintf(stderr, "%s\n", SDL_GetError());
         return 1;
     }
+    mouse_way.Attach(window.get());
     if (!LinuxGtk::Create(window.get()))
     {
         fprintf(stderr, "Could not initialize GTK.\n");
@@ -557,11 +582,14 @@ int main(int argc, char **argv)
     }
     bool scanout_enabled = vulkan_desktop;
     if (vulkan_desktop)
+    {
         User::SetHostScanoutProvider(&scanout_enabled, [](void *context, const unsigned char *bits, bool read) {
             if (read) { HostVulkan::ReadScanout(bits); return true; }
             return *static_cast<bool *>(context) && HostVulkan::CanPresent(bits);
         });
-    struct VulkanEnd { ~VulkanEnd() { User::SetHostScanoutProvider(nullptr, nullptr); HostVulkan::Detach(); } } vulkan_end;
+        User::SetHostGammaProvider(HostVulkan::SetGamma);
+    }
+    struct VulkanEnd { ~VulkanEnd() { User::SetHostScanoutProvider(nullptr, nullptr); User::SetHostGammaProvider(nullptr); HostVulkan::Detach(); } } vulkan_end;
 #endif
 #ifdef NEO98_WITH_HOST_MEDIA
     media.show_screen = [](unsigned to) { LinuxGtk::Yield(to == HM_SCREEN_KODI); };
@@ -577,6 +605,7 @@ int main(int argc, char **argv)
         SDL_Renderer *renderer;
         LinuxHost::Seamless *seamless;
         bool *enabled;
+        LinuxHost::MouseWay *way;
     };
     bool seamless_enabled = options.seamless;
     // A click on a window of the seamless view that has no focus is the
@@ -586,7 +615,7 @@ int main(int argc, char **argv)
     };
     first_click(seamless_enabled);
     User::SetHostWindowSurfaces(seamless_enabled && LinuxGtk::wayland_canvas);
-    CursorMove cursor_move{renderer.get(), &seamless, &seamless_enabled};
+    CursorMove cursor_move{renderer.get(), &seamless, &seamless_enabled, &mouse_way};
     X86::Application::SetHostCursorProvider(&cursor_move, [](void *context, int x, int y) {
         auto &move = *static_cast<CursorMove *>(context);
         if (*move.enabled)
@@ -617,7 +646,7 @@ int main(int argc, char **argv)
             printf("NEO98 HOST POINTER warp window=%d,%d size=%dx%d centre=%d\n", window_x, window_y, ww, wh, centre ? 1 : 0);
             fflush(stdout);
         }
-        SDL_WarpMouseInWindow(SDL_RenderGetWindow(renderer), window_x, window_y);
+        move.way->Warp(window_x, window_y);
     });
     struct CursorProvider
     {
@@ -643,7 +672,6 @@ int main(int argc, char **argv)
     });
     LinuxHost::native_input = [&](const std::string &action,const std::string &value) { return seamless.Input(action,value); };
     User::ShowPointer(true);
-    const unsigned language = HostKeymap::Language();
     HostMenu::State menu;
     LinuxScroll::Wheel host_wheel;
     LinuxHost::scroll_input = [&](bool trackpad, double up, double right, bool first, bool momentum) {
@@ -702,6 +730,27 @@ int main(int argc, char **argv)
     // Maschine > Mikrofon in Windows.
     menu.microphone = options.microphone;
     Sound::Microphone::SetEnabled(menu.microphone);
+    // Machine > MIDI instruments. A file that is gone leaves the built-in
+    // tones; the setting stays.
+    menu.soundfont_included = !HostSoundFont::Included().empty();
+    menu.soundfont_kept = options.soundfont;
+    if (!options.soundfont.empty())
+    {
+        std::string error;
+        const bool okay = HostSoundFont::Choose(options.soundfont, error);
+        if (okay) menu.soundfont = options.soundfont;
+        printf("NEO98 HOST soundfont %s: %s\n", options.soundfont.c_str(), okay ? "loaded" : error.c_str());
+        fflush(stdout);
+    }
+    menu.extra_soundfont_kept = options.extra_soundfont;
+    if (!options.extra_soundfont.empty())
+    {
+        std::string error;
+        const bool okay = HostSoundFont::ChooseExtra(options.extra_soundfont, error);
+        if (okay) menu.extra_soundfont = options.extra_soundfont;
+        printf("NEO98 HOST extra soundfont %s: %s\n", options.extra_soundfont.c_str(), okay ? "loaded" : error.c_str());
+        fflush(stdout);
+    }
     menu.net_listen = session.network.ListenPolicy();
     printf("NEO98 network listen=%s\n", menu.net_listen.c_str());
     menu.seamless = options.seamless;
@@ -736,6 +785,8 @@ int main(int argc, char **argv)
     }
     std::unique_ptr<HostCdImage::Image> cd;
     std::vector<std::unique_ptr<HostVolume::Drive>> clipboard_drives;
+    // Windows ends before the disc and the drives above go: it closes files on them.
+    struct DrivesEnd { LinuxHost::Session &session; ~DrivesEnd() { session.Stop(); } } drives_end{session};
     std::string added_drive_d;
     std::map<char, std::string> changed_cdroms;
     std::map<char, std::string> roots{{'C', mounted.drive_c ? mounted.drive_c : HostVolume::DefaultDriveC()}};
@@ -973,6 +1024,7 @@ int main(int argc, char **argv)
     auto next_handoff = start;
     bool auto_paused = false;
     bool desktop_active = true;
+    bool host_asked = false;
     auto lose_focus = [&] {
         User::TouchCancelAll(true);
         session.app->KeyboardModifiers(0);
@@ -993,6 +1045,10 @@ int main(int argc, char **argv)
     int focus_script = -1;
     if (const char *video = SDL_GetCurrentVideoDriver(); video && !strcmp(video, "dummy")) focus_script = 1;
     LinuxHost::focus_input = [&](bool value) { focus_script = value ? 1 : 0; };
+    LinuxHost::activation_input = [&](bool value) {
+        if (value) X86::Application::HostActivation(true);
+        else lose_focus();
+    };
     LinuxHost::describe_menu = [&] {
         if (LinuxGtk::menu_bar) LinuxGtk::DescribeItems(LinuxGtk::menu_bar, "");
         else {
@@ -1056,7 +1112,7 @@ int main(int argc, char **argv)
                 MouseCapture("the pause is over");
                 int window_x = 0, window_y = 0;
                 SDL_RenderLogicalToWindow(renderer.get(), float(last_mouse_x), float(last_mouse_y), &window_x, &window_y);
-                SDL_WarpMouseInWindow(window.get(), window_x, window_y);
+                mouse_way.Warp(window_x, window_y);
                 printf("NEO98 HOST pause pointer back canvas=%d,%d window=%d,%d\n", last_mouse_x, last_mouse_y,
                        window_x, window_y);
             }
@@ -1099,7 +1155,7 @@ int main(int argc, char **argv)
                 SDL_RenderWindowToLogical(renderer.get(), px + x, py + y, &logical_x, &logical_y);
                 deliver_motion(int(logical_x), int(logical_y), x, y);
             }
-            SDL_WarpMouseInWindow(window.get(), px + x, py + y);
+            mouse_way.Warp(px + x, py + y);
             return true;
         }
         if (action == "motion")
@@ -1344,6 +1400,7 @@ int main(int argc, char **argv)
         if (changed) last_input_time = std::chrono::steady_clock::now();
     };
     bool was_waiting = false, hang_now = false;
+    HostFpsTitle fps_title;
     unsigned hang_seconds_shown = 0;
     const bool headless = SDL_GetCurrentVideoDriver() && !strcmp(SDL_GetCurrentVideoDriver(), "dummy");
     // The window has the canvas the machine starts with before the guest
@@ -1590,6 +1647,8 @@ int main(int argc, char **argv)
             else if (event.type == SDL_KEYDOWN && (event.key.keysym.mod & KMOD_CTRL) &&
                      (event.key.keysym.mod & KMOD_SHIFT) && event.key.keysym.sym == SDLK_p)
                 HostMenu::Perform("pause", nullptr);
+            else if (event.type == SDL_KEYMAPCHANGED)
+                HostKeymap::Follow();
             else if (event.type == SDL_KEYDOWN || event.type == SDL_KEYUP)
             {
                 const auto mods = event.key.keysym.mod;
@@ -1597,7 +1656,8 @@ int main(int argc, char **argv)
                                (mods & KMOD_LALT ? 4 : 0) | (mods & KMOD_LGUI ? 8 : 0) |
                                (mods & KMOD_RCTRL ? 16 : 0) | (mods & KMOD_RSHIFT ? 32 : 0) |
                                (mods & KMOD_RALT ? 64 : 0) | (mods & KMOD_RGUI ? 128 : 0);
-                if (language != 0x409 && (mods & KMOD_RALT))
+                const unsigned language = HostKeymap::Language();
+                if ((mods & KMOD_RALT) && Win98KeyboardTranslate::HasAltGr(language))
                     usb |= 1;
                 if (!machine_paused) session.app->KeyboardModifiers(usb);
                 auto key = UsbKeys::Map(event.key.keysym.scancode, language, mods & KMOD_NUM);
@@ -1762,6 +1822,26 @@ int main(int argc, char **argv)
                 printf("NEO98 HOST microphone %s\n", menu.microphone ? "on" : "off");
                 fflush(stdout);
             }
+            else if (request.action == Action::SoundFont)
+            {
+                std::string error;
+                const bool okay = HostSoundFont::Choose(request.path, error);
+                printf("NEO98 HOST soundfont %s: %s\n", request.path.empty() ? "(built-in tones)" : request.path.c_str(),
+                       okay ? "loaded" : error.c_str());
+                fflush(stdout);
+                if (okay) menu.soundfont = menu.soundfont_kept = request.path;
+                else HostMenu::Notice("Could not use the SoundFont", (error + " The instruments were not changed.").c_str());
+            }
+            else if (request.action == Action::ExtraSoundFont)
+            {
+                std::string error;
+                const bool okay = HostSoundFont::ChooseExtra(request.path, error);
+                printf("NEO98 HOST extra soundfont %s: %s\n", request.path.empty() ? "(none)" : request.path.c_str(),
+                       okay ? "loaded" : error.c_str());
+                fflush(stdout);
+                if (okay) menu.extra_soundfont = menu.extra_soundfont_kept = request.path;
+                else HostMenu::Notice("Could not use the SoundFont", (error + " The instruments were not changed.").c_str());
+            }
             else if (request.action == Action::Report)
                 session.Report("host-request");
             else if (request.action == Action::Preferences)
@@ -1830,6 +1910,8 @@ int main(int argc, char **argv)
                 if (!guest_path) make.program_file = path;
                 make.source.scale = menu.scale;
                 make.source.refresh = menu.refresh;
+                make.source.soundfont = menu.soundfont_kept;
+                make.source.extra_soundfont = menu.extra_soundfont_kept;
                 make.source.seamless = menu.seamless;
                 make.source.online = menu.online;
                 make.source.net_listen = menu.net_listen;
@@ -1859,6 +1941,16 @@ int main(int argc, char **argv)
             }
             else if (request.action == Action::CtrlAltDelete)
                 X86::Application::RequestCtrlAltDelete();
+            else if (request.action == Action::SendKey)
+            {
+                X86::Application::HostActivation(true);
+                HostSendKey::Send(*session.app, request.value);
+                last_input_time = std::chrono::steady_clock::now();
+                if (menu.seamless)
+                    seamless.Raise();
+                else
+                    LinuxGtk::FocusCanvas();
+            }
             else if (request.action == Action::Fullscreen)
             {
                 menu.fullscreen = !menu.fullscreen;
@@ -2142,6 +2234,19 @@ int main(int argc, char **argv)
             const bool hold = states.HoldUi() || (!states.NeedsRun() && (menu.paused || auto_paused || states.ListOpen()));
             pause_machine(hold, !hold && states.NeedsRun() ? "a state waits for the current call" : "the host");
         }
+        // A thread serves what the host asked for when it reads its messages
+        // next. An empty message wakes those that wait, as the nudge of the
+        // macOS host does; without it a window that has the focus again kept
+        // the caption of an inactive one until the next key or motion.
+        const bool asked = X86::Application::HostRequestPending();
+        if (asked && !host_asked)
+        {
+            unsigned windows[User::WindowCapacity], count = 0;
+            if (User::WindowSnapshot(0, windows, User::WindowCapacity, count))
+                for (unsigned i = 0; i < count; ++i)
+                    if (User::IsWindow(windows[i])) User::PostMessage(windows[i], 0, 0, 0);
+        }
+        host_asked = asked;
         const auto pump_begin = frame_stats ? std::chrono::steady_clock::now() : start;
         if (!states.HoldUi() && (states.NeedsRun() || (!menu.paused && !auto_paused && !states.ListOpen())))
             session.app->Pump(8);
@@ -2175,11 +2280,13 @@ int main(int argc, char **argv)
                 fflush(stderr);
             }
             // The window title says it, as on macOS.
-            if (LinuxGtk::shell && (stalled != hang_now || stalled_seconds != hang_seconds_shown))
+            const bool fps_changed = fps_title.Update(now, X86::Application::SessionPresents(), stalled || machine_paused);
+            if (LinuxGtk::shell && (stalled != hang_now || stalled_seconds != hang_seconds_shown || fps_changed))
             {
                 const std::string name = preferences.Game().empty() ? "Neo98" : preferences.GameName();
                 const std::string title =
-                    stalled ? name + " [unresponsive for " + std::to_string(stalled_seconds) + " s]" : name;
+                    stalled ? name + " [unresponsive for " + std::to_string(stalled_seconds) + " s]"
+                            : fps_title.Shown() ? name + " - " + std::to_string(fps_title.Shown()) + " FPS" : name;
                 gtk_window_set_title(GTK_WINDOW(LinuxGtk::shell), title.c_str());
             }
             hang_now = stalled;
@@ -2365,6 +2472,7 @@ int main(int argc, char **argv)
                 fprintf(stderr, "NEO98 Vulkan presentation leaves for Kodi's video\n");
                 scanout_enabled = vulkan_desktop = false;
                 User::SetHostScanoutProvider(nullptr, nullptr);
+                User::SetHostGammaProvider(nullptr);
                 HostVulkan::Detach();
                 display_dirty = true;
             }
@@ -2396,6 +2504,7 @@ int main(int argc, char **argv)
                     fprintf(stderr, "NEO98 Vulkan presentation falls back to CPU image\n");
                     scanout_enabled = vulkan_desktop = false;
                     User::SetHostScanoutProvider(nullptr, nullptr);
+                    User::SetHostGammaProvider(nullptr);
                     HostVulkan::Detach();
                 }
             }
@@ -2592,6 +2701,8 @@ int main(int argc, char **argv)
         arguments.emplace_back(menu.online ? "--online" : "--offline");
         arguments.emplace_back(menu.wifi ? "--wifi" : "--no-wifi");
         arguments.emplace_back(menu.microphone ? "--microphone" : "--no-microphone");
+        arguments.insert(arguments.end(), {"--soundfont", menu.soundfont_kept});
+        arguments.insert(arguments.end(), {"--soundfont-extra", menu.extra_soundfont_kept});
         arguments.insert(arguments.end(), {"--net-listen", menu.net_listen});
         arguments.emplace_back(menu.seamless_taskbar ? "--seamless-taskbar" : "--seamless-no-taskbar");
         arguments.emplace_back(menu.seamless_windows ? "--seamless-windows" : "--seamless-layer");
